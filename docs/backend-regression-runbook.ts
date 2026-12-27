@@ -1,15 +1,15 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 56 test suites (1326 unit/integration tests; backend subset: 15 suites, 336 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 58 test suites (1343 unit/integration tests; backend subset: 16 suites, 345 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (56 test files, 1326 offline deterministic tests)
+# Run entire full-stack regression test suite (58 test files, 1343 offline deterministic tests)
 npm test
 
-# Run Cloud Functions backend regression suite (15 test files, 336 offline tests)
+# Run Cloud Functions backend regression suite (16 test files, 345 offline tests)
 cd functions && npm test
 
 # Run backend pipeline tests
@@ -167,6 +167,10 @@ npx vitest run tests/v50_2-tactile-markers-wiring.test.tsx
 # Run Sprint 1 Backend & Rules Lockdown tests (ALLOW_SIMULATED_TOPUP=false, TTS/JIT eligibility & caps, CORS/maxInstances, server.js XSS/SSRF/proxy hardening, DetailsPanel https link guard)
 cd functions && npx vitest run tests/sprint1SecurityLockdown.test.ts
 npx vitest run tests/v50_4-sprint1-security-lockdown.test.tsx
+
+# Run V50.6 Elastic Bridge Phase A tests (explicit bridge metadata, anti-spoof pricing, 0-node safety, compact canvas slots, non-editable Bridge UX, Column 3 worker unification, cache guard, graceful 0T Bridge degradation)
+cd functions && npx vitest run tests/elasticBridgePhaseA.test.ts
+npx vitest run tests/v50_6-elastic-bridge-phase-a.test.tsx
 
 # Run Sprint 2 Privacy, Admin Gating, Security Headers & Living Go-Live Checklist tests (AdSense removal, Consent Mode v2, Cookie Settings, /source removal, sharedZcenes allowlist, CSP parity)
 npx vitest run tests/v50_5-sprint2-privacy-admin-headers.test.tsx

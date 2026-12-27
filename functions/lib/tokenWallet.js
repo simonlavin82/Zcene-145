@@ -69,11 +69,11 @@ function isCurationLockActive(lockData, nowMs = Date.now()) {
 }
 function computeUncompletedScenesRefundCost(params) {
     const scenes = Array.isArray(params.scenes) ? params.scenes : [];
-    const hasCompletedScenes = scenes.some((s) => s?.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
+    const hasCompletedScenes = scenes.some((s) => (0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
     if (!hasCompletedScenes) {
         return undefined;
     }
-    const uncompletedScenes = scenes.filter((s) => !(s?.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0));
+    const uncompletedScenes = scenes.filter((s) => !(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
     const targetIncluded = !params.targetSceneId ||
         uncompletedScenes.some((s) => (s.sceneId || s.id) === params.targetSceneId);
     const targetUncompletedScenes = [...uncompletedScenes];
@@ -933,10 +933,12 @@ async function recordCurationFailureAudit(params) {
                 updatedAt: firestore_1.FieldValue.serverTimestamp(),
             }, { merge: true });
         });
-        await recordCurationFailureCooldown({
-            uid,
-            seedArtists: params.seedArtists || params.projectName || null,
-        });
+        if (!params.skipCooldown) {
+            await recordCurationFailureCooldown({
+                uid,
+                seedArtists: params.seedArtists || params.projectName || null,
+            });
+        }
         return safeDocId;
     }
     catch (err) {
@@ -1018,7 +1020,7 @@ async function recoverStaleCurationLock(lockData, options) {
                         recoveredSceneId = pData.activeSceneId;
                     }
                     const scenes = (0, multiSceneUtils_1.parseProjectScenes)(pData.scenes);
-                    hasCompletedScenes = scenes.some((s) => s?.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
+                    hasCompletedScenes = scenes.some((s) => (0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
                     refundAmountOverride = computeUncompletedScenesRefundCost({
                         scenes,
                         targetSceneId: pData.activeSceneId,

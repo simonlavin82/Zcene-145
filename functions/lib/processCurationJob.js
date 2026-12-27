@@ -3,6 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.processCurationJob = void 0;
 exports.isStructuralBridgeSceneOnBoard = isStructuralBridgeSceneOnBoard;
 exports.pickNextUncuratedScene = pickNextUncuratedScene;
+exports.shouldDegradeBundledBridgeFailure = shouldDegradeBundledBridgeFailure;
+exports.buildDegradedBridgeScene = buildDegradedBridgeScene;
+exports.resolveBundledBridgeDegradationPlan = resolveBundledBridgeDegradationPlan;
 exports.buildBridgeEditorialContext = buildBridgeEditorialContext;
 exports.resolveCompletedActiveSceneId = resolveCompletedActiveSceneId;
 exports.resolveChainedSceneSeedArtistsPayload = resolveChainedSceneSeedArtistsPayload;
@@ -83,6 +86,8 @@ const resolveDeduplicatedSceneSeedsForOrdering = (scene) => {
 function isStructuralBridgeSceneOnBoard(scene, allScenes) {
     if (!scene || !Array.isArray(allScenes) || allScenes.length < 2)
         return false;
+    if (scene.isAutoBridge === true)
+        return true;
     const targetSeeds = resolveDeduplicatedSceneSeedsForOrdering(scene);
     if (targetSeeds.length < 2)
         return false;
@@ -122,6 +127,79 @@ function pickNextUncuratedScene(uncuratedScenes, allScenes) {
         return undefined;
     const coreScene = uncuratedScenes.find((s) => !isStructuralBridgeSceneOnBoard(s, allScenes));
     return coreScene || uncuratedScenes[0];
+}
+function shouldDegradeBundledBridgeFailure(params) {
+    return Boolean(params.isTargetBridgeScene &&
+        params.batchHasPaidNonBridgeScene === true &&
+        params.completedScenesCount > 0);
+}
+function buildDegradedBridgeScene(params) {
+    const { targetScene, targetSceneId, targetSceneIndex, artistList } = params;
+    const fallbackSeedStr = targetScene?.seedArtists ||
+        artistList.filter(Boolean).join("::");
+    return (0, multiSceneUtils_1.normalizeProjectScene)({
+        ...(targetScene || {}),
+        id: targetSceneId,
+        sceneId: targetSceneId,
+        sceneIndex: targetScene?.sceneIndex ?? targetSceneIndex,
+        customName: targetScene?.customName || "Bridge Scene",
+        title: targetScene?.title || targetScene?.customName || "Bridge Scene",
+        name: targetScene?.name || targetScene?.customName || "Bridge Scene",
+        seedArtists: fallbackSeedStr,
+        curatedSeedArtists: fallbackSeedStr,
+        seedIds: targetScene?.seedIds || [],
+        seedArtistIds: targetScene?.seedArtistIds || targetScene?.seedIds || [],
+        discoveryFilters: targetScene?.discoveryFilters || {},
+        curatedDiscoveryFilters: targetScene?.discoveryFilters || {},
+        graphData: { nodes: [], links: [] },
+        synthesisRationale: "",
+        artistSnippets: {},
+        centerOffset: (0, multiSceneUtils_1.getSceneCenterOffset)(targetScene?.sceneIndex ?? targetSceneIndex),
+        status: "completed",
+        isAutoBridge: true,
+        ...(targetScene?.bridgeSourceSceneIds
+            ? { bridgeSourceSceneIds: targetScene.bridgeSourceSceneIds }
+            : {}),
+        bridgeOutcome: "degraded",
+        updatedAt: Date.now(),
+    }, targetScene?.sceneIndex ?? targetSceneIndex);
+}
+function resolveBundledBridgeDegradationPlan(params) {
+    const { scenes, targetSceneId, targetSceneIndex, artistList, batchHasPaidNonBridgeScene } = params;
+    const targetScene = scenes.find((s) => (s.sceneId || s.id) === targetSceneId);
+    const completedCount = scenes.filter((s) => (s.sceneId || s.id) !== targetSceneId && (0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s)).length;
+    const isTargetBridgeScene = Boolean(targetScene && isStructuralBridgeSceneOnBoard(targetScene, scenes));
+    if (!shouldDegradeBundledBridgeFailure({
+        isTargetBridgeScene,
+        batchHasPaidNonBridgeScene,
+        completedScenesCount: completedCount,
+    })) {
+        return {
+            shouldDegrade: false,
+            updatedScenes: scenes,
+            remainingUncuratedScenes: scenes.filter((s) => !(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s)),
+        };
+    }
+    const degradedScene = buildDegradedBridgeScene({
+        targetScene,
+        targetSceneId,
+        targetSceneIndex,
+        artistList,
+    });
+    const updatedScenes = scenes.map((s, idx) => (s.sceneId || s.id) === targetSceneId ? degradedScene : (0, multiSceneUtils_1.normalizeProjectScene)(s, idx));
+    if (!updatedScenes.some((s) => (s.sceneId || s.id) === targetSceneId)) {
+        updatedScenes.push(degradedScene);
+    }
+    updatedScenes.sort((a, b) => (a.sceneIndex ?? 0) - (b.sceneIndex ?? 0));
+    const remainingUncuratedScenes = updatedScenes.filter((s) => !(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
+    const nextScene = pickNextUncuratedScene(remainingUncuratedScenes, updatedScenes);
+    return {
+        shouldDegrade: true,
+        degradedScene,
+        updatedScenes,
+        remainingUncuratedScenes,
+        nextScene,
+    };
 }
 /**
  * Computes net-new crossover artists/labels vs. duplicated sibling acts for Bridge Scene Step 3.
@@ -1339,12 +1417,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             // Non-fatal checkpoint
         }
     };
+    let existingProjectCanvasLayout;
     try {
         console.log(`[Curation Backend] Executing ${jobType} for user ${jobData.userId} with payload:`, inputPayload);
         let result = null;
         let nextChainedJobId = null;
         let didRunSelfContainedPhase1 = false;
-        let existingProjectCanvasLayout;
         if (inputPayload?.canvasLayout) {
             try {
                 const parsedInputLayout = typeof inputPayload.canvasLayout === "string"
@@ -1521,7 +1599,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             for (let i = 0; i < existingProjectScenes.length; i++) {
                 const s = existingProjectScenes[i];
                 const sSeeds = (s.seedArtists || '').split('::').map((a) => a.trim()).filter(Boolean);
-                if ((s.graphData?.nodes?.length ?? 0) === 0 && sSeeds.length === 1 && !(0, cacheQualification_1.hasActiveDiscoveryFilters)(s.discoveryFilters)) {
+                if (!(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s) && s.isAutoBridge !== true && sSeeds.length === 1 && !(0, cacheQualification_1.hasActiveDiscoveryFilters)(s.discoveryFilters)) {
                     try {
                         const seedNorm = (0, curatorService_1.normalizeArtistId)(sSeeds[0]);
                         let resolvedCanonicalId = s.seedIds?.[0] || seedNorm;
@@ -1664,7 +1742,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             // are still uncurated, retarget Hop 1 to the first uncurated core scene.
             const targetSceneObj = existingProjectScenes.find(s => (s.sceneId || s.id) === targetSceneId);
             const targetSceneAlreadyHydrated = Boolean(targetSceneObj && stepZeroHydratedSceneIds.has(targetSceneId));
-            const uncuratedAfterStepZero = existingProjectScenes.filter(s => (s.graphData?.nodes?.length ?? 0) === 0);
+            const uncuratedAfterStepZero = existingProjectScenes.filter(s => !(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
             const preferredNextUncurated = pickNextUncuratedScene(uncuratedAfterStepZero, existingProjectScenes);
             const hasEmptyBaseGraph = !inputPayload?.baseGraph?.nodes || inputPayload.baseGraph.nodes.length === 0;
             const shouldDeferBridgeHop1 = Boolean(!targetSceneAlreadyHydrated &&
@@ -2084,6 +2162,10 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 if (!finalGraph || !Array.isArray(finalGraph.nodes) || finalGraph.nodes.length === 0) {
                     didRunSelfContainedPhase1 = true;
                     console.log(`[Curation Backend] [Phase 1 Self-Contained] Generating Phase 1 topology inside worker for scene ${targetSceneId}...`);
+                    const currentTargetForTopo = existingProjectScenes.find((s) => (s.sceneId || s.id) === targetSceneId);
+                    const isTargetBridgeForTopo = Boolean(currentTargetForTopo &&
+                        (currentTargetForTopo.isAutoBridge === true ||
+                            isStructuralBridgeSceneOnBoard(currentTargetForTopo, existingProjectScenes)));
                     const topoResult = await (0, executeCurationPipeline_1.resolveSceneTopologyBackend)({
                         db,
                         artistList,
@@ -2091,6 +2173,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         seedNamesMap,
                         disambiguationHints: disambigHintsMap,
                         disambiguationGenres: disambigGenresMap,
+                        isBridgeScene: isTargetBridgeForTopo,
                         usageCollector,
                     });
                     finalGraph = topoResult.finalGraph;
@@ -2989,7 +3072,13 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 const idRewriteMap = new Map();
                 const seedNorms = artistList.map((a) => (0, curatorService_1.normalizeArtistId)(a));
                 inputPayload.filters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(inputPayload.filters);
-                const isComplexGeneration = artistList.length > 1 || (0, cacheQualification_1.hasActiveDiscoveryFilters)(inputPayload.filters);
+                const currentTargetForComplex = existingProjectScenes.find((s) => (s.sceneId || s.id) === targetSceneId);
+                const isCurrentTargetBridge = Boolean(currentTargetForComplex &&
+                    (currentTargetForComplex.isAutoBridge === true ||
+                        isStructuralBridgeSceneOnBoard(currentTargetForComplex, existingProjectScenes)));
+                const isComplexGeneration = artistList.length > 1 ||
+                    (0, cacheQualification_1.hasActiveDiscoveryFilters)(inputPayload.filters) ||
+                    isCurrentTargetBridge;
                 let resolvedAnchorResolution = undefined;
                 // --- Step 2B: Level 2 Post-Hydration Boundary Audit (Architecture V30.3 / Rule 41) ---
                 // Runs BEFORE Step 3 (generateRootsBreakdownBackend) so post-hydration boundary violators
@@ -4698,6 +4787,20 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     centerOffset: (0, multiSceneUtils_1.getSceneCenterOffset)(targetSceneIndex),
                     status: "ready",
                     pathway: isComplexGeneration ? "complex_generation" : "root_generation",
+                    ...(prevTargetScene?.isAutoBridge === true ? { isAutoBridge: true } : {}),
+                    ...(prevTargetScene?.bridgeSourceSceneIds
+                        ? { bridgeSourceSceneIds: prevTargetScene.bridgeSourceSceneIds }
+                        : {}),
+                    ...(prevTargetScene?.bridgeCrossSceneLinks
+                        ? { bridgeCrossSceneLinks: prevTargetScene.bridgeCrossSceneLinks }
+                        : {}),
+                    ...(isCurrentTargetBridge
+                        ? {
+                            bridgeOutcome: Array.isArray(finalGraph?.nodes) && finalGraph.nodes.length > 0
+                                ? "populated"
+                                : "direct_connection",
+                        }
+                        : {}),
                     updatedAt: Date.now(),
                 }, targetSceneIndex);
                 const updatedScenes = existingProjectScenes.map((s, idx) => (s.sceneId || s.id) === targetSceneId ? completedScene : (0, multiSceneUtils_1.normalizeProjectScene)(s, idx));
@@ -4706,7 +4809,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 }
                 updatedScenes.sort((a, b) => (a.sceneIndex ?? 0) - (b.sceneIndex ?? 0));
                 // Chained Multi-Scene Evaluation: Are there remaining uncurated scenes queued in the project?
-                const remainingUncuratedScenes = updatedScenes.filter((s) => (s.graphData?.nodes?.length ?? 0) === 0);
+                const remainingUncuratedScenes = updatedScenes.filter((s) => !(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
                 const isIntermediateChainedHop = remainingUncuratedScenes.length > 0;
                 let overarchingRationale = "";
                 let crossSceneLinks = [];
@@ -4722,7 +4825,16 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     const unifiedDetailsObj = Object.fromEntries(unifiedDetailsCacheEntries);
                     const overarchingPayload = await (0, curatorService_1.generateOverarchingZineBackend)(updatedScenes, unifiedDetailsObj, usageCollector);
                     overarchingRationale = overarchingPayload.overarchingRationale;
-                    crossSceneLinks = overarchingPayload.crossSceneLinks;
+                    const perSceneBridgeAnchors = [];
+                    for (const sc of updatedScenes) {
+                        if (Array.isArray(sc?.bridgeCrossSceneLinks) && sc.bridgeCrossSceneLinks.length > 0) {
+                            perSceneBridgeAnchors.push(...sc.bridgeCrossSceneLinks);
+                        }
+                    }
+                    crossSceneLinks =
+                        perSceneBridgeAnchors.length > 0
+                            ? (0, multiSceneUtils_1.mergeCrossSceneLinks)(perSceneBridgeAnchors, overarchingPayload.crossSceneLinks)
+                            : overarchingPayload.crossSceneLinks;
                 }
                 const populatedCompletedScenes = updatedScenes.filter((s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
                 const projectGraphToPersist = populatedCompletedScenes.length >= 1
@@ -5072,8 +5184,125 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
         console.error(`[Curation Backend] Failed processing job ${jobId}:`, error);
         // Unified error messaging using the shared errorTranslationLayer
         const translatedError = (0, errorTranslationLayer_1.translateError)(error);
-        const completedScenes = existingProjectScenes.filter((s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
+        const completedScenes = existingProjectScenes.filter((s) => (0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
         const hasCompletedScenes = completedScenes.length > 0;
+        // Phase A Graceful 0T Bridge Degradation:
+        // If a bundled 0T Bridge Scene fails while >= 1 paid intentional scene is already completed,
+        // mark it completed/degraded with 0 nodes, skip user cooldown penalties, and continue Baton
+        // Handoff to any remaining scene (or run Step 3B Overarching Zine across surviving scenes).
+        const degradationPlan = resolveBundledBridgeDegradationPlan({
+            scenes: existingProjectScenes,
+            targetSceneId,
+            targetSceneIndex,
+            artistList,
+            batchHasPaidNonBridgeScene: typeof jobData?.inputPayload?.batchHasPaidNonBridgeScene === "boolean"
+                ? jobData.inputPayload.batchHasPaidNonBridgeScene
+                : undefined,
+        });
+        if (degradationPlan.shouldDegrade && degradationPlan.degradedScene && jobData?.userId && inputPayload?.projectId) {
+            console.warn(`[Curation Backend] [Graceful 0T Bridge Degradation] Bridge scene "${targetSceneId}" degraded without blocking paid scenes (${degradationPlan.remainingUncuratedScenes.length} hop(s) remaining).`);
+            const totalSunkApiUsage = (0, tokenWallet_1.mergeApiUsageMaps)(jobData?.inputPayload?.foregroundApiUsage, collectedTokens);
+            const degradationNote = "Bundled Bridge Scene could not be completed and was skipped cleanly. Your completed scenes were preserved with no extra tokens charged.";
+            await (0, tokenWallet_1.recordCurationFailureAudit)({
+                source: "column3_worker_error",
+                uid: jobData.userId,
+                projectId: inputPayload.projectId,
+                projectName: inputPayload?.projectName || artistList.join(", ") || null,
+                seedArtists: artistList.join(", ") || null,
+                jobId,
+                curationSessionId: inputPayload?.curationSessionId || null,
+                sceneId: targetSceneId,
+                tokensRefunded: 0,
+                isFullRefund: false,
+                reason: `Graceful 0T Bridge degradation for scene ${targetSceneId}`,
+                errorCode: classifyCurationErrorCode(error),
+                errorMessage: translatedError.userFriendlyMessage,
+                sunkApiUsage: totalSunkApiUsage,
+                skipCooldown: true,
+            });
+            const degradedScenes = degradationPlan.updatedScenes;
+            let chainedJobIdFromDegrade = null;
+            let nextTargetSceneIdFromDegrade;
+            if (degradationPlan.remainingUncuratedScenes.length > 0 && degradationPlan.nextScene) {
+                const nextScene = degradationPlan.nextScene;
+                nextTargetSceneIdFromDegrade = nextScene.sceneId || nextScene.id;
+                const nextJobRef = db.collection("curationJobs").doc();
+                chainedJobIdFromDegrade = nextJobRef.id;
+                const { foregroundApiUsage: _fa, lockedSeeds: _ls, seedStubs: _ss, detailsCache: _dc, existingDetailsCache: _edc, ...cleanInputPayload } = inputPayload || {};
+                await nextJobRef.set({
+                    status: "pending",
+                    jobType: "graph_generation",
+                    userId: jobData.userId,
+                    createdAt: firestore_2.FieldValue.serverTimestamp(),
+                    updatedAt: firestore_2.FieldValue.serverTimestamp(),
+                    inputPayload: {
+                        ...cleanInputPayload,
+                        targetSceneId: nextTargetSceneIdFromDegrade,
+                        sceneIndex: nextScene.sceneIndex,
+                        scenes: degradedScenes,
+                        artists: resolveChainedSceneSeedArtistsPayload(nextScene),
+                        filters: nextScene.discoveryFilters || {},
+                        isChainedHop: true,
+                        tokensSpent: 0,
+                        seedStubs: {},
+                        baseGraph: { nodes: [], links: [] },
+                        detailsCache: existingProjectDetailsMap.size > 0
+                            ? JSON.stringify(Array.from(existingProjectDetailsMap.entries()))
+                            : undefined,
+                    },
+                });
+                await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, chainedJobIdFromDegrade);
+                await updateProjectStatus(jobData.userId, inputPayload.projectId, {
+                    status: "curating",
+                    activeJobId: chainedJobIdFromDegrade,
+                    scenes: JSON.stringify(degradedScenes),
+                    partialError: degradationNote,
+                    partialErrorRefundedTokens: 0,
+                });
+            }
+            else {
+                const populatedSurviving = degradedScenes.filter((s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
+                let overarchingRationale = "";
+                let overarchingCrossLinks = [];
+                if (degradedScenes.length >= 2 && populatedSurviving.length >= 2) {
+                    try {
+                        const unifiedDetailsObj = Object.fromEntries(existingProjectDetailsMap.entries());
+                        const overarchingPayload = await (0, curatorService_1.generateOverarchingZineBackend)(degradedScenes, unifiedDetailsObj, usageCollector);
+                        overarchingRationale = overarchingPayload.overarchingRationale;
+                        overarchingCrossLinks = overarchingPayload.crossSceneLinks;
+                    }
+                    catch (ozErr) {
+                        console.warn(`[Curation Backend] Non-fatal Overarching Zine warning after Bridge degradation:`, ozErr?.message || ozErr);
+                    }
+                }
+                const survivingGraph = populatedSurviving.length >= 1
+                    ? (0, multiSceneUtils_1.buildCompositeCanvasGraph)(populatedSurviving, overarchingCrossLinks, existingProjectCanvasLayout)
+                    : { nodes: [], links: [] };
+                await updateProjectStatus(jobData.userId, inputPayload.projectId, {
+                    status: "completed",
+                    activeJobId: null,
+                    scenes: JSON.stringify(degradedScenes),
+                    graphData: JSON.stringify(survivingGraph),
+                    overarchingRationale,
+                    crossSceneLinks: JSON.stringify(overarchingCrossLinks),
+                    partialError: degradationNote,
+                    partialErrorRefundedTokens: 0,
+                });
+                await (0, tokenWallet_1.releaseCurationLock)(jobData.userId, inputPayload?.curationSessionId);
+            }
+            await jobDocRef.update({
+                status: "completed",
+                ...(chainedJobIdFromDegrade ? { nextChainedJobId: chainedJobIdFromDegrade } : {}),
+                result: {
+                    scenes: degradedScenes,
+                    degradedBridgeSceneId: targetSceneId,
+                },
+                updatedAt: firestore_2.FieldValue.serverTimestamp(),
+                completedAt: firestore_2.FieldValue.serverTimestamp(),
+                expireAt: firestore_2.Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
+            });
+            return;
+        }
         const totalSunkApiUsage = (0, tokenWallet_1.mergeApiUsageMaps)(jobData?.inputPayload?.foregroundApiUsage, collectedTokens);
         const { costUsd: sunkCostUsd } = (0, tokenWallet_1.computeApiUsageCostUsd)(totalSunkApiUsage);
         let refundOutcome = { refundedTokens: 0, isFullRefund: !hasCompletedScenes };

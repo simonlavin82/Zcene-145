@@ -36,7 +36,7 @@ catch (e) {
 }
 exports.stripCountrySlug = isoCountries_1.stripCountrySlug;
 async function resolveSceneTopologyBackend(params) {
-    const { db, artistList, filters = {}, seedNamesMap = {}, disambiguationHints = {}, disambiguationGenres = {}, originalQueries = {}, cachedSubgraphsContext, baseGraph, intent, } = params;
+    const { db, artistList, filters = {}, seedNamesMap = {}, disambiguationHints = {}, disambiguationGenres = {}, originalQueries = {}, cachedSubgraphsContext, baseGraph, intent, isBridgeScene = false, } = params;
     const sanitizedFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(filters);
     const hasActiveFilters = (0, cacheQualification_1.hasActiveDiscoveryFilters)(sanitizedFilters);
     const detailsCacheEntries = [];
@@ -353,7 +353,7 @@ async function resolveSceneTopologyBackend(params) {
             }
         }
     }
-    const isComplexGeneration = artistList.length > 1 || hasActiveFilters;
+    const isComplexGeneration = artistList.length > 1 || hasActiveFilters || isBridgeScene;
     if (isComplexGeneration || intent === 'cache_upgrade') {
         needsProGeneration = true;
     }
@@ -1034,8 +1034,15 @@ function computePipelineSettlementPlan(params) {
 function resolvePipelineWorkerRouting(params) {
     const { updatedScenes, targetSceneId, isUpfrontBatch, deferPhase1ToWorker, determinedGenerationType = "Root Generation", requestedMode, } = params;
     const hasOtherUncuratedScenes = updatedScenes.some((s) => (s.sceneId || s.id) !== targetSceneId &&
-        (s.graphData?.nodes?.length ?? 0) === 0);
-    const shouldDeferToWorker = deferPhase1ToWorker === true || isUpfrontBatch || hasOtherUncuratedScenes;
+        !(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
+    const targetSceneObj = updatedScenes.find((s) => (s.sceneId || s.id) === targetSceneId);
+    const targetIsBridgeScene = Boolean(targetSceneObj &&
+        (targetSceneObj.isAutoBridge === true ||
+            (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(targetSceneObj, updatedScenes)));
+    const shouldDeferToWorker = deferPhase1ToWorker === true ||
+        isUpfrontBatch ||
+        hasOtherUncuratedScenes ||
+        targetIsBridgeScene;
     const hasMultiSceneOrPendingBatch = updatedScenes.length >= 2 || hasOtherUncuratedScenes || isUpfrontBatch;
     const shouldSpawnCurationJob = determinedGenerationType !== "Direct Hit" || hasMultiSceneOrPendingBatch;
     const jobMode = requestedMode === "overarching_only"
@@ -1105,7 +1112,7 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
         throw new https_1.HttpsError("invalid-argument", "Maximum of 5 scenes per project reached.");
     }
     // Catch 5A: isUpfrontBatch triggers ONLY when >1 scenes in the batch are uncurated
-    const uncuratedScenesInBatch = updatedScenes.filter(s => (s.graphData?.nodes?.length ?? 0) === 0);
+    const uncuratedScenesInBatch = updatedScenes.filter(s => !(0, multiSceneUtils_1.isSceneCuratedOrCompleted)(s));
     const isUpfrontBatch = uncuratedScenesInBatch.length > 1;
     const { targetSceneId, targetSceneIndex, effectiveArtistList, effectiveJobArtists, effectiveFilters, } = resolveBatchTargetScene({
         updatedScenes,
@@ -1161,6 +1168,10 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
         let seedStubs = {};
         let determinedGenerationType = "Root Generation";
         if (!shouldDeferToWorker) {
+            const targetSceneForRouting = updatedScenes.find((sc) => (sc.sceneId || sc.id) === targetSceneId);
+            const isTargetBridgeForRouting = Boolean(targetSceneForRouting &&
+                (targetSceneForRouting.isAutoBridge === true ||
+                    (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(targetSceneForRouting, updatedScenes)));
             const topoResult = await resolveSceneTopologyBackend({
                 db,
                 artistList: effectiveArtistList,
@@ -1172,6 +1183,7 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
                 cachedSubgraphsContext: payload.cachedSubgraphsContext,
                 baseGraph: payload.baseGraph,
                 intent: payload.intent,
+                isBridgeScene: isTargetBridgeForRouting,
             });
             finalGraph = topoResult.finalGraph;
             resolvedSeedArray = topoResult.resolvedSeedArray;

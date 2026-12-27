@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
-import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, resolveSceneSeedList, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, isSceneCuratedOrCompleted, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, resolveSceneSeedList, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug, extractTrailingCountryIso } from '../shared/isoCountries';
 import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
@@ -534,7 +534,7 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
                 <p className="font-medium text-zinc-200 mb-2">How it works</p>
                 <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
                     <li>Add a root artist to start Scene 1, or pick from your Library.</li>
-                    <li>Stack up to 5 scenes to auto-create a Bridge Scene between them (edit or remove via ...).</li>
+                    <li>Stack up to 5 scenes to auto-create a Bridge Scene between them (remove via ...).</li>
                     <li>Create your Zcene to explore Connections, Deep Cuts, and the full Zine.</li>
                 </ol>
             </div>
@@ -5896,7 +5896,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 sceneKey: scene.sceneId || scene.id || `scene-${idx + 1}`,
                 label: getSceneDisplayName(scene, idx),
             }))
-            .filter(({ scene }) => (scene.graphData?.nodes?.length ?? 0) > 0);
+            .filter(({ scene }) => isSceneCuratedOrCompleted(scene));
     }, [scenes]);
 
     const {
@@ -8904,6 +8904,15 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                             >
                                                                 <span className="text-zinc-200 font-semibold tabular-nums">{uniqueBridgeArtistsCount}</span>{' '}
                                                                 UNIQUE
+                                                            </span>
+                                                        ) : null,
+                                                        scene.isAutoBridge === true && sceneArtistsCount === 0 && isSceneCuratedOrCompleted(scene) ? (
+                                                            <span
+                                                                key="scene-bridge-outcome"
+                                                                data-testid={`zine-scene-bridge-outcome-${sceneKey}`}
+                                                                className="whitespace-nowrap text-zinc-300"
+                                                            >
+                                                                {scene.bridgeOutcome === 'degraded' ? 'BRIDGE SKIPPED' : 'DIRECT CONNECTION'}
                                                             </span>
                                                         ) : null,
                                                         sceneLabelsCount > 0 ? (

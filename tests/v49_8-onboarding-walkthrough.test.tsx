@@ -70,7 +70,7 @@ const EXPECTED_COPY = {
 const EXPECTED_EMPTY_STATE = {
   subtitle: 'Build a single-root map, or stack up to 5 scenes to blend artists across genres, labels, origins, and eras.',
   step1: 'Add a root artist to start Scene 1, or pick from your Library.',
-  step2: 'Stack up to 5 scenes to auto-create a Bridge Scene between them (edit or remove via ...).',
+  step2: 'Stack up to 5 scenes to auto-create a Bridge Scene between them (remove via ...).',
   step3: 'Create your Zcene to explore Connections, Deep Cuts, and the full Zine.',
 };
 

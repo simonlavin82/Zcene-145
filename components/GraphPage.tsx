@@ -24,7 +24,7 @@ import {
   stripCountrySlug,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName, isSceneCuratedOrCompleted } from '../shared/multiSceneUtils';
 import { countActiveDiscoveryAnchors, findDraftReorderTargetIndex, isDraftUntouchedBridgeAtIndex, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { evaluateOnboardingStatus, buildRestartOnboardingProgress, OnboardingProgress } from '../utils/onboardingStatus';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
@@ -1029,7 +1029,7 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
         <p className="font-medium text-zinc-200 mb-2">How it works</p>
         <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
           <li>Add a root artist to start Scene 1, or pick from your Library.</li>
-          <li>Stack up to 5 scenes to auto-create a Bridge Scene between them (edit or remove via ...).</li>
+          <li>Stack up to 5 scenes to auto-create a Bridge Scene between them (remove via ...).</li>
           <li>Create your Zcene to explore Connections, Deep Cuts, and the full Zine.</li>
         </ol>
       </div>
@@ -2460,7 +2460,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       return scenes.some(s => {
         const sId = s.sceneId || s.id;
         if (sId === activeSceneId) return false;
-        const isCurated = (s.graphData?.nodes?.length ?? 0) > 0;
+        const isCurated = isSceneCuratedOrCompleted(s);
         if (!isCurated) {
           return (s.seedArtists || '').trim().length > 0;
         }
@@ -2571,7 +2571,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       scenes.some(s => {
         const sId = s.sceneId || s.id;
         if (sId === activeSceneId) return false;
-        const isCurated = (s.graphData?.nodes?.length ?? 0) > 0;
+        const isCurated = isSceneCuratedOrCompleted(s);
         if (!isCurated) {
           return (s.seedArtists || '').trim().length > 0;
         }
@@ -3142,7 +3142,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
         ? orderedSceneEntries[activeEntryIdx + 1]
         : null;
     const isActiveUntouchedBridge = activeEntryObj
-      ? isUntouchedBridgeScene({
+      ? Boolean(activeEntryObj.scene.isAutoBridge === true) ||
+        isUntouchedBridgeScene({
           scene: activeEntryObj.scene,
           sceneSeeds: toSeedArtistsArray(activeEntryObj.scene.seedArtists),
           leftSeeds: prevEntryObj ? toSeedArtistsArray(prevEntryObj.scene.seedArtists) : [],
@@ -3442,6 +3443,18 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const draftScenesCount = scenes.filter(s => (s.graphData?.nodes?.length ?? 0) === 0).length;
     const visibleCuratedCount = curatedSceneKeys.filter(k => !dimmedSceneIdSet.has(k)).length;
     const isCurrentMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
+    const isBridgeCompleted = isSceneCuratedOrCompleted(entry.scene);
+    const prevEntryForMenu = entry.stopNumber > 1 ? orderedSceneEntries[entry.stopNumber - 2] : null;
+    const nextEntryForMenu = entry.stopNumber < orderedSceneEntries.length ? orderedSceneEntries[entry.stopNumber] : null;
+    const isLockedBridgeConnector =
+      Boolean(entry.scene.isAutoBridge === true) ||
+      isUntouchedBridgeScene({
+        scene: entry.scene,
+        sceneSeeds: getSceneSeedNames(entry.scene, entry.sceneKey),
+        leftSeeds: prevEntryForMenu ? getSceneSeedNames(prevEntryForMenu.scene, prevEntryForMenu.sceneKey) : [],
+        rightSeeds: nextEntryForMenu ? getSceneSeedNames(nextEntryForMenu.scene, nextEntryForMenu.sceneKey) : [],
+        activeAnchorCount: countActiveDiscoveryAnchors(entry.scene.discoveryFilters),
+      });
     const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(entry.sceneKey);
     const rawDuplicateCount = sceneDuplicateMap.get(entry.sceneKey)?.duplicateArtistIds.size ?? 0;
     const activeDuplicateCount = liveDuplicateState.activeDuplicateCounts[entry.sceneKey] ?? 0;
@@ -3452,6 +3465,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
       ...entry,
       displayName,
       isCurrentMapped,
+      isBridgeCompleted,
+      isLockedBridgeConnector,
       isSceneDimmed,
       rawDuplicateCount,
       activeDuplicateCount,
@@ -3508,22 +3523,35 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const { scene, sceneKey, stopNumber } = entry;
             const isCurrent = sceneKey === activeSceneKeyResolved;
             const isCurrentMapped = (scene.graphData?.nodes?.length ?? 0) > 0;
+            const isBridgeCompleted = isSceneCuratedOrCompleted(scene);
             const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(sceneKey);
             const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(sceneKey);
             const displayName = getSceneDisplayName(scene, stopNumber - 1);
             const sceneSeeds = getSceneSeedNames(scene, sceneKey);
             const seedCount = sceneSeeds.length;
-            const isCardExpanded = !isGuest && isCurrent && expandedSceneId === sceneKey;
-            const isCameraFocused = isCurrentMapped && effectiveCameraFocusedSceneId === sceneKey;
-            const isCardEmphasized = isCardExpanded || isCameraFocused;
-            const isOverflowOpen = overflowVisibleSceneId === sceneKey;
-            const isMenuOpen = activeSceneMenuId === sceneKey;
             const prevEntry = visualIdx > 0 ? orderedSceneEntries[visualIdx - 1] : null;
             const nextEntry = visualIdx < orderedSceneEntries.length - 1 ? orderedSceneEntries[visualIdx + 1] : null;
             const crossoverSlot = nextEntry ? computeAdjacentCrossoverSlot(entry, nextEntry) : null;
 
             const sceneFiltersForSummary = isCurrent ? discoveryFilters : scene.discoveryFilters;
             const sceneActiveAnchorCount = countActiveDiscoveryAnchors(sceneFiltersForSummary);
+            const leftSeeds = prevEntry ? getSceneSeedNames(prevEntry.scene, prevEntry.sceneKey) : [];
+            const rightSeeds = nextEntry ? getSceneSeedNames(nextEntry.scene, nextEntry.sceneKey) : [];
+            const isUntouchedBridge =
+              scene.isAutoBridge === true ||
+              isUntouchedBridgeScene({
+                scene,
+                sceneSeeds,
+                leftSeeds,
+                rightSeeds,
+                activeAnchorCount: sceneActiveAnchorCount,
+              });
+            const isLockedBridgeConnector = scene.isAutoBridge === true || isUntouchedBridge;
+            const isCardExpanded = !isGuest && !isLockedBridgeConnector && isCurrent && expandedSceneId === sceneKey;
+            const isCameraFocused = isCurrentMapped && effectiveCameraFocusedSceneId === sceneKey;
+            const isCardEmphasized = isCardExpanded || isCameraFocused;
+            const isOverflowOpen = overflowVisibleSceneId === sceneKey;
+            const isMenuOpen = activeSceneMenuId === sceneKey;
             const effectivelyDimmedCount = liveDuplicateState.effectivelyDimmedArtistCounts[sceneKey] ?? 0;
             const bridgeArtistCounts = isCurrentMapped
               ? computeBridgeSceneArtistCounts({
@@ -3546,15 +3574,28 @@ const GraphPage: React.FC<GraphPageProps> = ({
               !bridgeArtistCounts?.isStructuralBridge &&
               totalSceneArtistsCount > 0
             );
-            const leftSeeds = prevEntry ? getSceneSeedNames(prevEntry.scene, prevEntry.sceneKey) : [];
-            const rightSeeds = nextEntry ? getSceneSeedNames(nextEntry.scene, nextEntry.sceneKey) : [];
-            const isUntouchedBridge = isUntouchedBridgeScene({
-              scene,
-              sceneSeeds,
-              leftSeeds,
-              rightSeeds,
-              activeAnchorCount: sceneActiveAnchorCount,
-            });
+            const hasPaidDraftPeer =
+              !isBridgeCompleted &&
+              isLockedBridgeConnector &&
+              orderedSceneEntries.some(
+                (other) =>
+                  other.sceneKey !== sceneKey &&
+                  !isSceneCuratedOrCompleted(other.scene) &&
+                  other.scene.isAutoBridge !== true &&
+                  getSceneSeedNames(other.scene, other.sceneKey).length > 0
+              );
+            const bridgeOutcomeLabel =
+              !isCurrentMapped && isBridgeCompleted
+                ? scene.bridgeOutcome === 'degraded'
+                  ? 'Bridge Skipped'
+                  : 'Direct Connection'
+                : null;
+            const bridgeDraftPricingLabel =
+              !isBridgeCompleted && isLockedBridgeConnector
+                ? hasPaidDraftPeer
+                  ? '0T Bundled'
+                  : '5T Solo'
+                : null;
             const isUncommittedEmptyScene =
               !isGuest &&
               !isCurrentMapped &&
@@ -3576,6 +3617,21 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
             const handleSceneCardToggle = () => {
               suppressNextAutoExpandRef.current = false;
+              if (isLockedBridgeConnector) {
+                if (!isCurrent) {
+                  onSelectScene?.(sceneKey);
+                }
+                if (isCurrentMapped) {
+                  setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                  if (hasMultiCuratedScenes) {
+                    setCameraFocusedSceneId(sceneKey);
+                  }
+                }
+                if (!isGuest) {
+                  setExpandedSceneId(null);
+                }
+                return;
+              }
               if (!isCurrent) {
                 onSelectScene?.(sceneKey);
                 if (isCurrentMapped) {
@@ -3768,8 +3824,24 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         >
                           {collapsedRootsSubtitle}
                         </p>
-                        {(showBridgeUniqueArtists || showAnchorArtistsCount || sceneActiveAnchorCount > 0) && (
+                        {(showBridgeUniqueArtists || showAnchorArtistsCount || bridgeOutcomeLabel || bridgeDraftPricingLabel || sceneActiveAnchorCount > 0) && (
                           <div className={`flex items-center flex-wrap gap-x-2 gap-y-1 ${isSceneDimmed ? 'opacity-60' : ''}`}>
+                            {bridgeDraftPricingLabel && (
+                              <p
+                                data-testid={`scene-bridge-pricing-badge-${sceneKey}`}
+                                className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 leading-none"
+                              >
+                                {bridgeDraftPricingLabel}
+                              </p>
+                            )}
+                            {bridgeOutcomeLabel && (
+                              <p
+                                data-testid={`scene-bridge-outcome-${sceneKey}`}
+                                className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 leading-none"
+                              >
+                                {bridgeOutcomeLabel}
+                              </p>
+                            )}
                             {showBridgeUniqueArtists && (
                               <p
                                 data-testid={`scene-unique-artists-summary-${sceneKey}`}
@@ -4247,8 +4319,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
               className="w-60 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left antialiased space-y-0.5"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Owner: Inline Edit Roots / Expand & Collapse toggle (draft + curated scenes) */}
-              {!isGuest && (() => {
+              {/* Owner: Inline Edit Roots / Expand & Collapse toggle (hidden for non-editable Bridge connectors) */}
+              {!isGuest && !activeSceneMenuContext.isLockedBridgeConnector && (() => {
                 const isMenuTargetExpanded =
                   activeSceneMenuContext.sceneKey === activeSceneKeyResolved &&
                   expandedSceneId === activeSceneMenuContext.sceneKey;
@@ -4280,7 +4352,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 );
               })()}
 
-              {/* Rename Action */}
+              {/* Rename Action (hidden on draft Bridge connectors; kept on curated Bridge Scenes for safe Zine title rename) */}
+              {(!activeSceneMenuContext.isLockedBridgeConnector || activeSceneMenuContext.isBridgeCompleted) && (
               <button
                 type="button"
                 onClick={() => {
@@ -4294,6 +4367,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
                 Rename
               </button>
+              )}
 
               {/* V47.20: Ephemeral Scene Dimming on Canvas (curated scenes only, >= 2 curated scenes, owners & guests) */}
               {activeSceneMenuContext.isCurrentMapped && activeSceneMenuContext.curatedScenesCount >= 2 && (() => {
@@ -4472,14 +4546,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       const ctx = activeSceneMenuContext;
                       setActiveSceneMenuId(null);
                       const targetScene = scenes.find(s => (s.sceneId || s.id) === ctx.sceneKey);
-                      const isMapped = (targetScene?.graphData?.nodes?.length || 0) > 0;
+                      const isMapped = isSceneCuratedOrCompleted(targetScene);
                       if (!isMapped) {
                         onRemoveScene(ctx.sceneKey);
                         return;
                       }
 
                       const remainingCurated = scenes.filter(
-                        s => (s.sceneId || s.id) !== ctx.sceneKey && (s.graphData?.nodes?.length || 0) > 0
+                        s => (s.sceneId || s.id) !== ctx.sceneKey && isSceneCuratedOrCompleted(s)
                       );
 
                       let mode: 'case_a' | 'case_b' | 'case_c' = 'case_a';

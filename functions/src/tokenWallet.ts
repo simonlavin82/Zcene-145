@@ -17,6 +17,7 @@ import {
 import {
   compactDetailsCacheToCanonical,
   computeBatchScenesTokenCost,
+  isSceneCuratedOrCompleted,
   parseProjectScenes,
 } from "./shared/multiSceneUtils";
 import {
@@ -83,16 +84,12 @@ export function computeUncompletedScenesRefundCost(params: {
   batchHasPaidNonBridgeScene?: boolean;
 }): number | undefined {
   const scenes = Array.isArray(params.scenes) ? params.scenes : [];
-  const hasCompletedScenes = scenes.some(
-    (s: any) => s?.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
-  );
+  const hasCompletedScenes = scenes.some((s: any) => isSceneCuratedOrCompleted(s));
   if (!hasCompletedScenes) {
     return undefined;
   }
 
-  const uncompletedScenes = scenes.filter(
-    (s: any) => !(s?.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0)
-  );
+  const uncompletedScenes = scenes.filter((s: any) => !isSceneCuratedOrCompleted(s));
 
   const targetIncluded =
     !params.targetSceneId ||
@@ -1156,6 +1153,7 @@ export async function recordCurationFailureAudit(params: {
   errorCode?: string | null;
   errorMessage?: string | null;
   sunkApiUsage?: Record<string, any> | null;
+  skipCooldown?: boolean;
 }): Promise<string | null> {
   const {
     source,
@@ -1238,10 +1236,12 @@ export async function recordCurationFailureAudit(params: {
         { merge: true }
       );
     });
-    await recordCurationFailureCooldown({
-      uid,
-      seedArtists: params.seedArtists || params.projectName || null,
-    });
+    if (!params.skipCooldown) {
+      await recordCurationFailureCooldown({
+        uid,
+        seedArtists: params.seedArtists || params.projectName || null,
+      });
+    }
     return safeDocId;
   } catch (err: any) {
     console.warn(`[AdminLedger] Non-fatal failed to record curationFailure ${safeDocId}:`, err?.message || err);
@@ -1338,9 +1338,7 @@ export async function recoverStaleCurationLock(
             recoveredSceneId = pData.activeSceneId;
           }
           const scenes = parseProjectScenes(pData.scenes);
-          hasCompletedScenes = scenes.some(
-            (s: any) => s?.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
-          );
+          hasCompletedScenes = scenes.some((s: any) => isSceneCuratedOrCompleted(s));
           refundAmountOverride = computeUncompletedScenesRefundCost({
             scenes,
             targetSceneId: pData.activeSceneId,

@@ -1264,14 +1264,13 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(activeStopBadge.className).toContain('border-zinc-600/80');
       expect(activeStopBadge.className).not.toContain('text-primary');
 
-      // Expanding the untouched Bridge Scene in draft mode keeps calm neutral dashed border (no full-card yellow outline)
+      // Clicking an untouched Bridge Scene in draft mode keeps it strictly non-editable and collapsed
       fireEvent.click(activeBridgeCard);
-      expect(activeBridgeCard.getAttribute('data-expanded')).toBe('true');
+      expect(activeBridgeCard.getAttribute('data-expanded')).toBe('false');
       expect(activeBridgeCard.className).toContain('border-dashed');
-      expect(activeBridgeCard.className).toContain('border-zinc-500');
+      expect(activeBridgeCard.className).toContain('border-zinc-600/80');
       expect(activeBridgeCard.className).not.toContain('border-primary');
-      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('border-zinc-500');
-      expect(screen.getByTestId('scene-stop-badge-scene-2').className).not.toContain('text-primary');
+      expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
 
       // On a mapped multi-scene Zcene, clicking a Bridge Scene focuses the camera and lights ONLY the stop circle badge
       rerender(
@@ -1353,6 +1352,26 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
       expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('false');
+
+      // 3. Explicit isAutoBridge: true stays a dashed read-only connector even after a post-curation Zine rename
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis"
+          scenes={[
+            baseScenes[0],
+            { ...baseScenes[1], isAutoBridge: true, customName: 'Jazz & Country' },
+            baseScenes[2],
+          ]}
+          activeSceneId="scene-1"
+        />
+      );
+      const renamedAutoBridgeCard = screen.getByTestId('scene-pill-scene-2');
+      expect(renamedAutoBridgeCard.getAttribute('data-untouched-bridge')).toBe('true');
+      expect(renamedAutoBridgeCard.className).toContain('border-dashed');
+      fireEvent.click(renamedAutoBridgeCard);
+      expect(renamedAutoBridgeCard.getAttribute('data-expanded')).toBe('false');
+      expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
     });
 
     it('reverts default Bridge Scene titles to Scene N upon customization while preserving custom titles and smart numbering', () => {
@@ -1490,12 +1509,13 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(bridgeCard.className).not.toContain('border-primary');
       expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
 
-      // Clicking the active Bridge Scene card in draft builder mode expands it with calm neutral dashed border (no full-card yellow outline)
+      // Clicking the active Bridge Scene card in draft builder mode keeps it strictly non-editable and collapsed
       fireEvent.click(bridgeCard);
-      expect(bridgeCard.getAttribute('data-expanded')).toBe('true');
-      expect(bridgeCard.className).toContain('border-zinc-500');
+      expect(bridgeCard.getAttribute('data-expanded')).toBe('false');
+      expect(bridgeCard.getAttribute('aria-expanded')).toBe('false');
+      expect(bridgeCard.className).toContain('border-dashed');
       expect(bridgeCard.className).not.toContain('border-primary');
-      expect(screen.getByTestId('seed-input')).toBeInTheDocument();
+      expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
     });
 
     it('renders zero 1-frame subtitle flicker or Bridge Scene solid-black flash when switching between curated scenes', () => {

@@ -1138,6 +1138,29 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(isAutoBridgeSceneForPricing(customMulti, [s1, customMulti, s2])).toBe(false);
     expect(computeBaseProjectTokenCost(2, false, false)).toBe(10);
 
+    // Flanked explicit isAutoBridge: true stays 0T bundled / 5T solo even after a post-curation Zine rename
+    const renamedAutoBridge = {
+      ...b1,
+      isAutoBridge: true,
+      customName: 'Art Rock Meets NYCHC',
+      title: 'Art Rock Meets NYCHC',
+      name: 'Art Rock Meets NYCHC',
+    };
+    const boardWithRenamedAutoBridge = [s1, renamedAutoBridge, s2];
+    expect(isAutoBridgeSceneForPricing(renamedAutoBridge, boardWithRenamedAutoBridge)).toBe(true);
+    expect(
+      computeBatchScenesTokenCost({
+        batchScenes: boardWithRenamedAutoBridge,
+        allBoardScenes: boardWithRenamedAutoBridge,
+      }).totalCost
+    ).toBe(10);
+    expect(
+      computeBatchScenesTokenCost({
+        batchScenes: [renamedAutoBridge],
+        allBoardScenes: boardWithRenamedAutoBridge,
+      }).totalCost
+    ).toBe(5);
+
     // HelpPage Multi-Scene card copy clarity
     const { unmount } = render(<HelpPage onNavigate={vi.fn()} user={null} />);
     expect(

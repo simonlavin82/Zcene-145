@@ -5776,6 +5776,31 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       const resetGraduatedMid = applyUnifiedSceneRename([s1, graduatedMid, s3], 'scene-2', null);
       expect(resetGraduatedMid.scenes[1].customName).toBeUndefined();
       expect(resetGraduatedMid.scenes[1].curatedSceneName).toBe('Dub Pioneers');
+
+      // 6. Explicit isAutoBridge: true keeps bridge identity intact on post-curation Zine rename while renumbering sibling bridge
+      const explicitBridgeOne: ProjectScene = normalizeProjectScene({
+        ...bridgeMid,
+        isAutoBridge: true,
+        bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+      }, 1);
+      const explicitBridgeTwo: ProjectScene = normalizeProjectScene({
+        ...bridgeTwo,
+        isAutoBridge: true,
+        bridgeSourceSceneIds: ['scene-3', 'scene-5'],
+      }, 3);
+      const renamedExplicitBridge = applyUnifiedSceneRename(
+        [s1, explicitBridgeOne, s3, explicitBridgeTwo, s5],
+        'scene-2',
+        'Bristol to Kingston'
+      );
+      expect(renamedExplicitBridge.shouldRemoveAutoManagedBridge).toBe(false);
+      expect(renamedExplicitBridge.scenes[1].isAutoBridge).toBe(true);
+      expect(renamedExplicitBridge.scenes[1].bridgeSourceSceneIds).toEqual(['scene-1', 'scene-3']);
+      expect(renamedExplicitBridge.scenes[1].customName).toBe('Bristol to Kingston');
+      expect(renamedExplicitBridge.scenes[3].customName).toBe('Bridge Scene');
+      const resetExplicitBridge = applyUnifiedSceneRename(renamedExplicitBridge.scenes, 'scene-2', null);
+      expect(resetExplicitBridge.scenes[1].customName).toBe('Bridge Scene 1');
+      expect(resetExplicitBridge.scenes[3].customName).toBe('Bridge Scene 2');
     });
 
     it('Pass 3C: resolveClientDirectHitCuratedSceneName hydrates curatedSceneName with Step 0 parity on zero-cost direct hits', () => {

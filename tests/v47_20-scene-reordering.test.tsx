@@ -2762,10 +2762,10 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       );
       expect(screen.getByTestId('scene-unique-artists-summary-scene-2')).toHaveTextContent('1 Unique Artist');
 
-      // Expanding Bridge Scene card hides collapsed micro-line
+      // Bridge Scene card is a non-editable connector: kebab menu hides Expand/Edit Roots and keeps micro-line visible
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
-      fireEvent.click(screen.getByTestId('edit-roots-scene-scene-2'));
-      expect(screen.queryByTestId('scene-unique-artists-summary-scene-2')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('edit-roots-scene-scene-2')).not.toBeInTheDocument();
+      expect(screen.getByTestId('scene-unique-artists-summary-scene-2')).toHaveTextContent('1 Unique Artist');
 
       // 0 unique artists -> omits micro-line cleanly
       const board0 = makeBoard(0, false);

@@ -197,6 +197,10 @@ export interface ProjectScene {
   status: 'unmapped' | 'curating' | 'ready' | 'failed' | 'completed' | 'idle';
   pathway?: 'direct_hit' | 'root_generation' | 'complex_generation';
   generationType?: string;
+  isAutoBridge?: boolean;
+  bridgeSourceSceneIds?: [string, string];
+  bridgeOutcome?: 'populated' | 'direct_connection' | 'degraded';
+  bridgeCrossSceneLinks?: CrossSceneLink[];
   updatedAt: number;
 }
 

@@ -10,6 +10,7 @@ import {
   getSceneCenterOffset,
   isCanonicalSeedMatch,
   isCrossoverSceneOnBoard,
+  isSceneCuratedOrCompleted,
   normalizeCanonicalEntityId,
   normalizeCanonicalLabelId,
   normalizeCuratedSceneName,
@@ -145,6 +146,7 @@ export function isSceneStructuralOrNamedBridge(
   autoManagedBridgeIds?: Set<string>
 ): boolean {
   if (!scene) return false;
+  if (scene.isAutoBridge === true) return true;
   const sceneKey = scene.sceneId || scene.id || '';
   if (sceneKey && autoManagedBridgeIds?.has(sceneKey)) return true;
   if (isDefaultBridgeSceneName(scene.customName)) return true;
@@ -172,8 +174,11 @@ export function isDraftUntouchedBridgeAtIndex(
     return false;
   }
   const target = scenes[index];
-  if (!target || (target.graphData?.nodes?.length ?? 0) > 0) {
+  if (!target || isSceneCuratedOrCompleted(target)) {
     return false;
+  }
+  if (target.isAutoBridge === true) {
+    return true;
   }
   return isUntouchedBridgeScene({
     scene: target,
@@ -558,11 +563,11 @@ export function reconcileDraftBridgeScenes(
         return false;
       }
 
-      // Law 44 guard: never splice ahead of any curated scene
+      // Law 44 guard: never splice ahead of any curated or completed scene
       const insertIdx = leftIndex + 1;
       const hasCuratedAtOrAfterInsert = working
         .slice(insertIdx)
-        .some((w) => (w.scene.graphData?.nodes?.length ?? 0) > 0);
+        .some((w) => isSceneCuratedOrCompleted(w.scene));
       if (hasCuratedAtOrAfterInsert) {
         return false;
       }
@@ -570,6 +575,8 @@ export function reconcileDraftBridgeScenes(
       const combined = combineBridgeSeeds(leftSeeds, rightSeeds);
       if (!combined.seedArtists) return false;
 
+      const leftSourceId = leftItem.scene.sceneId || leftItem.scene.id || leftItem.beforeId || `scene-${leftIndex + 1}`;
+      const rightSourceId = rightItem.scene.sceneId || rightItem.scene.id || rightItem.beforeId || `scene-${rightIndex + 1}`;
       const draftBridge = normalizeProjectScene(
         {
           ...createEmptyProjectScene(insertIdx),
@@ -580,6 +587,8 @@ export function reconcileDraftBridgeScenes(
           seedIds: combined.seedIds,
           seedArtistIds: combined.seedIds,
           discoveryFilters: {},
+          isAutoBridge: true,
+          bridgeSourceSceneIds: [leftSourceId, rightSourceId],
           status: 'idle',
         },
         insertIdx
@@ -625,6 +634,11 @@ export function reconcileDraftBridgeScenes(
   // C. Re-index scene-1..scene-k and apply smart Bridge Scene numbering
   const reindexed = working.map((entry, idx) => {
     const newId = `scene-${idx + 1}`;
+    const isBridgeEntry = Boolean(entry.isAutoManaged || entry.scene.isAutoBridge === true);
+    const nextBridgeSourceIds: [string, string] | undefined =
+      isBridgeEntry && idx > 0 && idx < working.length - 1
+        ? [`scene-${idx}`, `scene-${idx + 2}`]
+        : entry.scene.bridgeSourceSceneIds;
     return normalizeProjectScene(
       {
         ...entry.scene,
@@ -632,6 +646,7 @@ export function reconcileDraftBridgeScenes(
         sceneId: newId,
         sceneIndex: idx,
         centerOffset: getSceneCenterOffset(idx),
+        ...(isBridgeEntry && nextBridgeSourceIds ? { bridgeSourceSceneIds: nextBridgeSourceIds } : {}),
       },
       idx
     );
@@ -919,9 +934,10 @@ export function applyUnifiedSceneRename(
 
   let resolvedCustomName: string | undefined;
   if (!clamped) {
-    resolvedCustomName = isPureStructuralBridgeScene(scenes, targetIdx)
-      ? 'Bridge Scene'
-      : undefined;
+    resolvedCustomName =
+      target.isAutoBridge === true || isPureStructuralBridgeScene(scenes, targetIdx)
+        ? 'Bridge Scene'
+        : undefined;
   } else if (isExplicitDefaultStandalone) {
     resolvedCustomName = undefined;
   } else if (target.curatedSceneName && clamped === target.curatedSceneName.trim()) {
@@ -931,7 +947,9 @@ export function applyUnifiedSceneRename(
   }
 
   const shouldRemoveAutoManagedBridge = Boolean(
-    resolvedCustomName && !isDefaultBridgeSceneName(resolvedCustomName)
+    target.isAutoBridge !== true &&
+      resolvedCustomName &&
+      !isDefaultBridgeSceneName(resolvedCustomName)
   );
 
   const mappedScenes = scenes.map((s, idx) => {
@@ -1366,6 +1384,9 @@ export function graduateCustomizedBridgeSceneTitle({
   if (idx === -1) return scenes;
 
   const target = scenes[idx];
+  if (target?.isAutoBridge === true) {
+    return scenes;
+  }
   const candidateCustom = typeof target.customName === 'string' ? target.customName.trim() : '';
   const hasDefaultBridgeCustom =
     isDefaultBridgeSceneName(candidateCustom) || isLegacyCrossoverSceneName(candidateCustom);

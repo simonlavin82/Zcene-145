@@ -37,6 +37,90 @@ export const SCENE_MULTI_SEED_MAX_DX = 360;
 export const SCENE_MULTI_SEED_MAX_DY = 360;
 export const SCENE_MULTI_SEED_CENTROID_MAX_D = 220;
 
+export function isBridgeSceneMetadata(scene: Partial<ProjectScene> | null | undefined): boolean {
+  return Boolean(scene && scene.isAutoBridge === true);
+}
+
+export function isCompletedEditorialBridge(scene: Partial<ProjectScene> | null | undefined): boolean {
+  return Boolean(
+    scene &&
+      scene.isAutoBridge === true &&
+      (scene.status === 'completed' || scene.status === 'ready')
+  );
+}
+
+export function isSceneCuratedOrCompleted(scene: Partial<ProjectScene> | null | undefined): boolean {
+  if (!scene) return false;
+  if (scene.graphData) {
+    if (Array.isArray(scene.graphData.nodes) && scene.graphData.nodes.length > 0) {
+      return true;
+    }
+    if (typeof (scene.graphData as any) === 'string') {
+      try {
+        const parsed = JSON.parse(scene.graphData as any);
+        if (Array.isArray(parsed?.nodes) && parsed.nodes.length > 0) {
+          return true;
+        }
+      } catch {
+        // ignore invalid json
+      }
+    }
+  }
+  return isCompletedEditorialBridge(scene);
+}
+
+/**
+ * Assigns dense horizontal canvas slots (0, 1, 2, ...) strictly to scenes that own
+ * graph nodes (`graphData.nodes.length > 0`), eliminating empty horizontal voids when
+ * a 0-node completed Bridge Scene sits between populated scenes.
+ */
+export function computeCompactCanvasSlotMap(
+  scenes: Array<Partial<ProjectScene>> | null | undefined
+): Map<string, number> {
+  const slotMap = new Map<string, number>();
+  if (!Array.isArray(scenes) || scenes.length === 0) return slotMap;
+
+  const sorted = scenes
+    .map((scene, idx) => ({
+      scene,
+      idx,
+      logicalIndex: typeof scene?.sceneIndex === 'number' && Number.isFinite(scene.sceneIndex) ? scene.sceneIndex : idx,
+    }))
+    .sort((a, b) => a.logicalIndex - b.logicalIndex || a.idx - b.idx);
+
+  const getNodeCount = (scene: Partial<ProjectScene> | null | undefined): number => {
+    if (!scene?.graphData) return 0;
+    if (Array.isArray((scene.graphData as any).nodes)) {
+      return (scene.graphData as any).nodes.length;
+    }
+    if (typeof (scene.graphData as any) === 'string') {
+      try {
+        const parsed = JSON.parse(scene.graphData as any);
+        return Array.isArray(parsed?.nodes) ? parsed.nodes.length : 0;
+      } catch {
+        return 0;
+      }
+    }
+    return 0;
+  };
+
+  // Only compact logical indices when an actual 0-node completed editorial Bridge Scene is present,
+  // preserving explicit logical sceneIndex positions for sparse legacy test arrays (e.g. [scene-1, scene-3]).
+  const hasZeroNodeEditorialBridge = sorted.some(
+    ({ scene }) => isCompletedEditorialBridge(scene) && getNodeCount(scene) === 0
+  );
+
+  let slot = 0;
+  for (const { scene, idx, logicalIndex } of sorted) {
+    if (getNodeCount(scene) > 0) {
+      const sceneId = String(scene?.sceneId || scene?.id || `scene-${logicalIndex + 1 || idx + 1}`).trim();
+      slotMap.set(sceneId, hasZeroNodeEditorialBridge ? slot : logicalIndex);
+      slot += 1;
+    }
+  }
+  return slotMap;
+}
+
 export function getSceneCenterOffset(sceneIndex: number): SceneCenterOffset {
   const safeIndex = Number.isFinite(sceneIndex) && sceneIndex >= 0 ? Math.floor(sceneIndex) : 0;
   return {
@@ -652,7 +736,8 @@ export function normalizeProjectScene(
       ? rawSeedIds.map((id: any) => String(id).trim()).filter(Boolean)
       : seedsArray.map((seed) => normalizeCanonicalEntityId(seed)).filter(Boolean);
 
-  const isCurated = Boolean(graphData.nodes && graphData.nodes.length > 0);
+  const hasGraphNodes = Boolean(graphData.nodes && graphData.nodes.length > 0);
+  const isCurated = hasGraphNodes || isCompletedEditorialBridge(s);
 
   // V47.19: Self-heal bare seedIds / seedArtistIds on curated scenes back to their canonical -iso root node IDs
   // (preferring isSeed || isSceneSeed || group === 0 root artist nodes first before falling back to general artist nodes).
@@ -794,6 +879,25 @@ export function normalizeProjectScene(
   const normalizedZineIntro = normalizeZineIntro((s as any).zineIntro);
   const normalizedZineImages = normalizeZineImages((s as any).zineImages);
   const normalizedCuratedSceneName = normalizeCuratedSceneName((s as any).curatedSceneName);
+  const normalizedIsAutoBridge = s.isAutoBridge === true;
+  const rawBridgeSources = (s as any).bridgeSourceSceneIds;
+  const normalizedBridgeSourceSceneIds: [string, string] | undefined =
+    Array.isArray(rawBridgeSources) &&
+    rawBridgeSources.length === 2 &&
+    typeof rawBridgeSources[0] === 'string' &&
+    rawBridgeSources[0].trim().length > 0 &&
+    typeof rawBridgeSources[1] === 'string' &&
+    rawBridgeSources[1].trim().length > 0
+      ? [rawBridgeSources[0].trim(), rawBridgeSources[1].trim()]
+      : undefined;
+  const rawBridgeOutcome = (s as any).bridgeOutcome;
+  const normalizedBridgeOutcome: ProjectScene['bridgeOutcome'] | undefined =
+    rawBridgeOutcome === 'populated' ||
+    rawBridgeOutcome === 'direct_connection' ||
+    rawBridgeOutcome === 'degraded'
+      ? rawBridgeOutcome
+      : undefined;
+  const normalizedBridgeCrossSceneLinks = parseCrossSceneLinks((s as any).bridgeCrossSceneLinks);
 
   return {
     id: sceneId,
@@ -823,6 +927,12 @@ export function normalizeProjectScene(
     status,
     ...(s.pathway ? { pathway: s.pathway } : {}),
     ...(s.generationType ? { generationType: s.generationType } : {}),
+    ...(normalizedIsAutoBridge ? { isAutoBridge: true } : {}),
+    ...(normalizedBridgeSourceSceneIds ? { bridgeSourceSceneIds: normalizedBridgeSourceSceneIds } : {}),
+    ...(normalizedBridgeOutcome ? { bridgeOutcome: normalizedBridgeOutcome } : {}),
+    ...(normalizedBridgeCrossSceneLinks.length > 0
+      ? { bridgeCrossSceneLinks: normalizedBridgeCrossSceneLinks }
+      : {}),
     updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : Date.now(),
   };
 }
@@ -1698,23 +1808,31 @@ export function buildCompositeCanvasGraph(
   const scenesWithValidSavedLayout = new Set<string>();
   let wasCompositeLayoutHealed = false;
 
-  scenes.forEach((scene, idx) => {
-    const sceneIndex = typeof scene.sceneIndex === 'number' ? scene.sceneIndex : idx;
-    const sceneId = scene.sceneId || scene.id || `scene-${sceneIndex + 1}`;
-    const center =
-      scene.centerOffset && !isLegacyCenterOffset(scene.centerOffset, sceneIndex)
-        ? scene.centerOffset
-        : getSceneCenterOffset(sceneIndex);
-    const seedList = resolveSceneSeedList(scene);
+  const compactSlotMap = computeCompactCanvasSlotMap(scenes);
 
+  scenes.forEach((scene, idx) => {
+    const logicalSceneIndex = typeof scene.sceneIndex === 'number' ? scene.sceneIndex : idx;
+    const sceneId = scene.sceneId || scene.id || `scene-${logicalSceneIndex + 1}`;
     const rawNodes = scene.graphData?.nodes || [];
     const rawLinks = scene.graphData?.links || [];
+    if (rawNodes.length === 0) return;
 
-    // Coordinate Memory Migration: detect per-scene legacy (1600px stride) saved positions as a group.
+    const visualSlotIndex = compactSlotMap.get(sceneId) ?? logicalSceneIndex;
+    const sceneIndex = visualSlotIndex;
+    const targetSlotCenter = getSceneCenterOffset(visualSlotIndex);
+    const center =
+      scene.centerOffset &&
+      !isLegacyCenterOffset(scene.centerOffset, logicalSceneIndex) &&
+      Math.abs(scene.centerOffset.x - targetSlotCenter.x) < 0.5
+        ? scene.centerOffset
+        : targetSlotCenter;
+    const seedList = resolveSceneSeedList(scene);
+
+    // Coordinate Memory Migration: detect per-scene legacy (1600px stride) or compacted logical-slot positions.
     const lookupSavedRef = (canonicalId: string, namespacedId: string) =>
       layoutMap.get(namespacedId) ||
       layoutMap.get(namespacedId.toLowerCase()) ||
-      (sceneIndex === 0 ? layoutMap.get(canonicalId) || layoutMap.get(canonicalId.toLowerCase()) : undefined);
+      (logicalSceneIndex === 0 ? layoutMap.get(canonicalId) || layoutMap.get(canonicalId.toLowerCase()) : undefined);
     const sceneSavedXs: number[] = [];
     const sceneRawXs: number[] = [];
     for (const rawNode of rawNodes) {
@@ -1724,8 +1842,26 @@ export function buildCompositeCanvasGraph(
       if (ref && typeof ref.x === 'number') sceneSavedXs.push(ref.x);
       if (typeof rawNode.x === 'number') sceneRawXs.push(rawNode.x);
     }
-    const savedShiftX = detectLegacyStrideShiftX(sceneIndex, sceneSavedXs);
-    const rawShiftX = detectLegacyStrideShiftX(sceneIndex, sceneRawXs);
+    const resolveCompactClusterShiftX = (xs: number[]): number => {
+      const legacyShift = detectLegacyStrideShiftX(visualSlotIndex, xs);
+      if (legacyShift !== 0) {
+        const shiftedMean =
+          xs.reduce((sum, x) => sum + x, 0) / Math.max(1, xs.length) + legacyShift;
+        if (Math.abs(shiftedMean - targetSlotCenter.x) <= SCENE_TERRITORY_MAX_DX) {
+          return legacyShift;
+        }
+      }
+      if (visualSlotIndex !== logicalSceneIndex && xs.length > 0) {
+        const meanX = xs.reduce((sum, x) => sum + x, 0) / xs.length;
+        const logicalCenterX = SCENE_BASE_CENTER_X + logicalSceneIndex * SCENE_HORIZONTAL_STRIDE;
+        if (Math.abs(meanX - logicalCenterX) < Math.abs(meanX - targetSlotCenter.x) && Math.abs(meanX - logicalCenterX) <= SCENE_TERRITORY_MAX_DX) {
+          return targetSlotCenter.x - logicalCenterX;
+        }
+      }
+      return legacyShift;
+    };
+    const savedShiftX = resolveCompactClusterShiftX(sceneSavedXs);
+    const rawShiftX = resolveCompactClusterShiftX(sceneRawXs);
 
     // Count scene seeds first so multi-root scenes are evaluated with multi-root centroid bounds
     const orderedSceneSeedIds: string[] = [];
@@ -2103,9 +2239,18 @@ export function buildCompositeCanvasGraph(
     }
   });
 
-  // Resolve deterministic identity bridges + supplied cross-scene bridges
+  // Resolve deterministic identity bridges + per-scene bridge anchors + supplied cross-scene bridges
   const deterministicBridges = computeDeterministicIdentityBridges(scenes);
-  const allBridges = mergeCrossSceneLinks(deterministicBridges, crossSceneLinks);
+  const perSceneBridgeAnchors: CrossSceneLink[] = [];
+  for (const scene of scenes) {
+    if (Array.isArray(scene?.bridgeCrossSceneLinks) && scene.bridgeCrossSceneLinks.length > 0) {
+      perSceneBridgeAnchors.push(...scene.bridgeCrossSceneLinks);
+    }
+  }
+  const allBridges = mergeCrossSceneLinks(
+    deterministicBridges,
+    perSceneBridgeAnchors.length > 0 ? [...perSceneBridgeAnchors, ...crossSceneLinks] : crossSceneLinks
+  );
 
   for (const bridge of allBridges) {
     const srcSceneId = bridge.sourceSceneId || bridge.fromSceneId || 'scene-1';
@@ -3230,6 +3375,11 @@ export function shiftSceneClusterCoordinates({
 
   const remainingScenes: ProjectScene[] = [];
   const sceneShiftMap = new Map<string, { newSceneId: string; dx: number }>();
+  const oldCompactSlotMap = computeCompactCanvasSlotMap(scenes);
+  const keptRawScenes = scenes.filter((_, oldIdx) => oldIdx !== removedIdx);
+  const newCompactSlotMap = computeCompactCanvasSlotMap(
+    keptRawScenes.map((s, newIdx) => ({ ...s, sceneIndex: newIdx }))
+  );
 
   for (let oldIdx = 0; oldIdx < scenes.length; oldIdx++) {
     if (oldIdx === removedIdx) continue;
@@ -3237,7 +3387,12 @@ export function shiftSceneClusterCoordinates({
     const newIdx = remainingScenes.length;
     const oldSceneId = (scene.sceneId || scene.id || `scene-${oldIdx + 1}`).trim();
     const newSceneId = `scene-${newIdx + 1}`;
-    const dx = (newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE; // 1050px stride
+    const oldVisualSlot = oldCompactSlotMap.get(oldSceneId);
+    const newVisualSlot = newCompactSlotMap.get(oldSceneId);
+    const dx =
+      oldVisualSlot !== undefined && newVisualSlot !== undefined
+        ? (newVisualSlot - oldVisualSlot) * SCENE_HORIZONTAL_STRIDE
+        : (newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE; // 1050px stride
 
     sceneShiftMap.set(oldSceneId, { newSceneId, dx });
 
@@ -3311,6 +3466,7 @@ export function shiftSceneClusterCoordinates({
       : (hasLegacyCuratedCustomTitle ? titleStr : undefined);
 
     const resolvedTitle = preservedCustomName || (seedsArray.length > 0 ? seedsJoined : `Scene ${newIdx + 1}`);
+    const centerSlot = newVisualSlot !== undefined ? newVisualSlot : newIdx;
 
     const normalized = normalizeProjectScene({
       ...scene,
@@ -3320,12 +3476,63 @@ export function shiftSceneClusterCoordinates({
       title: resolvedTitle,
       name: resolvedTitle,
       ...(preservedCustomName ? { customName: preservedCustomName } : { customName: undefined }),
-      centerOffset: getSceneCenterOffset(newIdx),
+      centerOffset: getSceneCenterOffset(centerSlot),
       graphData: updatedGraphData,
     }, newIdx);
 
     remainingScenes.push(normalized);
   }
+
+  // Remap bridgeSourceSceneIds and bridgeCrossSceneLinks onto re-indexed scene IDs
+  const remappedRemainingScenes = remainingScenes.map((scene) => {
+    let nextSources = scene.bridgeSourceSceneIds;
+    if (Array.isArray(nextSources) && nextSources.length === 2) {
+      const leftMapped = sceneShiftMap.get(nextSources[0])?.newSceneId;
+      const rightMapped = sceneShiftMap.get(nextSources[1])?.newSceneId;
+      nextSources = leftMapped && rightMapped ? [leftMapped, rightMapped] : undefined;
+    }
+    let nextBridgeLinks = scene.bridgeCrossSceneLinks;
+    if (Array.isArray(nextBridgeLinks) && nextBridgeLinks.length > 0) {
+      nextBridgeLinks = nextBridgeLinks
+        .map((b) => {
+          const oldSrc = String(b.sourceSceneId || b.fromSceneId || '').trim();
+          const oldTgt = String(b.targetSceneId || b.toSceneId || '').trim();
+          const mappedSrc = sceneShiftMap.get(oldSrc)?.newSceneId;
+          const mappedTgt = sceneShiftMap.get(oldTgt)?.newSceneId;
+          if (!mappedSrc || !mappedTgt || mappedSrc === mappedTgt) return null;
+          const srcCanon = stripSceneNamespace(b.sourceCanonicalId || b.fromNodeId || b.sourceNodeId || '');
+          const tgtCanon = stripSceneNamespace(b.targetCanonicalId || b.toNodeId || b.targetNodeId || '');
+          if (!srcCanon || !tgtCanon) return null;
+          const newSrcNode = namespaceSceneNodeId(mappedSrc, srcCanon);
+          const newTgtNode = namespaceSceneNodeId(mappedTgt, tgtCanon);
+          return normalizeCrossSceneLink({
+            ...b,
+            id: `${newSrcNode}--${newTgtNode}`,
+            sourceSceneId: mappedSrc,
+            targetSceneId: mappedTgt,
+            fromSceneId: mappedSrc,
+            toSceneId: mappedTgt,
+            sourceNodeId: newSrcNode,
+            targetNodeId: newTgtNode,
+            sourceCanonicalId: srcCanon,
+            targetCanonicalId: tgtCanon,
+            fromNodeId: srcCanon,
+            toNodeId: tgtCanon,
+          });
+        })
+        .filter((b): b is CrossSceneLink => b !== null);
+    }
+    if (nextSources === scene.bridgeSourceSceneIds && nextBridgeLinks === scene.bridgeCrossSceneLinks) {
+      return scene;
+    }
+    return {
+      ...scene,
+      ...(nextSources ? { bridgeSourceSceneIds: nextSources } : { bridgeSourceSceneIds: undefined }),
+      ...(nextBridgeLinks && nextBridgeLinks.length > 0
+        ? { bridgeCrossSceneLinks: nextBridgeLinks }
+        : { bridgeCrossSceneLinks: undefined }),
+    };
+  });
 
   // 3. Shift and re-namespace matching entries in canvasLayout
   const shiftedLayout: CanvasNodeRef[] = [];
@@ -3352,7 +3559,7 @@ export function shiftSceneClusterCoordinates({
   }
 
   return {
-    remainingScenes,
+    remainingScenes: remappedRemainingScenes,
     shiftedCanvasLayout: shiftedLayout,
   };
 }
@@ -3650,19 +3857,7 @@ export function reorderProjectScenes({
   }
 
   const isSceneMapped = (scene: any): boolean => {
-    if (!scene?.graphData) return false;
-    if (Array.isArray(scene.graphData.nodes)) {
-      return scene.graphData.nodes.length > 0;
-    }
-    if (typeof scene.graphData === 'string') {
-      try {
-        const parsed = JSON.parse(scene.graphData);
-        return Array.isArray(parsed?.nodes) && parsed.nodes.length > 0;
-      } catch {
-        return false;
-      }
-    }
-    return false;
+    return isSceneCuratedOrCompleted(scene);
   };
 
   const rangeStart = Math.min(fromIndex, toIndex);
@@ -3673,26 +3868,36 @@ export function reorderProjectScenes({
     }
   }
 
+  const oldCompactSlotMap = computeCompactCanvasSlotMap(scenes);
   const indexed = scenes.map((scene, oldIdx) => ({ scene, oldIdx }));
   const [movedEntry] = indexed.splice(fromIndex, 1);
   indexed.splice(toIndex, 0, movedEntry);
+  const newCompactSlotMap = computeCompactCanvasSlotMap(
+    indexed.map(({ scene }, newIdx) => ({ ...scene, sceneIndex: newIdx }))
+  );
 
   const round2 = (v: number): number => Math.round(v * 100) / 100;
-  const sceneShiftMap = new Map<string, { newSceneId: string; newIdx: number; dx: number }>();
+  const sceneShiftMap = new Map<string, { newSceneId: string; newIdx: number; dx: number; centerSlot: number }>();
   const sceneIdMap: Record<string, string> = {};
 
   for (let newIdx = 0; newIdx < indexed.length; newIdx++) {
     const { scene, oldIdx } = indexed[newIdx];
     const oldSceneId = String(scene?.sceneId || scene?.id || `scene-${oldIdx + 1}`).trim();
     const newSceneId = `scene-${newIdx + 1}`;
-    const dx = (newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE;
-    sceneShiftMap.set(oldSceneId, { newSceneId, newIdx, dx });
+    const oldSlot = oldCompactSlotMap.get(oldSceneId);
+    const newSlot = newCompactSlotMap.get(oldSceneId);
+    const dx =
+      oldSlot !== undefined && newSlot !== undefined
+        ? (newSlot - oldSlot) * SCENE_HORIZONTAL_STRIDE
+        : (newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE;
+    const centerSlot = newSlot !== undefined ? newSlot : newIdx;
+    sceneShiftMap.set(oldSceneId, { newSceneId, newIdx, dx, centerSlot });
     sceneIdMap[oldSceneId] = newSceneId;
   }
 
   const reorderedScenes: ProjectScene[] = indexed.map(({ scene, oldIdx }, newIdx) => {
     const oldSceneId = String(scene?.sceneId || scene?.id || `scene-${oldIdx + 1}`).trim();
-    const { newSceneId, dx } = sceneShiftMap.get(oldSceneId)!;
+    const { newSceneId, dx, centerSlot } = sceneShiftMap.get(oldSceneId)!;
 
     let updatedGraphData: GraphData = { nodes: [], links: [] };
     if (scene?.graphData) {
@@ -3762,6 +3967,44 @@ export function reorderProjectScenes({
         : undefined;
 
     const resolvedTitle = preservedCustomName || (seedsArray.length > 0 ? seedsJoined : `Scene ${newIdx + 1}`);
+    const remappedBridgeSources: [string, string] | undefined =
+      Array.isArray(scene?.bridgeSourceSceneIds) && scene.bridgeSourceSceneIds.length === 2
+        ? [
+            sceneShiftMap.get(scene.bridgeSourceSceneIds[0])?.newSceneId || scene.bridgeSourceSceneIds[0],
+            sceneShiftMap.get(scene.bridgeSourceSceneIds[1])?.newSceneId || scene.bridgeSourceSceneIds[1],
+          ]
+        : undefined;
+    const remappedBridgeCrossLinks: CrossSceneLink[] | undefined =
+      Array.isArray(scene?.bridgeCrossSceneLinks) && scene.bridgeCrossSceneLinks.length > 0
+        ? scene.bridgeCrossSceneLinks
+            .map((b: CrossSceneLink) => {
+              const oldSrc = String(b.sourceSceneId || b.fromSceneId || '').trim();
+              const oldTgt = String(b.targetSceneId || b.toSceneId || '').trim();
+              const newSrcSid = sceneShiftMap.get(oldSrc)?.newSceneId || oldSrc;
+              const newTgtSid = sceneShiftMap.get(oldTgt)?.newSceneId || oldTgt;
+              if (!newSrcSid || !newTgtSid || newSrcSid === newTgtSid) return null;
+              const srcCanon = stripSceneNamespace(b.sourceCanonicalId || b.fromNodeId || b.sourceNodeId || '');
+              const tgtCanon = stripSceneNamespace(b.targetCanonicalId || b.toNodeId || b.targetNodeId || '');
+              if (!srcCanon || !tgtCanon) return null;
+              const newSrcNode = namespaceSceneNodeId(newSrcSid, srcCanon);
+              const newTgtNode = namespaceSceneNodeId(newTgtSid, tgtCanon);
+              return normalizeCrossSceneLink({
+                ...b,
+                id: `${newSrcNode}--${newTgtNode}`,
+                sourceSceneId: newSrcSid,
+                targetSceneId: newTgtSid,
+                fromSceneId: newSrcSid,
+                toSceneId: newTgtSid,
+                sourceNodeId: newSrcNode,
+                targetNodeId: newTgtNode,
+                sourceCanonicalId: srcCanon,
+                targetCanonicalId: tgtCanon,
+                fromNodeId: srcCanon,
+                toNodeId: tgtCanon,
+              });
+            })
+            .filter((b: CrossSceneLink | null): b is CrossSceneLink => b !== null)
+        : undefined;
 
     return normalizeProjectScene(
       {
@@ -3772,8 +4015,12 @@ export function reorderProjectScenes({
         title: resolvedTitle,
         name: resolvedTitle,
         customName: preservedCustomName,
-        centerOffset: getSceneCenterOffset(newIdx),
+        centerOffset: getSceneCenterOffset(centerSlot),
         graphData: updatedGraphData,
+        ...(remappedBridgeSources ? { bridgeSourceSceneIds: remappedBridgeSources } : {}),
+        ...(remappedBridgeCrossLinks && remappedBridgeCrossLinks.length > 0
+          ? { bridgeCrossSceneLinks: remappedBridgeCrossLinks }
+          : {}),
       },
       newIdx
     );
@@ -4375,6 +4622,10 @@ export function isCrossoverSceneOnBoard(
   curatedScenes: ProjectScene[]
 ): boolean {
   if (!scene || !Array.isArray(curatedScenes)) return false;
+  if (scene.isAutoBridge === true) {
+    const completedCount = curatedScenes.filter((s) => isSceneCuratedOrCompleted(s)).length;
+    if (completedCount >= 2) return true;
+  }
   const curated = curatedScenes.filter((s) => (s?.graphData?.nodes?.length ?? 0) > 0);
   if (curated.length < 2) return false;
 
@@ -4464,16 +4715,56 @@ export function isAutoBridgeSceneForPricing(
   if (!scene || !Array.isArray(allScenes) || allScenes.length < 2) return false;
   if (hasAnyActiveSceneFiltersForPricing(scene.discoveryFilters)) return false;
 
+  const targetSeeds = resolvePricingSceneSeeds(scene);
+  if (targetSeeds.length < 2) return false;
+
+  const targetKey = scene.sceneId || scene.id || '';
+
+  // Explicit isAutoBridge path (post-curation Zine rename safe):
+  // Bypasses ONLY the DEFAULT_BRIDGE_PRICING_LABEL_RE label check while STILL enforcing
+  // strict flanked position, non-empty disjoint flanking neighbors, and exact subset of flanking roots
+  // so a crafted payload can never spoof a 10T custom scene as a 0T bridge.
+  if (scene.isAutoBridge === true) {
+    const scenePos = allScenes.findIndex(
+      (s) => s === scene || Boolean(targetKey && (s?.sceneId || s?.id || '') === targetKey)
+    );
+    if (scenePos <= 0 || scenePos >= allScenes.length - 1) return false;
+
+    const leftSeeds = resolvePricingSceneSeeds(allScenes[scenePos - 1]);
+    const rightSeeds = resolvePricingSceneSeeds(allScenes[scenePos + 1]);
+    if (leftSeeds.length === 0 || rightSeeds.length === 0) return false;
+
+    // Flanking neighbors must be disjoint
+    const areDisjoint = !leftSeeds.some((ls) => isCanonicalSeedMatch(ls, rightSeeds));
+    if (!areDisjoint) return false;
+
+    // Must not be a proper subset of either neighbor
+    const isProperSubsetOfLeft =
+      leftSeeds.length > targetSeeds.length &&
+      targetSeeds.every((seed) => isCanonicalSeedMatch(seed, leftSeeds));
+    const isProperSubsetOfRight =
+      rightSeeds.length > targetSeeds.length &&
+      targetSeeds.every((seed) => isCanonicalSeedMatch(seed, rightSeeds));
+    if (isProperSubsetOfLeft || isProperSubsetOfRight) return false;
+
+    // Must touch both flanking neighbors, and every root must belong to left or right
+    const touchesLeft = targetSeeds.some((seed) => isCanonicalSeedMatch(seed, leftSeeds));
+    const touchesRight = targetSeeds.some((seed) => isCanonicalSeedMatch(seed, rightSeeds));
+    const flankingSeeds = [...leftSeeds, ...rightSeeds];
+    return (
+      touchesLeft &&
+      touchesRight &&
+      targetSeeds.every((seed) => isCanonicalSeedMatch(seed, flankingSeeds))
+    );
+  }
+
+  // Legacy path (saved projects without isAutoBridge): requires default bridge/crossover label
   const explicitCustom = typeof scene.customName === 'string' ? scene.customName.trim() : '';
   const fallbackTitle = typeof scene.title === 'string' ? scene.title.trim() : '';
   const fallbackName = typeof scene.name === 'string' ? scene.name.trim() : '';
   const labelToCheck = explicitCustom || fallbackTitle || fallbackName;
   if (!DEFAULT_BRIDGE_PRICING_LABEL_RE.test(labelToCheck)) return false;
 
-  const targetSeeds = resolvePricingSceneSeeds(scene);
-  if (targetSeeds.length < 2) return false;
-
-  const targetKey = scene.sceneId || scene.id || '';
   let matchedSiblingCount = 0;
   const allSiblingSeeds: string[] = [];
 

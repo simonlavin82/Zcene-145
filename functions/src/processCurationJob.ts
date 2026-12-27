@@ -106,6 +106,8 @@ import {
   computeSceneDuplicateNodeMap,
   getSceneDisplayName,
   toSeedArtistsArray,
+  isSceneCuratedOrCompleted,
+  mergeCrossSceneLinks,
 } from "./shared/multiSceneUtils";
 import { sanitizeSonicDna } from "./shared/gravity";
 import {
@@ -170,6 +172,7 @@ export function isStructuralBridgeSceneOnBoard(
   allScenes: ProjectScene[]
 ): boolean {
   if (!scene || !Array.isArray(allScenes) || allScenes.length < 2) return false;
+  if (scene.isAutoBridge === true) return true;
   const targetSeeds = resolveDeduplicatedSceneSeedsForOrdering(scene);
   if (targetSeeds.length < 2) return false;
 
@@ -218,6 +221,119 @@ export function pickNextUncuratedScene(
   if (!Array.isArray(uncuratedScenes) || uncuratedScenes.length === 0) return undefined;
   const coreScene = uncuratedScenes.find((s) => !isStructuralBridgeSceneOnBoard(s, allScenes));
   return coreScene || uncuratedScenes[0];
+}
+
+export function shouldDegradeBundledBridgeFailure(params: {
+  isTargetBridgeScene: boolean;
+  batchHasPaidNonBridgeScene?: boolean;
+  completedScenesCount: number;
+}): boolean {
+  return Boolean(
+    params.isTargetBridgeScene &&
+      params.batchHasPaidNonBridgeScene === true &&
+      params.completedScenesCount > 0
+  );
+}
+
+export function buildDegradedBridgeScene(params: {
+  targetScene: ProjectScene | undefined;
+  targetSceneId: string;
+  targetSceneIndex: number;
+  artistList: string[];
+}): ProjectScene {
+  const { targetScene, targetSceneId, targetSceneIndex, artistList } = params;
+  const fallbackSeedStr =
+    targetScene?.seedArtists ||
+    artistList.filter(Boolean).join("::");
+  return normalizeProjectScene(
+    {
+      ...(targetScene || {}),
+      id: targetSceneId,
+      sceneId: targetSceneId,
+      sceneIndex: targetScene?.sceneIndex ?? targetSceneIndex,
+      customName: targetScene?.customName || "Bridge Scene",
+      title: targetScene?.title || targetScene?.customName || "Bridge Scene",
+      name: targetScene?.name || targetScene?.customName || "Bridge Scene",
+      seedArtists: fallbackSeedStr,
+      curatedSeedArtists: fallbackSeedStr,
+      seedIds: targetScene?.seedIds || [],
+      seedArtistIds: targetScene?.seedArtistIds || targetScene?.seedIds || [],
+      discoveryFilters: targetScene?.discoveryFilters || {},
+      curatedDiscoveryFilters: targetScene?.discoveryFilters || {},
+      graphData: { nodes: [], links: [] },
+      synthesisRationale: "",
+      artistSnippets: {},
+      centerOffset: getSceneCenterOffset(targetScene?.sceneIndex ?? targetSceneIndex),
+      status: "completed",
+      isAutoBridge: true,
+      ...(targetScene?.bridgeSourceSceneIds
+        ? { bridgeSourceSceneIds: targetScene.bridgeSourceSceneIds }
+        : {}),
+      bridgeOutcome: "degraded",
+      updatedAt: Date.now(),
+    },
+    targetScene?.sceneIndex ?? targetSceneIndex
+  );
+}
+
+export function resolveBundledBridgeDegradationPlan(params: {
+  scenes: ProjectScene[];
+  targetSceneId: string;
+  targetSceneIndex: number;
+  artistList: string[];
+  batchHasPaidNonBridgeScene?: boolean;
+}): {
+  shouldDegrade: boolean;
+  degradedScene?: ProjectScene;
+  updatedScenes: ProjectScene[];
+  remainingUncuratedScenes: ProjectScene[];
+  nextScene?: ProjectScene;
+} {
+  const { scenes, targetSceneId, targetSceneIndex, artistList, batchHasPaidNonBridgeScene } = params;
+  const targetScene = scenes.find((s) => (s.sceneId || s.id) === targetSceneId);
+  const completedCount = scenes.filter(
+    (s) => (s.sceneId || s.id) !== targetSceneId && isSceneCuratedOrCompleted(s)
+  ).length;
+  const isTargetBridgeScene = Boolean(
+    targetScene && isStructuralBridgeSceneOnBoard(targetScene, scenes)
+  );
+  if (
+    !shouldDegradeBundledBridgeFailure({
+      isTargetBridgeScene,
+      batchHasPaidNonBridgeScene,
+      completedScenesCount: completedCount,
+    })
+  ) {
+    return {
+      shouldDegrade: false,
+      updatedScenes: scenes,
+      remainingUncuratedScenes: scenes.filter((s) => !isSceneCuratedOrCompleted(s)),
+    };
+  }
+
+  const degradedScene = buildDegradedBridgeScene({
+    targetScene,
+    targetSceneId,
+    targetSceneIndex,
+    artistList,
+  });
+  const updatedScenes = scenes.map((s, idx) =>
+    (s.sceneId || s.id) === targetSceneId ? degradedScene : normalizeProjectScene(s, idx)
+  );
+  if (!updatedScenes.some((s) => (s.sceneId || s.id) === targetSceneId)) {
+    updatedScenes.push(degradedScene);
+  }
+  updatedScenes.sort((a, b) => (a.sceneIndex ?? 0) - (b.sceneIndex ?? 0));
+
+  const remainingUncuratedScenes = updatedScenes.filter((s) => !isSceneCuratedOrCompleted(s));
+  const nextScene = pickNextUncuratedScene(remainingUncuratedScenes, updatedScenes);
+  return {
+    shouldDegrade: true,
+    degradedScene,
+    updatedScenes,
+    remainingUncuratedScenes,
+    nextScene,
+  };
 }
 
 /**
@@ -1509,7 +1625,7 @@ export async function resolveLabelLeadingTheAdoptionCandidate(params: {
 
   let altCachedDetails = altData.detailsCache;
   if (typeof altCachedDetails === 'string') {
-    try {
+  try {
       altCachedDetails = JSON.parse(altCachedDetails);
     } catch {
       return null;
@@ -1633,7 +1749,7 @@ export const processCurationJob = onDocumentCreated({
   };
 
   const checkpointPartialApiUsage = async () => {
-    try {
+  try {
       const mergedPartial = mergeApiUsageMaps(inputPayload?.foregroundApiUsage, collectedTokens);
       if (Object.keys(mergedPartial).length > 0) {
         await jobDocRef.set(
@@ -1649,15 +1765,16 @@ export const processCurationJob = onDocumentCreated({
     }
   };
 
+  let existingProjectCanvasLayout: any[] | undefined;
+
   try {
     console.log(`[Curation Backend] Executing ${jobType} for user ${jobData.userId} with payload:`, inputPayload);
 
     let result: any = null;
     let nextChainedJobId: string | null = null;
     let didRunSelfContainedPhase1 = false;
-    let existingProjectCanvasLayout: any[] | undefined;
     if (inputPayload?.canvasLayout) {
-      try {
+  try {
         const parsedInputLayout = typeof inputPayload.canvasLayout === "string"
           ? JSON.parse(inputPayload.canvasLayout)
           : inputPayload.canvasLayout;
@@ -1694,7 +1811,7 @@ export const processCurationJob = onDocumentCreated({
 
     const ingestDetailsCacheIntoMap = (rawCache: any, targetEntityId?: string) => {
       if (!rawCache) return;
-      try {
+  try {
         const parsed = typeof rawCache === "string" ? JSON.parse(rawCache) : rawCache;
         if (Array.isArray(parsed)) {
           for (const item of parsed) {
@@ -1786,7 +1903,7 @@ export const processCurationJob = onDocumentCreated({
     ingestDetailsCacheIntoMap(inputPayload?.detailsCache || inputPayload?.existingDetailsCache);
 
     if (inputPayload?.projectId && jobData.userId) {
-      try {
+  try {
         const projSnap = await db
           .collection("users")
           .doc(jobData.userId)
@@ -1800,7 +1917,7 @@ export const processCurationJob = onDocumentCreated({
             existingProjectScenes = parseProjectScenes(projData.scenes);
           }
           if (!existingProjectCanvasLayout && projData?.canvasLayout) {
-            try {
+  try {
               const parsedProjLayout = typeof projData.canvasLayout === "string"
                 ? JSON.parse(projData.canvasLayout)
                 : projData.canvasLayout;
@@ -1829,8 +1946,8 @@ export const processCurationJob = onDocumentCreated({
       for (let i = 0; i < existingProjectScenes.length; i++) {
         const s = existingProjectScenes[i];
         const sSeeds = (s.seedArtists || '').split('::').map((a: string) => a.trim()).filter(Boolean);
-        if ((s.graphData?.nodes?.length ?? 0) === 0 && sSeeds.length === 1 && !hasActiveDiscoveryFilters(s.discoveryFilters)) {
-          try {
+        if (!isSceneCuratedOrCompleted(s) && s.isAutoBridge !== true && sSeeds.length === 1 && !hasActiveDiscoveryFilters(s.discoveryFilters)) {
+  try {
             const seedNorm = normalizeArtistId(sSeeds[0]);
             let resolvedCanonicalId = s.seedIds?.[0] || seedNorm;
             let seedDoc = await db.collection("artists").doc(resolvedCanonicalId).get();
@@ -1925,7 +2042,7 @@ export const processCurationJob = onDocumentCreated({
                   const labelNodes = missingNodeIds.filter(n => n.type === 'label');
 
                   if (artistNodes.length > 0) {
-                    try {
+  try {
                       const artistRefs = artistNodes.map(n => db.collection("artists").doc(normalizeArtistId(n.rawId)));
                       const artistDocs = await db.getAll(...artistRefs);
                       for (const aDoc of artistDocs) {
@@ -1949,7 +2066,7 @@ export const processCurationJob = onDocumentCreated({
                   }
 
                   if (labelNodes.length > 0) {
-                    try {
+  try {
                       const labelRefs = labelNodes.map(n => db.collection("labels").doc(normalizeLabelId(n.rawId)));
                       const labelDocs = await db.getAll(...labelRefs);
                       for (const lDoc of labelDocs) {
@@ -1978,7 +2095,7 @@ export const processCurationJob = onDocumentCreated({
       // are still uncurated, retarget Hop 1 to the first uncurated core scene.
       const targetSceneObj = existingProjectScenes.find(s => (s.sceneId || s.id) === targetSceneId);
       const targetSceneAlreadyHydrated = Boolean(targetSceneObj && stepZeroHydratedSceneIds.has(targetSceneId));
-      const uncuratedAfterStepZero = existingProjectScenes.filter(s => (s.graphData?.nodes?.length ?? 0) === 0);
+      const uncuratedAfterStepZero = existingProjectScenes.filter(s => !isSceneCuratedOrCompleted(s));
       const preferredNextUncurated = pickNextUncuratedScene(uncuratedAfterStepZero, existingProjectScenes);
       const hasEmptyBaseGraph = !inputPayload?.baseGraph?.nodes || inputPayload.baseGraph.nodes.length === 0;
       const shouldDeferBridgeHop1 = Boolean(
@@ -2073,7 +2190,7 @@ export const processCurationJob = onDocumentCreated({
         });
 
         if (uningestedArtists.length > 0) {
-          try {
+  try {
             const aRefs = Array.from(new Set(uningestedArtists.map(n => normalizeArtistId(stripSceneNamespace(n.id || n.canonicalId || ''))))).map(id => db.collection("artists").doc(id));
             const aDocs = await db.getAll(...aRefs);
             for (const aDoc of aDocs) {
@@ -2094,7 +2211,7 @@ export const processCurationJob = onDocumentCreated({
           }
         }
         if (uningestedLabels.length > 0) {
-          try {
+  try {
             const lRefs = Array.from(new Set(uningestedLabels.map(n => normalizeLabelId(stripSceneNamespace(n.id || n.canonicalId || ''))))).map(id => db.collection("labels").doc(id));
             const lDocs = await db.getAll(...lRefs);
             for (const lDoc of lDocs) {
@@ -2254,7 +2371,7 @@ export const processCurationJob = onDocumentCreated({
           let canonicalId = expectedSeedIso
             ? canonicalizeEntitySlugWithCountry(seedNorm, expectedSeedIso, seedDisplayHint)
             : seedNorm;
-          try {
+  try {
             let effectiveStrippedSeed = strippedSeed;
             let dedupQuery = await db.collection('artists')
               .where('artistId', '>=', strippedSeed)
@@ -2307,7 +2424,7 @@ export const processCurationJob = onDocumentCreated({
           const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
           let cachedDetails: any = null;
 
-          try {
+  try {
             // We check artists collection primarily for seeds (Fix C: use canonical slug doc)
             const cacheDoc = await db.collection("artists").doc(canonicalSeedId).get();
             if (cacheDoc.exists) {
@@ -2445,6 +2562,14 @@ export const processCurationJob = onDocumentCreated({
         if (!finalGraph || !Array.isArray(finalGraph.nodes) || finalGraph.nodes.length === 0) {
           didRunSelfContainedPhase1 = true;
           console.log(`[Curation Backend] [Phase 1 Self-Contained] Generating Phase 1 topology inside worker for scene ${targetSceneId}...`);
+          const currentTargetForTopo = existingProjectScenes.find(
+            (s) => (s.sceneId || s.id) === targetSceneId
+          );
+          const isTargetBridgeForTopo = Boolean(
+            currentTargetForTopo &&
+              (currentTargetForTopo.isAutoBridge === true ||
+                isStructuralBridgeSceneOnBoard(currentTargetForTopo, existingProjectScenes))
+          );
           const topoResult = await resolveSceneTopologyBackend({
             db,
             artistList,
@@ -2452,6 +2577,7 @@ export const processCurationJob = onDocumentCreated({
             seedNamesMap,
             disambiguationHints: disambigHintsMap,
             disambiguationGenres: disambigGenresMap,
+            isBridgeScene: isTargetBridgeForTopo,
             usageCollector,
           });
           finalGraph = topoResult.finalGraph;
@@ -2734,7 +2860,7 @@ export const processCurationJob = onDocumentCreated({
 
               let hadExistingCachedDoc = false;
               if (!isLabel) {
-                try {
+  try {
                   const baseNormId = normalizeArtistId(stripCountrySlug(rawName, expectedNodeIso || resolvedOriginHint)); // without country suffix
                   let effectiveBaseNormId = baseNormId;
                   let existingQuery = await db.collection("artists")
@@ -2830,7 +2956,7 @@ export const processCurationJob = onDocumentCreated({
 
               // 1. Check local Firestore Cache if not already resolved from prior scene
               if (!details) {
-                try {
+  try {
                   const collName = isLabel ? "labels" : "artists";
                   let hadLabelHomonymBypass = false;
                   const cacheDoc = await db.collection(collName).doc(artistNormId).get();
@@ -2842,7 +2968,7 @@ export const processCurationJob = onDocumentCreated({
                     if (cacheData && cacheData.detailsCache) {
                       let cachedDetails = cacheData.detailsCache;
                       if (typeof cachedDetails === 'string') {
-                        try {
+  try {
                           cachedDetails = JSON.parse(cachedDetails);
                         } catch (e) { }
                       }
@@ -3005,13 +3131,13 @@ export const processCurationJob = onDocumentCreated({
                   return /429|503|resource.?exhausted|service.?unavailable|too many requests|timeout|fetch failed|network|socket|parse|invalid data|json/i.test(msg);
                 };
 
-                try {
+  try {
                   details = await fetchNodeDetailsBackend(tempNode, finalGraph, cleanSeedArtistsContext, hydrationHints, usageCollector);
                 } catch (firstErr: any) {
                   if (isTransientError(firstErr)) {
                     console.warn(`[Curation Backend] Transient error for ${artistNormId}. Retrying in 8s...`, firstErr.message);
                     await new Promise(resolve => setTimeout(resolve, 8000));
-                    try {
+  try {
                       batchAiCallsCount++;
                       details = await fetchNodeDetailsBackend(tempNode, finalGraph, cleanSeedArtistsContext, hydrationHints, usageCollector);
                       console.log(`[Curation Backend] Retry succeeded for: ${artistNormId}`);
@@ -3057,7 +3183,7 @@ export const processCurationJob = onDocumentCreated({
                     hadExistingCachedDoc &&
                     isVerifiedItunesArtworkUrl(details.imageUrl)
                   );
-                  try {
+  try {
                     let attemptName = searchArtistName;
                     const lockedOriginForScrape = (expectedNodeIso && !doesOriginMatchExpectedIso(details.details.origin, expectedNodeIso))
                       ? (resolvedOriginHint || ISO_TO_COUNTRY_NAME[expectedNodeIso] || details.details.origin)
@@ -3457,7 +3583,18 @@ export const processCurationJob = onDocumentCreated({
         const idRewriteMap = new Map<string, string>();
         const seedNorms = artistList.map((a: string) => normalizeArtistId(a));
         inputPayload.filters = sanitizeDiscoveryFilters(inputPayload.filters);
-        const isComplexGeneration = artistList.length > 1 || hasActiveDiscoveryFilters(inputPayload.filters);
+        const currentTargetForComplex = existingProjectScenes.find(
+          (s) => (s.sceneId || s.id) === targetSceneId
+        );
+        const isCurrentTargetBridge = Boolean(
+          currentTargetForComplex &&
+            (currentTargetForComplex.isAutoBridge === true ||
+              isStructuralBridgeSceneOnBoard(currentTargetForComplex, existingProjectScenes))
+        );
+        const isComplexGeneration =
+          artistList.length > 1 ||
+          hasActiveDiscoveryFilters(inputPayload.filters) ||
+          isCurrentTargetBridge;
         let resolvedAnchorResolution: AnchorResolutionStatus | undefined = undefined;
 
         // --- Step 2B: Level 2 Post-Hydration Boundary Audit (Architecture V30.3 / Rule 41) ---
@@ -3560,7 +3697,7 @@ export const processCurationJob = onDocumentCreated({
         let rootBreakdownStr = "";
         let curatedSceneNameStr: string | undefined = undefined;
         const sceneArtistSnippetsMap: Record<string, string> = {};
-        try {
+  try {
           // V48.0 ([Law 49]): Build compact label-to-artist adjacency roster for Step 3 mandatory label hooks
           const labelRosterLines: string[] = [];
           if (Array.isArray(finalGraph.nodes) && Array.isArray(finalGraph.links)) {
@@ -3691,7 +3828,7 @@ export const processCurationJob = onDocumentCreated({
           // Step 4: Topology Parity (Rule 23): reconcile narrative citations against graph edges.
           // Runs BEFORE the ID Rewrite so node IDs in the narrative still match pre-rewrite graph IDs.
           if (rootBreakdownStr && finalGraph.nodes && finalGraph.links && process.env.GEMINI_API_KEY) {
-            try {
+  try {
               console.log(`[Curation Backend] Step 4: Auditing narrative for missing graph edges...`);
               const existingLinkIds = finalGraph.links.map((l: any) => ({
                 source: typeof l.source === 'string' ? l.source : (l.source as any).id,
@@ -4334,7 +4471,7 @@ export const processCurationJob = onDocumentCreated({
           // hydrates cold or 365d soft-expired genres in one 3.6 Flash (low) call, persists to /genres/{id}
           // preserving immutable createdAt, and stamps narrativeSnippet directly onto finalGraph.nodes.
           if (Array.isArray(finalGraph.nodes) && finalGraph.nodes.length > 0) {
-            try {
+  try {
               const genreIdRemap = new Map<string, string>();
               const dedupedByCanonGenre = new Map<string, any>();
               const nonGenreNodes: any[] = [];
@@ -4721,7 +4858,7 @@ export const processCurationJob = onDocumentCreated({
                 (stagedSeedDetails._isReadOnly || isCatalogVerifiedArtist(stagedSeedDetails))
               );
               if (seedPassesWriteGate && stagedSeedDetails && !stagedSeedDetails._isReadOnly) {
-                try {
+  try {
                   validateArtistDetailsSchema(canonicalSeedId, normalizeDetailsForWrite(stagedSeedDetails), canonicalSeedIso);
                 } catch {
                   seedPassesWriteGate = false;
@@ -4738,7 +4875,7 @@ export const processCurationJob = onDocumentCreated({
               const canonicalDocRef = db.collection('artists').doc(canonicalSeedId);
               const rawSeedDocRef = db.collection('artists').doc(bareSeedNorm);
 
-              try {
+  try {
                 await db.runTransaction(async (transaction) => {
                   const canonicalSnap = await transaction.get(canonicalDocRef);
                   if (!canonicalSnap.exists) {
@@ -4809,7 +4946,7 @@ export const processCurationJob = onDocumentCreated({
                     } else {
                       // Partial healing: graphData already exists in canonicalData, but synthesisRationale was missing/stale!
                       // Update graphData with the newly synthesized rationale so both root and parsed graph are unified!
-                      try {
+  try {
                         const existingGraph = typeof canonicalData.graphData === 'string'
                           ? JSON.parse(canonicalData.graphData)
                           : JSON.parse(JSON.stringify(canonicalData.graphData));
@@ -4910,7 +5047,7 @@ export const processCurationJob = onDocumentCreated({
 
           // Gate C: Run Sanity Check & Origin-Suffix Parity — if a primary seed fails validation due to homonym poisoning,
           // fall back to seedStubs (dataIntegrityStatus: 'degraded') rather than poisoning global artists/{id-iso}.
-          try {
+  try {
             if (!isLabel && recDetails) {
               validateArtistDetailsSchema(rawCanonicalId, normalizeDetailsForWrite(recDetails), entityExpectedIso);
             } else if (isLabel && recDetails && !isFullyQualifiedEntityProfile(recDetails, true)) {
@@ -4982,7 +5119,7 @@ export const processCurationJob = onDocumentCreated({
           if (isLabel && recSnap.exists) {
             let existingLabelDetails = recSnap.data()?.detailsCache;
             if (typeof existingLabelDetails === 'string') {
-              try {
+  try {
                 existingLabelDetails = JSON.parse(existingLabelDetails);
               } catch {
                 existingLabelDetails = null;
@@ -5029,7 +5166,7 @@ export const processCurationJob = onDocumentCreated({
               ) {
                 let parsedExistingDetails = existingData.detailsCache;
                 if (typeof parsedExistingDetails === 'string') {
-                  try {
+  try {
                     parsedExistingDetails = JSON.parse(parsedExistingDetails);
                   } catch {
                     parsedExistingDetails = null;
@@ -5051,7 +5188,7 @@ export const processCurationJob = onDocumentCreated({
               ) {
                 let parsedExistingOriginDetails = existingData.detailsCache;
                 if (typeof parsedExistingOriginDetails === 'string') {
-                  try {
+  try {
                     parsedExistingOriginDetails = JSON.parse(parsedExistingOriginDetails);
                   } catch {
                     parsedExistingOriginDetails = null;
@@ -5228,7 +5365,7 @@ export const processCurationJob = onDocumentCreated({
             /-[a-z]{2}$/i.test(cleanCanonicalId) &&
             !cleanCanonicalId.endsWith("-uk")
           ) {
-            try {
+  try {
               await upsertBareRouterStub(db, canonicalBareIdForWrite, cleanCanonicalId, {
                 name: recDetails?.details?.artist || recArtist || canonicalBareIdForWrite,
                 origin: recDetails?.details?.origin,
@@ -5335,6 +5472,21 @@ export const processCurationJob = onDocumentCreated({
           centerOffset: getSceneCenterOffset(targetSceneIndex),
           status: "ready",
           pathway: isComplexGeneration ? "complex_generation" : "root_generation",
+          ...(prevTargetScene?.isAutoBridge === true ? { isAutoBridge: true } : {}),
+          ...(prevTargetScene?.bridgeSourceSceneIds
+            ? { bridgeSourceSceneIds: prevTargetScene.bridgeSourceSceneIds }
+            : {}),
+          ...(prevTargetScene?.bridgeCrossSceneLinks
+            ? { bridgeCrossSceneLinks: prevTargetScene.bridgeCrossSceneLinks }
+            : {}),
+          ...(isCurrentTargetBridge
+            ? {
+                bridgeOutcome:
+                  Array.isArray(finalGraph?.nodes) && finalGraph.nodes.length > 0
+                    ? "populated"
+                    : "direct_connection",
+              }
+            : {}),
           updatedAt: Date.now(),
         }, targetSceneIndex);
 
@@ -5348,7 +5500,7 @@ export const processCurationJob = onDocumentCreated({
 
         // Chained Multi-Scene Evaluation: Are there remaining uncurated scenes queued in the project?
         const remainingUncuratedScenes = updatedScenes.filter(
-          (s) => (s.graphData?.nodes?.length ?? 0) === 0
+          (s) => !isSceneCuratedOrCompleted(s)
         );
         const isIntermediateChainedHop = remainingUncuratedScenes.length > 0;
 
@@ -5379,7 +5531,16 @@ export const processCurationJob = onDocumentCreated({
             usageCollector
           );
           overarchingRationale = overarchingPayload.overarchingRationale;
-          crossSceneLinks = overarchingPayload.crossSceneLinks;
+          const perSceneBridgeAnchors: CrossSceneLink[] = [];
+          for (const sc of updatedScenes) {
+            if (Array.isArray(sc?.bridgeCrossSceneLinks) && sc.bridgeCrossSceneLinks.length > 0) {
+              perSceneBridgeAnchors.push(...sc.bridgeCrossSceneLinks);
+            }
+          }
+          crossSceneLinks =
+            perSceneBridgeAnchors.length > 0
+              ? mergeCrossSceneLinks(perSceneBridgeAnchors, overarchingPayload.crossSceneLinks)
+              : overarchingPayload.crossSceneLinks;
         }
 
         const populatedCompletedScenes = updatedScenes.filter(
@@ -5428,7 +5589,7 @@ export const processCurationJob = onDocumentCreated({
       const extractedSeedImageUrls: (string | null)[] = [];
       let extractedSeedImageUrl: string | null = null;
 
-      try {
+  try {
         if (result.detailsCache) {
           const parsedCache = typeof result.detailsCache === 'string' ? JSON.parse(result.detailsCache) : result.detailsCache;
           if (Array.isArray(parsedCache)) {
@@ -5495,7 +5656,7 @@ export const processCurationJob = onDocumentCreated({
       let accumulatedProjectApiUsage: Record<string, any> = { ...mergedApiUsage };
       let accumulatedTokensSpent = typeof inputPayload?.tokensSpent === "number" ? inputPayload.tokensSpent : 0;
       let pData: any = {};
-      try {
+  try {
         const projectSnap = await db.collection("users").doc(jobData.userId).collection("projects").doc(inputPayload.projectId).get();
         if (projectSnap.exists) {
           pData = projectSnap.data() || {};
@@ -5553,7 +5714,7 @@ export const processCurationJob = onDocumentCreated({
             const rawCrossLinks = pData?.crossSceneLinks ?? initialProjectDocData?.crossSceneLinks;
             let parsedCrossLinks: CrossSceneLink[] = [];
             if (typeof rawCrossLinks === "string") {
-              try { parsedCrossLinks = JSON.parse(rawCrossLinks); } catch {}
+  try { parsedCrossLinks = JSON.parse(rawCrossLinks); } catch {}
             } else if (Array.isArray(rawCrossLinks)) {
               parsedCrossLinks = rawCrossLinks;
             }
@@ -5716,7 +5877,7 @@ export const processCurationJob = onDocumentCreated({
       }
       calculatedCostUsd = Number(calculatedCostUsd.toFixed(4));
 
-      try {
+  try {
         const userTxCol = db.collection("users").doc(jobData.userId).collection("tokenTransactions");
         let targetTxRef: FirebaseFirestore.DocumentReference | null = null;
         // Strictly filter in-memory by settlement types so spend_preflight_lookup is NEVER overwritten
@@ -5778,10 +5939,151 @@ export const processCurationJob = onDocumentCreated({
     // Unified error messaging using the shared errorTranslationLayer
     const translatedError = translateError(error);
 
-    const completedScenes = existingProjectScenes.filter(
-      (s: any) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
-    );
+    const completedScenes = existingProjectScenes.filter((s: any) => isSceneCuratedOrCompleted(s));
     const hasCompletedScenes = completedScenes.length > 0;
+
+    // Phase A Graceful 0T Bridge Degradation:
+    // If a bundled 0T Bridge Scene fails while >= 1 paid intentional scene is already completed,
+    // mark it completed/degraded with 0 nodes, skip user cooldown penalties, and continue Baton
+    // Handoff to any remaining scene (or run Step 3B Overarching Zine across surviving scenes).
+    const degradationPlan = resolveBundledBridgeDegradationPlan({
+      scenes: existingProjectScenes,
+      targetSceneId,
+      targetSceneIndex,
+      artistList,
+      batchHasPaidNonBridgeScene:
+        typeof jobData?.inputPayload?.batchHasPaidNonBridgeScene === "boolean"
+          ? jobData.inputPayload.batchHasPaidNonBridgeScene
+          : undefined,
+    });
+
+    if (degradationPlan.shouldDegrade && degradationPlan.degradedScene && jobData?.userId && inputPayload?.projectId) {
+      console.warn(
+        `[Curation Backend] [Graceful 0T Bridge Degradation] Bridge scene "${targetSceneId}" degraded without blocking paid scenes (${degradationPlan.remainingUncuratedScenes.length} hop(s) remaining).`
+      );
+      const totalSunkApiUsage = mergeApiUsageMaps(
+        jobData?.inputPayload?.foregroundApiUsage,
+        collectedTokens
+      );
+      const degradationNote = "Bundled Bridge Scene could not be completed and was skipped cleanly. Your completed scenes were preserved with no extra tokens charged.";
+
+      await recordCurationFailureAudit({
+        source: "column3_worker_error",
+        uid: jobData.userId,
+        projectId: inputPayload.projectId,
+        projectName: inputPayload?.projectName || artistList.join(", ") || null,
+        seedArtists: artistList.join(", ") || null,
+        jobId,
+        curationSessionId: inputPayload?.curationSessionId || null,
+        sceneId: targetSceneId,
+        tokensRefunded: 0,
+        isFullRefund: false,
+        reason: `Graceful 0T Bridge degradation for scene ${targetSceneId}`,
+        errorCode: classifyCurationErrorCode(error),
+        errorMessage: translatedError.userFriendlyMessage,
+        sunkApiUsage: totalSunkApiUsage,
+        skipCooldown: true,
+      });
+
+      const degradedScenes = degradationPlan.updatedScenes;
+      let chainedJobIdFromDegrade: string | null = null;
+      let nextTargetSceneIdFromDegrade: string | undefined;
+
+      if (degradationPlan.remainingUncuratedScenes.length > 0 && degradationPlan.nextScene) {
+        const nextScene = degradationPlan.nextScene;
+        nextTargetSceneIdFromDegrade = nextScene.sceneId || nextScene.id;
+        const nextJobRef = db.collection("curationJobs").doc();
+        chainedJobIdFromDegrade = nextJobRef.id;
+
+        const {
+          foregroundApiUsage: _fa,
+          lockedSeeds: _ls,
+          seedStubs: _ss,
+          detailsCache: _dc,
+          existingDetailsCache: _edc,
+          ...cleanInputPayload
+        } = inputPayload || {};
+
+        await nextJobRef.set({
+          status: "pending",
+          jobType: "graph_generation",
+          userId: jobData.userId,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+          inputPayload: {
+            ...cleanInputPayload,
+            targetSceneId: nextTargetSceneIdFromDegrade,
+            sceneIndex: nextScene.sceneIndex,
+            scenes: degradedScenes,
+            artists: resolveChainedSceneSeedArtistsPayload(nextScene),
+            filters: nextScene.discoveryFilters || {},
+            isChainedHop: true,
+            tokensSpent: 0,
+            seedStubs: {},
+            baseGraph: { nodes: [], links: [] },
+            detailsCache: existingProjectDetailsMap.size > 0
+              ? JSON.stringify(Array.from(existingProjectDetailsMap.entries()))
+              : undefined,
+          },
+        });
+        await refreshCurationLock(jobData.userId, inputPayload?.curationSessionId, chainedJobIdFromDegrade);
+
+        await updateProjectStatus(jobData.userId, inputPayload.projectId, {
+          status: "curating",
+          activeJobId: chainedJobIdFromDegrade,
+          scenes: JSON.stringify(degradedScenes),
+          partialError: degradationNote,
+          partialErrorRefundedTokens: 0,
+        });
+      } else {
+        const populatedSurviving = degradedScenes.filter(
+          (s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
+        );
+        let overarchingRationale = "";
+        let overarchingCrossLinks: CrossSceneLink[] = [];
+        if (degradedScenes.length >= 2 && populatedSurviving.length >= 2) {
+  try {
+            const unifiedDetailsObj = Object.fromEntries(existingProjectDetailsMap.entries());
+            const overarchingPayload = await generateOverarchingZineBackend(
+              degradedScenes,
+              unifiedDetailsObj,
+              usageCollector
+            );
+            overarchingRationale = overarchingPayload.overarchingRationale;
+            overarchingCrossLinks = overarchingPayload.crossSceneLinks;
+          } catch (ozErr: any) {
+            console.warn(`[Curation Backend] Non-fatal Overarching Zine warning after Bridge degradation:`, ozErr?.message || ozErr);
+          }
+        }
+        const survivingGraph = populatedSurviving.length >= 1
+          ? buildCompositeCanvasGraph(populatedSurviving, overarchingCrossLinks, existingProjectCanvasLayout)
+          : { nodes: [], links: [] };
+        await updateProjectStatus(jobData.userId, inputPayload.projectId, {
+          status: "completed",
+          activeJobId: null,
+          scenes: JSON.stringify(degradedScenes),
+          graphData: JSON.stringify(survivingGraph),
+          overarchingRationale,
+          crossSceneLinks: JSON.stringify(overarchingCrossLinks),
+          partialError: degradationNote,
+          partialErrorRefundedTokens: 0,
+        });
+        await releaseCurationLock(jobData.userId, inputPayload?.curationSessionId);
+      }
+
+      await jobDocRef.update({
+        status: "completed",
+        ...(chainedJobIdFromDegrade ? { nextChainedJobId: chainedJobIdFromDegrade } : {}),
+        result: {
+          scenes: degradedScenes,
+          degradedBridgeSceneId: targetSceneId,
+        },
+        updatedAt: FieldValue.serverTimestamp(),
+        completedAt: FieldValue.serverTimestamp(),
+        expireAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
+      });
+      return;
+    }
 
     const totalSunkApiUsage = mergeApiUsageMaps(
       jobData?.inputPayload?.foregroundApiUsage,
@@ -5852,7 +6154,7 @@ export const processCurationJob = onDocumentCreated({
       if (hasCompletedScenes) {
         console.warn(`[Curation Backend] Partial hop failure for scene ${targetSceneId}. Preserving completed scenes on project document.`);
         let liveProjData: any = null;
-        try {
+  try {
           const liveProjSnap = await db
             .collection("users")
             .doc(jobData.userId)
