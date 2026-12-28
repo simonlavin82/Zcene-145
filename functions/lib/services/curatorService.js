@@ -1,11 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.resolveGenreFamilies = exports.CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS = exports.normalizeGenreText = exports.isGenericPlaceholderRelease = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.generateElasticBridgeGraphBackend = exports.GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE = exports.ELASTIC_BRIDGE_RESPONSE_SCHEMA = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.areLabelProfilesGenreCompatible = exports.doesLabelProfileMatchSceneContext = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.findCorroboratedSoundtrackCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.areLabelProfilesGenreCompatible = exports.doesLabelProfileMatchSceneContext = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = void 0;
 exports.sanitizeElasticBridgeTopology = sanitizeElasticBridgeTopology;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.detectEditorialEchoOverlap = detectEditorialEchoOverlap;
+exports.findUnanchoredPopulatedBridgeFlanks = findUnanchoredPopulatedBridgeFlanks;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
 const genai_1 = require("@google/genai");
 const types_1 = require("../types");
@@ -762,13 +763,14 @@ STRICT RULES:
 2. MULTI-HOP RELAY TOPOLOGY (BRIDGING WIDE GAPS HONESTLY):
    - Distant musical worlds rarely connect in a single jump. Build a connected 2-to-4-hop stepping-stone relay inside "links" (Left Scene <-> Bridge Artist A <-> Bridge Artist B <-> Bridge Artist C <-> Right Scene) where every consecutive hop is real and historically defensible.
    - Keep all net-new bridge artists connected to one another as one cohesive stepping-stone chain or web in "links" (avoid floating nodes or disconnected islands).
-   - Favor real, commercially published artists with active catalog releases so every stepping stone can be verified cleanly (avoid unreleased bedroom projects or obscure bootleg-only acts).
+   - Favor real, commercially published artists whose studio catalogs are widely distributed on major digital music storefronts so every stepping stone verifies cleanly (avoid unreleased projects, bootleg-only acts, or artists whose catalogs are withheld from major digital streaming platforms).
 
 3. ZERO DUPLICATES MANDATE:
    - NEVER include any artist or label listed in EXCLUDED ROSTERS below (including all flanking roots, flanking scene artists and labels, and any prior Bridge Scene entities on the same board). Every artist and label emitted in "nodes" must be strictly net-new.
 
 4. CROSS-SCENE ANCHOR WIRING (CORRIDOR ENDPOINTS, NOT EVERY RELAY NODE):
    - Wire the left-facing bridge artist(s) or label(s) to real canonicalId(s) in the LEFT flanking scene and the right-facing bridge artist(s) or label(s) to real canonicalId(s) in the RIGHT flanking scene using "crossSceneAnchors".
+   - Where possible on wide leaps, avoid relying on a single archival or hard-to-verify act as the sole anchor to an outer scene: prefer a widely cataloged anchor artist or wire two distinct bridge entities to that outer scene.
    - Internal middle relay artists do NOT need a direct crossSceneAnchor if they connect cleanly to both sides through intra-bridge "links" (though direct anchors are welcome whenever genuinely factual, such as a shared producer, member, or imprint).
    - NEVER fabricate targetCanonicalId values: copy exact canonicalId strings from LEFT FLANKING SCENE or RIGHT FLANKING SCENE.
    - NEVER invent contrast, opposite, foil, or polarity predicates in "crossSceneAnchors" or "links". Every edge must state real musical, production, sampling, label, personnel, touring, or stylistic-bridge lineage.
@@ -1118,6 +1120,22 @@ ${JSON.stringify(bridgeContext.flankingOntologyReceipts || [])}
 
 EXCLUDED ROSTERS (DO NOT INCLUDE ANY OF THESE ARTISTS OR LABELS IN nodes):
 ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
+    const rerollBlock = bridgeContext.priorFailedDraftContext &&
+        ((bridgeContext.priorFailedDraftContext.prunedArtistNames?.length || 0) > 0 ||
+            (bridgeContext.priorFailedDraftContext.severedFlankSceneIds?.length || 0) > 0)
+        ? `\n\nCLEAN BRIDGE RE-ROLL DIRECTIVE (PREVIOUS DRAFT LOST AN OUTER FLANK AFTER CATALOG VERIFICATION):
+Your previous Bridge draft lost its connection to one or more outer flanking scenes after digital catalog verification pruned unverified artist(s):
+- Unverified artist(s) pruned and now permanently added to EXCLUDED ROSTERS: ${JSON.stringify(bridgeContext.priorFailedDraftContext.prunedArtistNames || [])}
+- Outer flanking scene(s) left unanchored: ${JSON.stringify(bridgeContext.priorFailedDraftContext.severedFlankSceneIds || [])}
+- VERIFIED ARTISTS FROM PREVIOUS DRAFT (optional to reuse if they fit cleanly): ${JSON.stringify(bridgeContext.priorFailedDraftContext.survivingPreviousArtistNames || [])}
+
+Design a fresh, cohesive 3 to 6 artist stepping-stone corridor from scratch connecting BOTH LEFT FLANKING SCENE and RIGHT FLANKING SCENE:
+1. NEVER emit any artist or label in EXCLUDED ROSTERS (including the pruned artist(s) listed above).
+2. You MAY reuse already-verified stepping-stone artists from the previous draft if they fit cleanly into your new corridor, or replace the chain entirely for stronger cohesion.
+3. Prioritize widely cataloged artists with verifiable commercial studio albums on major digital music storefronts, especially for the left-facing and right-facing anchor positions.
+4. Ensure BOTH LEFT FLANKING SCENE and RIGHT FLANKING SCENE receive at least one valid crossSceneAnchor wired to a surviving bridge artist or label, connected by a cohesive intra-bridge relay chain.`
+        : "";
+    const fullUserPrompt = `${userPrompt}${rerollBlock}`;
     let totalPromptTokens = 0;
     let totalCandidatesTokens = 0;
     let totalThoughtsTokens = 0;
@@ -1194,7 +1212,7 @@ ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
         }
         throw lastError;
     };
-    let activeResult = await callAndParseElasticBridge(userPrompt);
+    let activeResult = await callAndParseElasticBridge(fullUserPrompt);
     const attempt1Sanitized = sanitizeElasticBridgeTopology({
         rawGraph: activeResult.graphData,
         rawCrossSceneAnchors: activeResult.crossSceneAnchors,
@@ -1266,7 +1284,7 @@ ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
                 : "";
             correctionBullets.push(`- Your previous response lacked valid "crossSceneAnchors" reaching flanking scene(s): [${missingFlanks.join(", ")}]${rejectedNote}. Copy exact canonicalId strings from both LEFT FLANKING SCENE (${bridgeContext.leftScene.sceneId}) and RIGHT FLANKING SCENE (${bridgeContext.rightScene.sceneId}) to wire the corridor endpoints.`);
         }
-        const retryPrompt = `${userPrompt}
+        const retryPrompt = `${fullUserPrompt}
 
 CORRECTION REQUIRED (Attempt 2):
 ${correctionBullets.join("\n")}
@@ -2131,7 +2149,59 @@ function detectEditorialEchoOverlap(overarchingRationale, scenes) {
     }
     return Array.from(echoed);
 }
-function assessOverarchingZineQuality(rationale, validAiBridges, minSonicLineageBridges = 2, minBoldEntities = 10, scenes) {
+/**
+ * Detects populated Bridge Scenes (isAutoBridge && >= 1 artist/label node) that have zero
+ * wired cross-scene links touching an immediate left or right populated flanking scene.
+ */
+function findUnanchoredPopulatedBridgeFlanks(scenes, existingLinks) {
+    if (!Array.isArray(scenes) || scenes.length < 3)
+        return [];
+    const hasEntityNodes = (sc) => Boolean(sc &&
+        Array.isArray(sc.graphData?.nodes) &&
+        sc.graphData.nodes.some((n) => n?.type === "artist" || n?.type === "label"));
+    const organicTitle = (sc, fallbackIdx) => {
+        const rawSeeds = sc.seedArtists || sc.curatedSeedArtists || "";
+        const firstSeed = rawSeeds ? rawSeeds.split("::").map((s) => s.trim()).filter(Boolean).join(" + ") : "";
+        if (sc.curatedSceneName && !/^Scene\s+\d+$/i.test(sc.curatedSceneName))
+            return sc.curatedSceneName;
+        if (sc.title && !/^Scene\s+\d+$/i.test(sc.title))
+            return sc.title;
+        if (firstSeed)
+            return firstSeed;
+        return `constellation ${fallbackIdx + 1}`;
+    };
+    const hasLinkBetween = (sceneA, sceneB) => (existingLinks || []).some((l) => l &&
+        ((l.sourceSceneId === sceneA && l.targetSceneId === sceneB) ||
+            (l.sourceSceneId === sceneB && l.targetSceneId === sceneA)));
+    const missing = [];
+    for (let i = 1; i < scenes.length - 1; i++) {
+        const bridge = scenes[i];
+        if (!bridge || bridge.isAutoBridge !== true || !hasEntityNodes(bridge))
+            continue;
+        const bridgeSceneId = bridge.sceneId || `scene-${i + 1}`;
+        const bridgeTitle = organicTitle(bridge, i);
+        const neighbors = [
+            { sc: scenes[i - 1], idx: i - 1, direction: "left" },
+            { sc: scenes[i + 1], idx: i + 1, direction: "right" },
+        ];
+        for (const { sc, idx, direction } of neighbors) {
+            if (!hasEntityNodes(sc))
+                continue;
+            const flankSceneId = sc.sceneId || `scene-${idx + 1}`;
+            if (!hasLinkBetween(bridgeSceneId, flankSceneId)) {
+                missing.push({
+                    bridgeSceneId,
+                    bridgeTitle,
+                    flankSceneId,
+                    flankTitle: organicTitle(sc, idx),
+                    direction,
+                });
+            }
+        }
+    }
+    return missing;
+}
+function assessOverarchingZineQuality(rationale, validAiBridges, minSonicLineageBridges = 2, minBoldEntities = 10, scenes, requiredBridgeFlankPairs) {
     const clean = (rationale || "").trim();
     const wordCount = clean ? clean.split(/\s+/).filter(Boolean).length : 0;
     const bulletCount = clean
@@ -2167,6 +2237,17 @@ function assessOverarchingZineQuality(rationale, validAiBridges, minSonicLineage
     }
     if (echoedPhrases.length > 0) {
         reasons.push(`editorialEchoOverlap="${echoedPhrases[0]}"`);
+    }
+    if (Array.isArray(requiredBridgeFlankPairs) && requiredBridgeFlankPairs.length > 0) {
+        for (const pair of requiredBridgeFlankPairs) {
+            const covered = (validAiBridges || []).some((b) => b &&
+                b.bridgeType === "sonic_lineage" &&
+                ((b.sourceSceneId === pair.bridgeSceneId && b.targetSceneId === pair.flankSceneId) ||
+                    (b.sourceSceneId === pair.flankSceneId && b.targetSceneId === pair.bridgeSceneId)));
+            if (!covered) {
+                reasons.push(`missingBridgeFlankAnchor=${pair.bridgeSceneId}<->${pair.flankSceneId}`);
+            }
+        }
     }
     return {
         passed: reasons.length === 0,
@@ -2348,6 +2429,16 @@ FORMATTING & EDITORIAL RULES (Rule 24 & Rule 44 — non-negotiable):
             forwardContext: b.forwardContext,
         })), null, 2)}`
         : "";
+    const unanchoredBridgeFlanks = findUnanchoredPopulatedBridgeFlanks(scenes, [
+        ...perSceneBridgeAnchors,
+        ...deterministicBridges,
+    ]);
+    const unanchoredBridgeFlankNote = unanchoredBridgeFlanks.length > 0
+        ? `\n\nUNANCHORED POPULATED BRIDGE FLANK ALERT (SAFETY NET):
+The following populated Bridge Scene(s) currently have zero wired cross-scene anchor links touching one or both adjacent outer scenes:
+${JSON.stringify(unanchoredBridgeFlanks, null, 2)}
+For each listed bridge-to-flank pair above, include at least one strictly grounded 'sonic_lineage' link in 'crossSceneBridges' connecting a real canonical entity from the populated Bridge Scene to a real canonical entity in that unanchored adjacent scene, citing genuine musical, compositional, production, sampling, label, personnel, or direct historical-influence lineage (never contrast, opposite, foil, or counterweight framing).`
+        : "";
     const prompt = `Synthesize the Overarching Zine Editorial and Cross-Scene Bridges across these ${scenes.length} Scenes:
 
 ${JSON.stringify(sceneSummaries, null, 2)}
@@ -2360,7 +2451,7 @@ ${JSON.stringify(deterministicBridges.map((b) => ({
         targetCanonicalId: b.targetCanonicalId,
         bridgeType: b.bridgeType,
         forwardContext: b.forwardContext,
-    })), null, 2)}${alreadyWiredBridgeNote}${ontologyReceiptsBlock}`;
+    })), null, 2)}${alreadyWiredBridgeNote}${unanchoredBridgeFlankNote}${ontologyReceiptsBlock}`;
     const executeOverarchingSynthesis = async (model, thinkingLevel, timeoutMs, promptContents = prompt) => {
         const ai = new genai_1.GoogleGenAI({
             apiKey,
@@ -2484,12 +2575,16 @@ ${JSON.stringify(deterministicBridges.map((b) => ({
     // Enforces editorial parity (length, 3-column bullet rhythm, roster-scaled bold entities)
     // and precision overlap-gated bridge floors without ever pressuring fabricated history or contrast edges.
     if (rawResult && totalEntityCount >= 8 && distinctCrossScenePairCapacity >= 3) {
-        const attempt1Assessment = assessOverarchingZineQuality(cleanRationale, validAiBridges, effectiveMinSonicBridges, effectiveMinBoldEntities, scenes);
+        const attempt1Assessment = assessOverarchingZineQuality(cleanRationale, validAiBridges, effectiveMinSonicBridges, effectiveMinBoldEntities, scenes, unanchoredBridgeFlanks);
         if (!attempt1Assessment.passed) {
             console.warn(`[generateOverarchingZineBackend] Quality gate triggered single corrective retry (${attempt1Assessment.reasons.join(", ")}).`);
             const bridgeRepairLine = effectiveMinSonicBridges > 0
                 ? `- Return ${effectiveMinSonicBridges} to 5 NEW strictly grounded 'sonic_lineage' bridges ONLY across scene pairs that genuinely connect via musical, touring, record label, personnel, regional-scene, or direct influence lineage (sourceCanonicalId !== targetCanonicalId; do NOT repeat already-detected identity bridges; NEVER output contrast, opposite, foil, or counterweight bridges; leave unrelated scene pairs unbridged).`
                 : `- Keep 'crossSceneBridges' strictly grounded in real musical, touring, label, personnel, regional-scene, or direct influence lineage (NEVER contrast, opposite, foil, or counterweight bridges; leave unrelated scene pairs unbridged or return []).`;
+            const missingFlankReasons = attempt1Assessment.reasons.filter((r) => r.startsWith("missingBridgeFlankAnchor="));
+            const unanchoredFlankRepairLine = missingFlankReasons.length > 0
+                ? `\n- UNANCHORED FLANK REPAIR: Include at least one grounded 'sonic_lineage' link in 'crossSceneBridges' for each missing bridge-to-flank pair (${missingFlankReasons.map((r) => r.replace("missingBridgeFlankAnchor=", "")).join(", ")}), connecting a real canonical entity from each populated Bridge Scene to a real canonical entity in that unanchored adjacent scene via genuine historical, compositional, production, sampling, label, or personnel lineage.`
+                : "";
             const echoRepairLine = (attempt1Assessment.echoOverlapCount || 0) > 0
                 ? `\n- ANTI-ECHO RULE: Write completely original macro framing and phrasing without reusing or closely paraphrasing sentences from any individual chapter opener or bridgeCorridorThesis.`
                 : "";
@@ -2500,14 +2595,14 @@ Your previous draft did not meet Zcene's editorial parity floor because: ${attem
 Please produce a complete, upgraded replacement that fixes the failed structural/parity criteria WITHOUT inventing facts:
 - Ensure 'overarchingRationale' is ${wordTargetRange} words (strictly >= 280 words) with ${blockStructureGuidance}, ending with a 1-sentence colon lead-in followed immediately by 3 Markdown bullets ('* ...').
 - Bold at least ${boldTargetCount} distinct artists, record labels, genres, and movements drawn strictly from the provided rosters across ALL scenes.
-${bridgeRepairLine}${echoRepairLine}
+${bridgeRepairLine}${unanchoredFlankRepairLine}${echoRepairLine}
 - ANTI-FABRICATION RULE: NEVER invent collaborations, tours, shared members, label ties, or historical influence. If scenes are historically unrelated, expand the Overarching Zine prose through rich comparative contrast of their real rosters, eras, and sonic ethos while leaving unrelated scene pairs unbridged in 'crossSceneBridges'.`;
             try {
                 const retryResult = await executeOverarchingSynthesis(activeModel, activeThinkingLevel, 75000, repairPrompt);
                 if (retryResult) {
                     const retryRationale = sanitizeOverarchingRationale(retryResult.overarchingRationale || "", scenes);
                     const retryBridges = buildValidAiBridges(retryResult.crossSceneBridges);
-                    const attempt2Assessment = assessOverarchingZineQuality(retryRationale, retryBridges, effectiveMinSonicBridges, effectiveMinBoldEntities, scenes);
+                    const attempt2Assessment = assessOverarchingZineQuality(retryRationale, retryBridges, effectiveMinSonicBridges, effectiveMinBoldEntities, scenes, unanchoredBridgeFlanks);
                     const scoreCandidate = (a) => [
                         5 - a.reasons.length,
                         effectiveMinSonicBridges > 0 ? a.sonicLineageBridgeCount : 0,
@@ -5968,7 +6063,71 @@ exports.isCorroboratedDistributorHardcoreMistag = isCorroboratedDistributorHardc
  * 2021-2023 Punk LP/EPs with 1994-2003 Christian/New Age 1-track singles) by filtering
  * to genre-matching and post-formation collections whenever qualifying releases exist.
  */
-const filterConflatedArtistCollections = (itunesAlbums, context, llmDiscography) => {
+const isStrictSoundtrackTitleYearMatch = (albTitle, albYear, itemTitle, itemYear, cleanArtistName) => {
+    const normAlb = normalizeAlbumTitle(albTitle);
+    const normItem = normalizeAlbumTitle(itemTitle);
+    if (normAlb.length < 3 || normItem.length < 3)
+        return false;
+    if (GENERIC_ALBUM_TITLES.has(albTitle.toLowerCase().trim()))
+        return false;
+    if (GENERIC_ALBUM_TITLES.has(itemTitle.toLowerCase().trim()))
+        return false;
+    if (cleanArtistName) {
+        if (isSelfTitledAlbumMatch(normAlb, cleanArtistName) && !hasQualifyingDescriptor(albTitle))
+            return false;
+        if (isSelfTitledAlbumMatch(normItem, cleanArtistName) && !hasQualifyingDescriptor(itemTitle))
+            return false;
+    }
+    if (albYear !== undefined && itemYear !== undefined) {
+        return Math.abs(albYear - itemYear) <= 2 && (normAlb === normItem || titlesMatchFuzzy(albTitle, itemTitle, albYear, itemYear));
+    }
+    return normAlb === normItem && normAlb.length >= 6;
+};
+/**
+ * Rule-38-safe multi-album Soundtrack corroboration helper.
+ * Leaves Tier 1 strictly blocked while allowing exact title+year corroborated Soundtrack
+ * collections to be counted ONLY when >= 2 distinct releases corroborate on the same artistId.
+ */
+const findCorroboratedSoundtrackCollections = (collections, llmDiscography, cleanArtistName) => {
+    if (!Array.isArray(collections) ||
+        collections.length === 0 ||
+        !Array.isArray(llmDiscography) ||
+        llmDiscography.length === 0) {
+        return { matchedCollections: [], distinctLlmMatchCount: 0 };
+    }
+    const matchedCollections = [];
+    const matchedLlmIndices = new Set();
+    for (const alb of collections) {
+        if (!alb || alb.wrapperType !== 'collection')
+            continue;
+        const rawGenre = String(alb.primaryGenreName || '').trim();
+        if ((0, exports.normalizeGenreText)(rawGenre) !== 'soundtrack')
+            continue;
+        const rawTitle = String(alb.collectionName || '').trim();
+        if (!rawTitle)
+            continue;
+        const rawAlbYear = alb.releaseDate ? new Date(alb.releaseDate).getFullYear() : undefined;
+        const albYear = rawAlbYear !== undefined && !isNaN(rawAlbYear) ? rawAlbYear : undefined;
+        let matchedAny = false;
+        for (let idx = 0; idx < llmDiscography.length; idx++) {
+            const item = llmDiscography[idx];
+            if (!item?.albumName)
+                continue;
+            const parsedYear = item.releaseYear ? parseInt(item.releaseYear, 10) : undefined;
+            const zceneYear = parsedYear !== undefined && !isNaN(parsedYear) ? parsedYear : undefined;
+            if (isStrictSoundtrackTitleYearMatch(rawTitle, albYear, item.albumName, zceneYear, cleanArtistName)) {
+                matchedLlmIndices.add(idx);
+                matchedAny = true;
+            }
+        }
+        if (matchedAny) {
+            matchedCollections.push(alb);
+        }
+    }
+    return { matchedCollections, distinctLlmMatchCount: matchedLlmIndices.size };
+};
+exports.findCorroboratedSoundtrackCollections = findCorroboratedSoundtrackCollections;
+const filterConflatedArtistCollections = (itunesAlbums, context, llmDiscography, cleanArtistName) => {
     const collections = (itunesAlbums || []).filter((alb) => alb && alb.wrapperType === 'collection');
     if (collections.length === 0 || !context)
         return collections;
@@ -5996,12 +6155,48 @@ const filterConflatedArtistCollections = (itunesAlbums, context, llmDiscography)
     if (targetGenre || targetSummary) {
         const genreMatched = filtered.filter((alb) => (0, exports.evaluateGenreMatch)(String(alb.primaryGenreName || ''), targetGenre, targetSummary) ||
             isTitleCorroboratedNonHostile(alb));
+        const soundtrackCorroboration = (0, exports.findCorroboratedSoundtrackCollections)(filtered, llmDiscography, cleanArtistName);
+        const countDistinctMatchedLlmIndices = (subset) => {
+            if (!Array.isArray(llmDiscography) || llmDiscography.length === 0)
+                return 0;
+            const indices = new Set();
+            for (const alb of subset) {
+                const rawTitle = String(alb?.collectionName || '');
+                if (!rawTitle)
+                    continue;
+                const albYear = alb?.releaseDate ? new Date(alb.releaseDate).getFullYear() : undefined;
+                const validAlbYear = albYear && !isNaN(albYear) ? albYear : undefined;
+                for (let idx = 0; idx < llmDiscography.length; idx++) {
+                    const item = llmDiscography[idx];
+                    if (!item?.albumName)
+                        continue;
+                    const zceneYear = item.releaseYear ? parseInt(item.releaseYear, 10) : undefined;
+                    if (titlesMatchFuzzy(rawTitle, item.albumName, validAlbYear, isNaN(zceneYear) ? undefined : zceneYear)) {
+                        indices.add(idx);
+                    }
+                }
+            }
+            return indices.size;
+        };
+        const admitSoundtrackCollections = soundtrackCorroboration.matchedCollections.length > 0 &&
+            (soundtrackCorroboration.distinctLlmMatchCount >= 2 ||
+                (genreMatched.length > 0 &&
+                    countDistinctMatchedLlmIndices([...genreMatched, ...soundtrackCorroboration.matchedCollections]) >= 2));
         if (genreMatched.length > 0) {
             const matchedSet = new Set(genreMatched);
             const rescuedSet = new Set(filtered.filter((alb) => !matchedSet.has(alb) && (0, exports.isCorroboratedDistributorHardcoreMistag)(alb, context, llmDiscography)));
+            if (admitSoundtrackCollections) {
+                for (const stAlb of soundtrackCorroboration.matchedCollections) {
+                    if (!matchedSet.has(stAlb))
+                        rescuedSet.add(stAlb);
+                }
+            }
             filtered = rescuedSet.size > 0
                 ? filtered.filter((alb) => matchedSet.has(alb) || rescuedSet.has(alb))
                 : genreMatched;
+        }
+        else if (admitSoundtrackCollections) {
+            filtered = soundtrackCorroboration.matchedCollections;
         }
         else {
             const nonHostileMatched = filtered.filter((alb) => (0, exports.isCatalogCorroboratedNonHostileGenre)(String(alb.primaryGenreName || ''), targetGenre || undefined));
@@ -6640,7 +6835,7 @@ const reconcileDiscographyWithITunesDetailed = (llmDiscography, itunesAlbums, cl
         };
     }
     const rawItunesCollections = itunesAlbums.filter((alb) => alb && alb.wrapperType === 'collection');
-    const sanityAlbums = (0, exports.filterConflatedArtistCollections)(itunesAlbums, context, llmDiscography);
+    const sanityAlbums = (0, exports.filterConflatedArtistCollections)(itunesAlbums, context, llmDiscography, cleanArtistName);
     const sanityAlbumSet = new Set(sanityAlbums);
     const sanityYears = sanityAlbums
         .map((alb) => {
@@ -7162,7 +7357,9 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
         if (data) {
             const albums = (data.results || []).filter((r) => r.wrapperType === 'collection' && String(r.artistId) === String(candidate.artistId));
             const matchedZceneTitles = new Set();
+            const soundtrackMatchedTitles = new Set();
             let bestArtwork = null;
+            let soundtrackBestArtwork = null;
             const catalogHasStrictGenreMatch = Boolean(targetGenre || targetSummary) &&
                 albums.some((a) => (0, exports.evaluateGenreMatch)(String(a?.primaryGenreName || '').trim(), targetGenre, targetSummary));
             const qualifyingMistagDiscography = validZceneAlbums.map((v) => ({
@@ -7179,6 +7376,7 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
                 if (isSelfTitledAlbumMatch(normItunes, cleanArtistName) && !hasQualifyingDescriptor(albTitle))
                     continue;
                 const albGenre = String(alb.primaryGenreName || '').trim();
+                let isSoundtrackCandidate = false;
                 if (albGenre &&
                     (targetGenre || targetSummary) &&
                     !(0, exports.evaluateGenreMatch)(albGenre, targetGenre, targetSummary) &&
@@ -7186,7 +7384,12 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
                     const isDistributorMistag = catalogHasStrictGenreMatch &&
                         (0, exports.isCorroboratedDistributorHardcoreMistag)(alb, context, qualifyingMistagDiscography);
                     if (!isDistributorMistag) {
-                        continue;
+                        if ((0, exports.normalizeGenreText)(albGenre) === 'soundtrack') {
+                            isSoundtrackCandidate = true;
+                        }
+                        else {
+                            continue;
+                        }
                     }
                 }
                 const rawAlbYear = alb.releaseDate ? new Date(alb.releaseDate).getFullYear() : undefined;
@@ -7195,6 +7398,16 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
                     continue;
                 }
                 for (const zceneAlb of validZceneAlbums) {
+                    if (isSoundtrackCandidate) {
+                        if (isStrictSoundtrackTitleYearMatch(albTitle, albYear, zceneAlb.raw, zceneAlb.year, cleanArtistName)) {
+                            soundtrackMatchedTitles.add(zceneAlb.raw);
+                            if (!soundtrackBestArtwork && alb.artworkUrl100) {
+                                soundtrackBestArtwork = alb.artworkUrl100.replace('100x100bb', '600x600bb');
+                            }
+                            break;
+                        }
+                        continue;
+                    }
                     let isMatch = titlesMatchFuzzy(albTitle, zceneAlb.raw, albYear, zceneAlb.year);
                     if (!isMatch && /\s+\/\s+/.test(zceneAlb.raw)) {
                         const sides = getCleanVinylSideVariants(zceneAlb.raw);
@@ -7216,6 +7429,17 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
                             bestArtwork = alb.artworkUrl100.replace('100x100bb', '600x600bb');
                         }
                         break;
+                    }
+                }
+            }
+            if (soundtrackMatchedTitles.size > 0) {
+                const distinctTotal = new Set([...matchedZceneTitles, ...soundtrackMatchedTitles]);
+                if (distinctTotal.size >= 2) {
+                    for (const stTitle of soundtrackMatchedTitles) {
+                        matchedZceneTitles.add(stTitle);
+                    }
+                    if (!bestArtwork && soundtrackBestArtwork) {
+                        bestArtwork = soundtrackBestArtwork;
                     }
                 }
             }

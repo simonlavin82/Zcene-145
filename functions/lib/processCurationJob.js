@@ -10,6 +10,8 @@ exports.stripHeavyScenePayloadsForChainedJob = stripHeavyScenePayloadsForChained
 exports.buildFlankingBridgeRosterContext = buildFlankingBridgeRosterContext;
 exports.resolveStep4BGenreTarget = resolveStep4BGenreTarget;
 exports.remapAndPruneBridgeAfterStep2 = remapAndPruneBridgeAfterStep2;
+exports.detectSeveredBridgeFlanks = detectSeveredBridgeFlanks;
+exports.selectWinningBridgeDraft = selectWinningBridgeDraft;
 exports.buildBridgeEditorialContext = buildBridgeEditorialContext;
 exports.resolveCompletedActiveSceneId = resolveCompletedActiveSceneId;
 exports.resolveChainedSceneSeedArtistsPayload = resolveChainedSceneSeedArtistsPayload;
@@ -628,6 +630,156 @@ function remapAndPruneBridgeAfterStep2(params) {
         strippedPostStep2Ids,
         remainingArtistCount: remainingArtists.length,
     };
+}
+/**
+ * Checks whether both outer flanking scenes remain anchored to surviving Bridge entities
+ * after Step 2 hydration / Option P2 pruning. Accounts for Step 2 canonical ID re-keying
+ * (e.g. leading-"The" re-keys via artistIdRewriteMap / labelIdRewriteMap) so valid re-keyed
+ * anchors are never misclassified as severed flanks.
+ */
+function detectSeveredBridgeFlanks(params) {
+    const { survivingNodes, pendingBridgeCrossSceneLinks, leftSceneId, rightSceneId, targetSceneId, artistIdRewriteMap, labelIdRewriteMap, } = params;
+    const survivingArtistExact = new Set();
+    const survivingArtistNorm = new Set();
+    const survivingArtistBareNoThe = new Set();
+    const survivingArtistIsosByBareNoThe = new Map();
+    const survivingLabelNorm = new Set();
+    for (const node of survivingNodes || []) {
+        if (!node || !node.id)
+            continue;
+        const rawId = String(node.id);
+        const typeLower = String(node.type || "artist").toLowerCase();
+        if (typeLower === "label") {
+            const normL = (0, curatorService_1.normalizeLabelId)(rawId);
+            if (normL)
+                survivingLabelNorm.add(normL);
+            continue;
+        }
+        if (typeLower !== "artist")
+            continue;
+        survivingArtistExact.add(rawId);
+        const normA = (0, curatorService_1.normalizeArtistId)(rawId);
+        if (normA)
+            survivingArtistNorm.add(normA);
+        const bare = (0, isoCountries_1.stripCountrySlug)(normA);
+        const bareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(bare);
+        if (bareNoThe) {
+            survivingArtistBareNoThe.add(bareNoThe);
+            const iso = (0, isoCountries_1.extractTrailingCountryIso)(normA);
+            if (iso) {
+                let isoSet = survivingArtistIsosByBareNoThe.get(bareNoThe);
+                if (!isoSet) {
+                    isoSet = new Set();
+                    survivingArtistIsosByBareNoThe.set(bareNoThe, isoSet);
+                }
+                isoSet.add(iso);
+            }
+        }
+    }
+    const expandCandidates = (rawCanonId) => {
+        const clean = (0, multiSceneUtils_1.stripSceneNamespace)(rawCanonId || "");
+        const cands = new Set();
+        if (!clean)
+            return [];
+        cands.add(clean);
+        const normA = (0, curatorService_1.normalizeArtistId)(clean);
+        const normL = (0, curatorService_1.normalizeLabelId)(clean);
+        if (normA)
+            cands.add(normA);
+        if (normL)
+            cands.add(normL);
+        const addFromMap = (map, key) => {
+            if (!map || !key)
+                return;
+            const forward = map.get(key);
+            if (forward)
+                cands.add(forward);
+            for (const [k, v] of map.entries()) {
+                if (v === key)
+                    cands.add(k);
+                if (k === key)
+                    cands.add(v);
+            }
+        };
+        addFromMap(artistIdRewriteMap, clean);
+        addFromMap(artistIdRewriteMap, normA);
+        addFromMap(labelIdRewriteMap, clean);
+        addFromMap(labelIdRewriteMap, normL);
+        return Array.from(cands);
+    };
+    const doesBridgeEntitySurvive = (rawCanonId) => {
+        const candidates = expandCandidates(rawCanonId);
+        for (const cand of candidates) {
+            if (survivingArtistExact.has(cand))
+                return true;
+            const normA = (0, curatorService_1.normalizeArtistId)(cand);
+            if (normA && survivingArtistNorm.has(normA))
+                return true;
+            const normL = (0, curatorService_1.normalizeLabelId)(cand);
+            if (normL && survivingLabelNorm.has(normL))
+                return true;
+            const bare = (0, isoCountries_1.stripCountrySlug)(normA);
+            const bareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(bare);
+            if (bareNoThe && survivingArtistBareNoThe.has(bareNoThe)) {
+                const candIso = (0, isoCountries_1.extractTrailingCountryIso)(normA);
+                const isoSet = survivingArtistIsosByBareNoThe.get(bareNoThe);
+                if (!candIso || !isoSet || isoSet.size === 0)
+                    return true;
+                for (const existingIso of isoSet) {
+                    if ((0, isoCountries_1.areCountryIsosCompatible)(candIso, existingIso))
+                        return true;
+                }
+            }
+        }
+        return false;
+    };
+    const survivingAnchorLinks = [];
+    const prunedAnchorBridgeIdsSet = new Set();
+    const anchoredFlanksSet = new Set();
+    for (const link of pendingBridgeCrossSceneLinks || []) {
+        if (!link)
+            continue;
+        const isSourceBridge = link.sourceSceneId === targetSceneId;
+        const isTargetBridge = link.targetSceneId === targetSceneId;
+        if (!isSourceBridge && !isTargetBridge)
+            continue;
+        const bridgeCanonId = isSourceBridge ? link.sourceCanonicalId : link.targetCanonicalId;
+        const flankSceneId = isSourceBridge ? link.targetSceneId : link.sourceSceneId;
+        if (doesBridgeEntitySurvive(bridgeCanonId)) {
+            survivingAnchorLinks.push(link);
+            if (flankSceneId === leftSceneId || flankSceneId === rightSceneId) {
+                anchoredFlanksSet.add(flankSceneId);
+            }
+        }
+        else if (bridgeCanonId) {
+            prunedAnchorBridgeIdsSet.add((0, multiSceneUtils_1.stripSceneNamespace)(bridgeCanonId));
+        }
+    }
+    const flankOrder = [leftSceneId, rightSceneId].filter(Boolean);
+    const anchoredFlankSceneIds = flankOrder.filter((fid) => anchoredFlanksSet.has(fid));
+    const severedFlankSceneIds = flankOrder.filter((fid) => !anchoredFlanksSet.has(fid));
+    return {
+        survivingAnchorLinks,
+        anchoredFlankSceneIds,
+        severedFlankSceneIds,
+        prunedAnchorBridgeIds: Array.from(prunedAnchorBridgeIdsSet),
+    };
+}
+/**
+ * Non-regressive winner selector between Attempt 1 and Attempt 2 Clean Bridge Re-Roll drafts.
+ */
+function selectWinningBridgeDraft(attempt1, attempt2) {
+    if (attempt2.survivingArtistCount === 0 && attempt1.survivingArtistCount > 0) {
+        return { winner: attempt1, selectedAttempt: 1 };
+    }
+    if (attempt2.anchoredFlankCount > attempt1.anchoredFlankCount) {
+        return { winner: attempt2, selectedAttempt: 2 };
+    }
+    if (attempt2.anchoredFlankCount === attempt1.anchoredFlankCount &&
+        attempt2.survivingArtistCount >= attempt1.survivingArtistCount) {
+        return { winner: attempt2, selectedAttempt: 2 };
+    }
+    return { winner: attempt1, selectedAttempt: 1 };
 }
 /**
  * Computes net-new crossover artists/labels vs. duplicated sibling acts for Bridge Scene Step 3.
@@ -2694,834 +2846,1126 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     return seedNamesMap[canonical] || seedNamesMap[norm] || (0, isoCountries_1.stripCountrySlug)(a);
                 })
                     .join('::');
-                // [Pre-Hydration ID Standardization Removed]
-                // executeCurationPipeline already correctly assigns canonical slugged IDs (e.g. 'buggin-us')
-                // to both the node AND its links. Muting it here prevents disconnected spiderwebs.
-                // 1. ISOLATE INTERACTIVE NODES: Explicitly filter out Structural Hubs (genre, founded, country)
-                // Structural hubs bypass the hydration loop entirely.
-                const graphNodeById = new Map();
-                for (const gn of finalGraph.nodes || []) {
-                    if (gn?.id)
-                        graphNodeById.set(String(gn.id), gn);
-                }
-                const resolveLabelSceneContext = (labelNode) => {
-                    const labelIdStr = String(labelNode?.id || '').trim();
-                    const labelNorm = (0, curatorService_1.normalizeLabelId)(labelNode?.label || labelIdStr);
-                    const connectedArtistNodes = [];
-                    const seenArtistIds = new Set();
-                    const links = Array.isArray(finalGraph.links) ? finalGraph.links : [];
-                    for (const l of links) {
-                        const sId = typeof l?.source === 'string' ? l.source : String(l?.source?.id || '');
-                        const tId = typeof l?.target === 'string' ? l.target : String(l?.target?.id || '');
-                        if (!sId || !tId)
-                            continue;
-                        const sMatchesLabel = sId === labelIdStr || (labelNorm !== '' && (0, curatorService_1.normalizeLabelId)(sId) === labelNorm);
-                        const tMatchesLabel = tId === labelIdStr || (labelNorm !== '' && (0, curatorService_1.normalizeLabelId)(tId) === labelNorm);
-                        const peerId = sMatchesLabel ? tId : (tMatchesLabel ? sId : '');
-                        if (!peerId)
-                            continue;
-                        const peerNode = graphNodeById.get(peerId);
-                        if (peerNode && (peerNode.type || 'artist').toLowerCase() === 'artist' && !seenArtistIds.has(peerId)) {
-                            seenArtistIds.add(peerId);
-                            connectedArtistNodes.push(peerNode);
+                // Bounded Clean Bridge Re-Roll state (max 1 re-roll when Option P2 severs a flanking anchor)
+                const MAX_BRIDGE_POST_P2_REROLLS = 1;
+                const maxBridgeDraftAttempts = isContextAwareBridge ? 1 + MAX_BRIDGE_POST_P2_REROLLS : 1;
+                const attempt1VerifiedReuseMap = new Map();
+                const lookupAttempt1VerifiedReuse = (candidateId, isLabel, expectedIso) => {
+                    const direct = attempt1VerifiedReuseMap.get(candidateId);
+                    if (direct && direct.isLabel === isLabel)
+                        return direct;
+                    const normKey = isLabel ? (0, curatorService_1.normalizeLabelId)(candidateId) : (0, curatorService_1.normalizeArtistId)(candidateId);
+                    const byNorm = attempt1VerifiedReuseMap.get(normKey);
+                    if (byNorm && byNorm.isLabel === isLabel)
+                        return byNorm;
+                    if (!isLabel) {
+                        const bareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)((0, isoCountries_1.stripCountrySlug)(normKey));
+                        if (bareNoThe) {
+                            for (const entry of attempt1VerifiedReuseMap.values()) {
+                                if (entry.isLabel)
+                                    continue;
+                                const entryBareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)((0, isoCountries_1.stripCountrySlug)((0, curatorService_1.normalizeArtistId)(entry.canonicalId)));
+                                if (entryBareNoThe !== bareNoThe)
+                                    continue;
+                                const entryIso = (0, isoCountries_1.extractTrailingCountryIso)(entry.canonicalId);
+                                if (!expectedIso || !entryIso || (0, isoCountries_1.areCountryIsosCompatible)(expectedIso, entryIso)) {
+                                    return entry;
+                                }
+                            }
                         }
                     }
-                    const connectedArtists = [];
-                    const connectedGenresSet = new Set();
-                    for (const artNode of connectedArtistNodes) {
-                        const artNorm = (0, curatorService_1.normalizeArtistId)(artNode.id);
-                        const artCanon = resolvedSeedNormMap.get(artNorm) ?? artNorm;
-                        const displayArtist = seedNamesMap[artCanon] ||
-                            seedNamesMap[artNorm] ||
-                            seedNamesMap[artNode.id] ||
-                            (artNode.label ? (0, curatorService_1.cleanArtistDisplayName)(artNode.label) : (0, curatorService_1.titleCaseArtistId)((0, isoCountries_1.stripCountrySlug)(artNode.id)));
-                        if (displayArtist && !connectedArtists.includes(displayArtist)) {
-                            connectedArtists.push(displayArtist);
+                    return null;
+                };
+                let recommendedEntities = [];
+                let detailsCacheEntries = [];
+                let skipTier1LabelKeys = new Set();
+                let stagedEntries = [];
+                let p2Result = {
+                    prunedPeerIds: [],
+                    prunedOrphanIds: [],
+                    floorCapped: false,
+                    survivingVerifiedArtistCount: 0,
+                    unverifiedRemainingArtistIds: [],
+                };
+                let attempt1Snapshot = null;
+                let activeRerollBridgeContext = undefined;
+                for (let bridgeDraftAttempt = 1; bridgeDraftAttempt <= maxBridgeDraftAttempts; bridgeDraftAttempt++) {
+                    if (bridgeDraftAttempt > 1) {
+                        if (!activeRerollBridgeContext)
+                            break;
+                        try {
+                            console.log(`[Elastic Bridge Re-Roll] Launching clean Attempt ${bridgeDraftAttempt} Phase 1 with ${activeRerollBridgeContext.priorFailedDraftContext?.prunedArtistNames?.length || 0} pruned artist(s) blacklisted...`);
+                            const rerollTopo = await (0, executeCurationPipeline_1.resolveSceneTopologyBackend)({
+                                db,
+                                artistList,
+                                filters: inputPayload.filters || {},
+                                seedNamesMap,
+                                disambiguationHints: disambigHintsMap,
+                                disambiguationGenres: disambigGenresMap,
+                                isBridgeScene: true,
+                                elasticBridgeContext: activeRerollBridgeContext,
+                                usageCollector,
+                            });
+                            await checkpointPartialApiUsage();
+                            finalGraph = rerollTopo.finalGraph;
+                            pendingBridgeCrossSceneLinks = Array.isArray(rerollTopo.bridgeCrossSceneLinks)
+                                ? rerollTopo.bridgeCrossSceneLinks
+                                : [];
+                            bridgeOutcomeHint = rerollTopo.bridgeOutcomeHint || 'populated';
+                            bridgeCorridorRationale = rerollTopo.corridorRationale;
+                            isDirectConnectionBridge = Boolean(rerollTopo.isDirectConnection);
+                            directConnectionReason = rerollTopo.directConnectionReason;
+                            const rerollArtistCount = Array.isArray(finalGraph?.nodes)
+                                ? finalGraph.nodes.filter((n) => (n?.type || 'artist') === 'artist').length
+                                : 0;
+                            if (isDirectConnectionBridge || rerollArtistCount === 0) {
+                                if (attempt1Snapshot && attempt1Snapshot.survivingArtistCount > 0) {
+                                    console.warn(`[Elastic Bridge Re-Roll Decision] Attempt 2 produced 0 artists; retaining Attempt 1 snapshot (${attempt1Snapshot.survivingArtistCount} artists, ${attempt1Snapshot.anchoredFlankCount} anchored flank(s)).`);
+                                    finalGraph = attempt1Snapshot.finalGraph;
+                                    recommendedEntities = attempt1Snapshot.recommendedEntities;
+                                    detailsCacheEntries = attempt1Snapshot.detailsCacheEntries;
+                                    stagedEntries = attempt1Snapshot.stagedEntries;
+                                    skipTier1LabelKeys = attempt1Snapshot.skipTier1LabelKeys;
+                                    pendingBridgeCrossSceneLinks = attempt1Snapshot.pendingBridgeCrossSceneLinks;
+                                    isDirectConnectionBridge = attempt1Snapshot.isDirectConnectionBridge;
+                                    bridgeOutcomeHint = attempt1Snapshot.bridgeOutcomeHint;
+                                    bridgeCorridorRationale = attempt1Snapshot.bridgeCorridorRationale;
+                                    directConnectionReason = attempt1Snapshot.directConnectionReason;
+                                    p2Result = attempt1Snapshot.p2Result;
+                                }
+                                break;
+                            }
+                            (0, isoCountries_1.inferNodeOriginsFromCountryLinks)(finalGraph.nodes, finalGraph.links);
                         }
-                        if (typeof artNode.genre === 'string' && artNode.genre.trim() && artNode.genre.trim().toLowerCase() !== 'unknown') {
-                            connectedGenresSet.add(artNode.genre.trim());
+                        catch (rerollErr) {
+                            console.warn(`[Elastic Bridge Re-Roll Decision] Attempt 2 failed (${rerollErr?.message || rerollErr}); retaining Attempt 1 snapshot.`);
+                            if (attempt1Snapshot) {
+                                finalGraph = attempt1Snapshot.finalGraph;
+                                recommendedEntities = attempt1Snapshot.recommendedEntities;
+                                detailsCacheEntries = attempt1Snapshot.detailsCacheEntries;
+                                stagedEntries = attempt1Snapshot.stagedEntries;
+                                skipTier1LabelKeys = attempt1Snapshot.skipTier1LabelKeys;
+                                pendingBridgeCrossSceneLinks = attempt1Snapshot.pendingBridgeCrossSceneLinks;
+                                isDirectConnectionBridge = attempt1Snapshot.isDirectConnectionBridge;
+                                bridgeOutcomeHint = attempt1Snapshot.bridgeOutcomeHint;
+                                bridgeCorridorRationale = attempt1Snapshot.bridgeCorridorRationale;
+                                directConnectionReason = attempt1Snapshot.directConnectionReason;
+                                p2Result = attempt1Snapshot.p2Result;
+                            }
+                            break;
                         }
-                        const seedMatch = resolvedSeedArray.find((rs) => (0, isoCountries_1.isEntitySeedMatch)(rs?.id || '', artNode.id));
-                        if (seedMatch?.genre && String(seedMatch.genre).trim().toLowerCase() !== 'unknown') {
-                            connectedGenresSet.add(String(seedMatch.genre).trim());
-                        }
+                    }
+                    // [Pre-Hydration ID Standardization Removed]
+                    // executeCurationPipeline already correctly assigns canonical slugged IDs (e.g. 'buggin-us')
+                    // to both the node AND its links. Muting it here prevents disconnected spiderwebs.
+                    // 1. ISOLATE INTERACTIVE NODES: Explicitly filter out Structural Hubs (genre, founded, country)
+                    // Structural hubs bypass the hydration loop entirely.
+                    const graphNodeById = new Map();
+                    for (const gn of finalGraph.nodes || []) {
+                        if (gn?.id)
+                            graphNodeById.set(String(gn.id), gn);
+                    }
+                    const resolveLabelSceneContext = (labelNode) => {
+                        const labelIdStr = String(labelNode?.id || '').trim();
+                        const labelNorm = (0, curatorService_1.normalizeLabelId)(labelNode?.label || labelIdStr);
+                        const connectedArtistNodes = [];
+                        const seenArtistIds = new Set();
+                        const links = Array.isArray(finalGraph.links) ? finalGraph.links : [];
                         for (const l of links) {
                             const sId = typeof l?.source === 'string' ? l.source : String(l?.source?.id || '');
                             const tId = typeof l?.target === 'string' ? l.target : String(l?.target?.id || '');
-                            const otherId = sId === artNode.id ? tId : (tId === artNode.id ? sId : '');
-                            if (!otherId)
+                            if (!sId || !tId)
                                 continue;
-                            const otherNode = graphNodeById.get(otherId);
-                            if (otherNode && (otherNode.type || '').toLowerCase() === 'genre') {
-                                const gLabel = String(otherNode.label || otherNode.id || '').trim();
-                                if (gLabel && gLabel.toLowerCase() !== 'unknown') {
-                                    connectedGenresSet.add(gLabel);
+                            const sMatchesLabel = sId === labelIdStr || (labelNorm !== '' && (0, curatorService_1.normalizeLabelId)(sId) === labelNorm);
+                            const tMatchesLabel = tId === labelIdStr || (labelNorm !== '' && (0, curatorService_1.normalizeLabelId)(tId) === labelNorm);
+                            const peerId = sMatchesLabel ? tId : (tMatchesLabel ? sId : '');
+                            if (!peerId)
+                                continue;
+                            const peerNode = graphNodeById.get(peerId);
+                            if (peerNode && (peerNode.type || 'artist').toLowerCase() === 'artist' && !seenArtistIds.has(peerId)) {
+                                seenArtistIds.add(peerId);
+                                connectedArtistNodes.push(peerNode);
+                            }
+                        }
+                        const connectedArtists = [];
+                        const connectedGenresSet = new Set();
+                        for (const artNode of connectedArtistNodes) {
+                            const artNorm = (0, curatorService_1.normalizeArtistId)(artNode.id);
+                            const artCanon = resolvedSeedNormMap.get(artNorm) ?? artNorm;
+                            const displayArtist = seedNamesMap[artCanon] ||
+                                seedNamesMap[artNorm] ||
+                                seedNamesMap[artNode.id] ||
+                                (artNode.label ? (0, curatorService_1.cleanArtistDisplayName)(artNode.label) : (0, curatorService_1.titleCaseArtistId)((0, isoCountries_1.stripCountrySlug)(artNode.id)));
+                            if (displayArtist && !connectedArtists.includes(displayArtist)) {
+                                connectedArtists.push(displayArtist);
+                            }
+                            if (typeof artNode.genre === 'string' && artNode.genre.trim() && artNode.genre.trim().toLowerCase() !== 'unknown') {
+                                connectedGenresSet.add(artNode.genre.trim());
+                            }
+                            const seedMatch = resolvedSeedArray.find((rs) => (0, isoCountries_1.isEntitySeedMatch)(rs?.id || '', artNode.id));
+                            if (seedMatch?.genre && String(seedMatch.genre).trim().toLowerCase() !== 'unknown') {
+                                connectedGenresSet.add(String(seedMatch.genre).trim());
+                            }
+                            for (const l of links) {
+                                const sId = typeof l?.source === 'string' ? l.source : String(l?.source?.id || '');
+                                const tId = typeof l?.target === 'string' ? l.target : String(l?.target?.id || '');
+                                const otherId = sId === artNode.id ? tId : (tId === artNode.id ? sId : '');
+                                if (!otherId)
+                                    continue;
+                                const otherNode = graphNodeById.get(otherId);
+                                if (otherNode && (otherNode.type || '').toLowerCase() === 'genre') {
+                                    const gLabel = String(otherNode.label || otherNode.id || '').trim();
+                                    if (gLabel && gLabel.toLowerCase() !== 'unknown') {
+                                        connectedGenresSet.add(gLabel);
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (connectedGenresSet.size === 0) {
-                        for (const rs of resolvedSeedArray) {
-                            if (rs?.genre && String(rs.genre).trim().toLowerCase() !== 'unknown') {
-                                connectedGenresSet.add(String(rs.genre).trim());
+                        if (connectedGenresSet.size === 0) {
+                            for (const rs of resolvedSeedArray) {
+                                if (rs?.genre && String(rs.genre).trim().toLowerCase() !== 'unknown') {
+                                    connectedGenresSet.add(String(rs.genre).trim());
+                                }
                             }
                         }
-                    }
-                    return {
-                        connectedArtists,
-                        connectedGenres: Array.from(connectedGenresSet),
+                        return {
+                            connectedArtists,
+                            connectedGenres: Array.from(connectedGenresSet),
+                        };
                     };
-                };
-                const recommendedEntities = finalGraph.nodes.filter((n) => n.type === 'artist' || n.type === 'label').map((n) => {
-                    const norm = (0, curatorService_1.normalizeArtistId)(n.id);
-                    const canonical = resolvedSeedNormMap.get(norm) ?? norm;
-                    const isLabelNode = n.type === 'label';
-                    const rawLabelName = isLabelNode
-                        ? String(n.rawLabelName || n.label || n.id || '').trim()
-                        : undefined;
-                    if (isLabelNode && 'rawLabelName' in n) {
-                        delete n.rawLabelName;
-                    }
-                    const cleanName = isLabelNode
-                        ? (0, curatorService_1.cleanLabelDisplayName)(n.label || n.id)
-                        : (seedNamesMap[canonical] || seedNamesMap[norm] || seedNamesMap[n.id] || (n.label ? (0, curatorService_1.cleanArtistDisplayName)(n.label) : n.id));
-                    const isSeed = !isLabelNode && artistList.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, n.id));
-                    const nodeSeedLock = isSeed ? (getSeedLock(n.id, cleanName) || getSeedLock(canonical, cleanName)) : null;
-                    const labelCtx = isLabelNode ? resolveLabelSceneContext(n) : null;
-                    return {
-                        id: n.id,
-                        originalNodeId: n.id,
-                        name: cleanName,
-                        ...(rawLabelName ? { rawLabelName } : {}),
-                        ...(labelCtx ? { connectedArtists: labelCtx.connectedArtists, connectedGenres: labelCtx.connectedGenres } : {}),
-                        type: n.type,
-                        origin: nodeSeedLock?.origin || n.origin || null,
-                        genre: labelCtx && labelCtx.connectedGenres.length > 0
-                            ? labelCtx.connectedGenres.join(', ')
-                            : (nodeSeedLock?.genre || n.genre || null),
-                        group: n.group || 1
-                    };
-                });
-                // Deduplicate colliding label aliases in the hydration queue (e.g. "RCA" and "RCA Victor" -> "rca")
-                {
-                    const seenLabelNormsInQueue = new Set();
-                    const dedupedRecommendedEntities = recommendedEntities.filter((e) => {
-                        if (e.type !== 'label')
-                            return true;
-                        const normLbl = (0, curatorService_1.normalizeLabelId)(e.id) || (0, curatorService_1.normalizeLabelId)(e.name);
-                        if (!normLbl)
-                            return true;
-                        if (seenLabelNormsInQueue.has(normLbl))
-                            return false;
-                        seenLabelNormsInQueue.add(normLbl);
-                        return true;
+                    recommendedEntities = finalGraph.nodes.filter((n) => n.type === 'artist' || n.type === 'label').map((n) => {
+                        const norm = (0, curatorService_1.normalizeArtistId)(n.id);
+                        const canonical = resolvedSeedNormMap.get(norm) ?? norm;
+                        const isLabelNode = n.type === 'label';
+                        const rawLabelName = isLabelNode
+                            ? String(n.rawLabelName || n.label || n.id || '').trim()
+                            : undefined;
+                        if (isLabelNode && 'rawLabelName' in n) {
+                            delete n.rawLabelName;
+                        }
+                        const cleanName = isLabelNode
+                            ? (0, curatorService_1.cleanLabelDisplayName)(n.label || n.id)
+                            : (seedNamesMap[canonical] || seedNamesMap[norm] || seedNamesMap[n.id] || (n.label ? (0, curatorService_1.cleanArtistDisplayName)(n.label) : n.id));
+                        const isSeed = !isLabelNode && artistList.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, n.id));
+                        const nodeSeedLock = isSeed ? (getSeedLock(n.id, cleanName) || getSeedLock(canonical, cleanName)) : null;
+                        const labelCtx = isLabelNode ? resolveLabelSceneContext(n) : null;
+                        return {
+                            id: n.id,
+                            originalNodeId: n.id,
+                            name: cleanName,
+                            ...(rawLabelName ? { rawLabelName } : {}),
+                            ...(labelCtx ? { connectedArtists: labelCtx.connectedArtists, connectedGenres: labelCtx.connectedGenres } : {}),
+                            type: n.type,
+                            origin: nodeSeedLock?.origin || n.origin || null,
+                            genre: labelCtx && labelCtx.connectedGenres.length > 0
+                                ? labelCtx.connectedGenres.join(', ')
+                                : (nodeSeedLock?.genre || n.genre || null),
+                            group: n.group || 1
+                        };
                     });
-                    recommendedEntities.length = 0;
-                    recommendedEntities.push(...dedupedRecommendedEntities);
-                }
-                // CRITICAL FIX: Ensure all seed artists are explicitly placed into the hydration queue
-                // for intentional scenes (skipped strictly for context-aware zero-duplicate Bridge Scenes).
-                if (!isContextAwareBridge) {
-                    for (const seed of artistList) {
-                        const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
-                        const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
-                        const cleanName = seedNamesMap[canonicalSeedId] || seedNamesMap[seedNorm] || (0, isoCountries_1.stripCountrySlug)(seed);
-                        const missingSeedLock = getSeedLock(canonicalSeedId) || getSeedLock(seed);
-                        const exists = recommendedEntities.some((e) => e.type !== 'label' && ((0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name)));
-                        if (!exists) {
-                            recommendedEntities.unshift({
-                                id: canonicalSeedId,
-                                originalNodeId: canonicalSeedId,
-                                name: cleanName,
-                                type: 'artist',
-                                origin: missingSeedLock?.origin || null,
-                                genre: missingSeedLock?.genre || null,
-                                group: 1
-                            });
-                            console.log(`[Curation Backend] Explicitly pushing missing seed artist into gap-filling queue: ${seed} (${cleanName})`);
+                    // Deduplicate colliding label aliases in the hydration queue (e.g. "RCA" and "RCA Victor" -> "rca")
+                    {
+                        const seenLabelNormsInQueue = new Set();
+                        const dedupedRecommendedEntities = recommendedEntities.filter((e) => {
+                            if (e.type !== 'label')
+                                return true;
+                            const normLbl = (0, curatorService_1.normalizeLabelId)(e.id) || (0, curatorService_1.normalizeLabelId)(e.name);
+                            if (!normLbl)
+                                return true;
+                            if (seenLabelNormsInQueue.has(normLbl))
+                                return false;
+                            seenLabelNormsInQueue.add(normLbl);
+                            return true;
+                        });
+                        recommendedEntities.length = 0;
+                        recommendedEntities.push(...dedupedRecommendedEntities);
+                    }
+                    // CRITICAL FIX: Ensure all seed artists are explicitly placed into the hydration queue
+                    // for intentional scenes (skipped strictly for context-aware zero-duplicate Bridge Scenes).
+                    if (!isContextAwareBridge) {
+                        for (const seed of artistList) {
+                            const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
+                            const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
+                            const cleanName = seedNamesMap[canonicalSeedId] || seedNamesMap[seedNorm] || (0, isoCountries_1.stripCountrySlug)(seed);
+                            const missingSeedLock = getSeedLock(canonicalSeedId) || getSeedLock(seed);
+                            const exists = recommendedEntities.some((e) => e.type !== 'label' && ((0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name)));
+                            if (!exists) {
+                                recommendedEntities.unshift({
+                                    id: canonicalSeedId,
+                                    originalNodeId: canonicalSeedId,
+                                    name: cleanName,
+                                    type: 'artist',
+                                    origin: missingSeedLock?.origin || null,
+                                    genre: missingSeedLock?.genre || null,
+                                    group: 1
+                                });
+                                console.log(`[Curation Backend] Explicitly pushing missing seed artist into gap-filling queue: ${seed} (${cleanName})`);
+                            }
                         }
                     }
-                }
-                // Hoist primary seed artists to Batch 1 so non-transient seed failures abort early
-                const orderedRecommendedEntities = hoistPrimarySeedsFirst(recommendedEntities, artistList);
-                recommendedEntities.length = 0;
-                recommendedEntities.push(...orderedRecommendedEntities);
-                console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e) => `${e.name} (${e.type})`));
-                const detailsCacheEntries = [];
-                const skipTier1LabelKeys = new Set();
-                const stagedEntries = [];
-                // Fetch details in concurrency chunks of 3 to respect the 15 RPM Gemini limit
-                // (1 text + 1 image req per node = ~6 requests per batch)
-                const batchSize = 3;
-                const labelCount = recommendedEntities.filter((e) => e.type === 'label').length;
-                const remainingLabelBatches = Math.ceil(labelCount / batchSize);
-                const itunesDeadlineMs = Math.max(jobStartMs + 180_000, jobStartMs + 540_000 - (remainingLabelBatches * 26_000 + 150_000));
-                const jobItunesPacer = (0, curatorService_1.createItunesPacer)({
-                    minIntervalMs: 3500,
-                    cooldownMs: 50_000,
-                    maxCooldownRetries: 1,
-                    deadlineMs: itunesDeadlineMs
-                });
-                for (let i = 0; i < recommendedEntities.length; i += batchSize) {
-                    const chunk = recommendedEntities.slice(i, i + batchSize);
-                    console.log(`[Curation Backend] Hydrating batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(recommendedEntities.length / batchSize)} (${chunk.length} entities)...`);
-                    const batchStartTime = Date.now();
-                    let batchAiCallsCount = 0;
-                    const chunkResults = await Promise.all(chunk.map(async (entityObj, idx) => {
-                        const rawName = entityObj.name;
-                        const isLabel = entityObj.type === 'label';
-                        let artistNormId = entityObj.id; // Bug 1 & 2 Fix: Preserve the pre-slugged ID
-                        // V11.5 / V30 Guardrail: Strip any filter tags the AI may have hallucinated onto the node ID.
-                        // This must happen at the point of entry — BEFORE any cache lookups or hydration —
-                        // so that a poisoned ID like "spaced-us-after:2018" or "dischord-inc_labels:dischord" is sanitized
-                        // before it can propagate into detailsCacheEntries or Firestore.
-                        artistNormId = artistNormId.replace(/-(after|before|genre|inc_genres|exc_origins|inc_origins|label|inc_labels|anchor_labels):[^\s]+/gi, '');
-                        if (isLabel) {
-                            artistNormId = (0, curatorService_1.normalizeLabelId)(artistNormId);
-                        }
-                        entityObj.id = artistNormId; // Keep entityObj.id in sync so hydration result at line 700 is clean
-                        // ── Slug Deduplication Guard (Cross-Homonym Protected) ─────────────────
-                        const isSeedEntity = !isLabel && artistList.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, artistNormId));
-                        const entitySeedLock = isSeedEntity ? (getSeedLock(artistNormId, rawName) || getSeedLock(rawName, rawName)) : null;
-                        let expectedNodeIso = !isLabel
-                            ? (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
-                                entityId: artistNormId,
-                                displayName: rawName,
-                                explicitIso: entitySeedLock?.countryIso,
-                                originHint: entitySeedLock?.origin || entityObj.origin || null,
-                            })
-                            : null;
-                        const resolvedOriginHint = !isLabel
-                            ? (entitySeedLock?.origin || entityObj.origin || (expectedNodeIso ? isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] : null) || null)
-                            : (entityObj.origin || null);
-                        const resolvedGenreHint = entitySeedLock?.genre || entityObj.genre || null;
-                        let hadExistingCachedDoc = false;
-                        if (!isLabel) {
-                            try {
-                                const baseNormId = (0, curatorService_1.normalizeArtistId)((0, isoCountries_1.stripCountrySlug)(rawName, expectedNodeIso || resolvedOriginHint)); // without country suffix
-                                let effectiveBaseNormId = baseNormId;
-                                let existingQuery = await db.collection("artists")
-                                    .where("artistId", ">=", baseNormId)
-                                    .where("artistId", "<=", baseNormId + "\uf8ff")
-                                    .limit(10)
-                                    .get();
-                                // V47.18 (Gap 1): Also check leading-"the-" counterpart (both stripping and adding "the-")
-                                // so a cached "the-murder-city-devils-us" doc is adopted at $0.00 when Gemini recommends peer "Murder City Devils".
-                                const strippedNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(baseNormId);
-                                const altBaseNormId = strippedNoThe && strippedNoThe !== baseNormId
-                                    ? strippedNoThe
-                                    : (baseNormId.length >= 3 ? `the-${baseNormId}` : null);
-                                let existingDocs = existingQuery.empty ? [] : existingQuery.docs;
-                                if (existingDocs.length === 0 && altBaseNormId && altBaseNormId !== baseNormId) {
-                                    const altQuery = await db.collection("artists")
-                                        .where("artistId", ">=", altBaseNormId)
-                                        .where("artistId", "<=", altBaseNormId + "\uf8ff")
-                                        .limit(10)
-                                        .get();
-                                    if (!altQuery.empty) {
-                                        effectiveBaseNormId = altBaseNormId;
-                                        existingDocs = altQuery.docs;
-                                    }
-                                }
-                                if (existingDocs.length > 0) {
-                                    const hasAmbiguousSibling = (0, isoCountries_1.inspectSlugDedupAmbiguity)(existingDocs.map(d => ({ id: d.id, data: d.data() })), effectiveBaseNormId);
-                                    // Pick the most-complete compatible canonical doc (has graphData preferred)
-                                    let bestDocId = artistNormId;
-                                    for (const snap of existingDocs) {
-                                        const snapData = snap.data();
-                                        if (!(0, executeCurationPipeline_1.shouldAdoptCanonicalSlugCandidate)(expectedNodeIso, snap.id, snapData, effectiveBaseNormId, {
-                                            sceneAnchorIsos,
-                                            hasAmbiguousSibling,
-                                            isSeed: isSeedEntity,
-                                        })) {
-                                            continue;
-                                        }
-                                        hadExistingCachedDoc = true;
-                                        if (snap.id !== artistNormId && snapData.artistId) {
-                                            if (snapData.graphData || snap.id === artistNormId) {
-                                                bestDocId = snap.id;
-                                                break;
-                                            }
-                                            bestDocId = snap.id;
-                                        }
-                                    }
-                                    if (bestDocId !== artistNormId) {
-                                        console.log(`[Curation Backend] Slug Dedup: Adopting existing canonical ID "${bestDocId}" instead of minting "${artistNormId}"`);
-                                        artistNormId = bestDocId;
-                                    }
-                                }
-                            }
-                            catch (dedupErr) {
-                                console.warn(`[Curation Backend] Slug dedup query failed for "${rawName}", proceeding with derived ID:`, dedupErr);
-                            }
-                            // V11.6 / V30: Re-sanitize after slug dedup in case the dedup loop adopted a poisoned historical ID
+                    // Hoist primary seed artists to Batch 1 so non-transient seed failures abort early
+                    const orderedRecommendedEntities = hoistPrimarySeedsFirst(recommendedEntities, artistList);
+                    recommendedEntities.length = 0;
+                    recommendedEntities.push(...orderedRecommendedEntities);
+                    console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e) => `${e.name} (${e.type})`));
+                    detailsCacheEntries = [];
+                    skipTier1LabelKeys = new Set();
+                    stagedEntries = [];
+                    // Fetch details in concurrency chunks of 3 to respect the 15 RPM Gemini limit
+                    // (1 text + 1 image req per node = ~6 requests per batch)
+                    const batchSize = 3;
+                    const labelCount = recommendedEntities.filter((e) => e.type === 'label').length;
+                    const remainingLabelBatches = Math.ceil(labelCount / batchSize);
+                    const itunesDeadlineMs = Math.max(jobStartMs + 180_000, jobStartMs + 540_000 - (remainingLabelBatches * 26_000 + 150_000));
+                    const jobItunesPacer = (0, curatorService_1.createItunesPacer)({
+                        minIntervalMs: 3500,
+                        cooldownMs: 50_000,
+                        maxCooldownRetries: 1,
+                        deadlineMs: itunesDeadlineMs
+                    });
+                    for (let i = 0; i < recommendedEntities.length; i += batchSize) {
+                        const chunk = recommendedEntities.slice(i, i + batchSize);
+                        console.log(`[Curation Backend] Hydrating batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(recommendedEntities.length / batchSize)} (${chunk.length} entities)...`);
+                        const batchStartTime = Date.now();
+                        let batchAiCallsCount = 0;
+                        const chunkResults = await Promise.all(chunk.map(async (entityObj, idx) => {
+                            const rawName = entityObj.name;
+                            const isLabel = entityObj.type === 'label';
+                            let artistNormId = entityObj.id; // Bug 1 & 2 Fix: Preserve the pre-slugged ID
+                            // V11.5 / V30 Guardrail: Strip any filter tags the AI may have hallucinated onto the node ID.
+                            // This must happen at the point of entry — BEFORE any cache lookups or hydration —
+                            // so that a poisoned ID like "spaced-us-after:2018" or "dischord-inc_labels:dischord" is sanitized
+                            // before it can propagate into detailsCacheEntries or Firestore.
                             artistNormId = artistNormId.replace(/-(after|before|genre|inc_genres|exc_origins|inc_origins|label|inc_labels|anchor_labels):[^\s]+/gi, '');
-                            entityObj.id = artistNormId;
-                            if (!expectedNodeIso) {
-                                expectedNodeIso = (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+                            if (isLabel) {
+                                artistNormId = (0, curatorService_1.normalizeLabelId)(artistNormId);
+                            }
+                            entityObj.id = artistNormId; // Keep entityObj.id in sync so hydration result at line 700 is clean
+                            // ── Slug Deduplication Guard (Cross-Homonym Protected) ─────────────────
+                            const isSeedEntity = !isLabel && artistList.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, artistNormId));
+                            const entitySeedLock = isSeedEntity ? (getSeedLock(artistNormId, rawName) || getSeedLock(rawName, rawName)) : null;
+                            let expectedNodeIso = !isLabel
+                                ? (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
                                     entityId: artistNormId,
                                     displayName: rawName,
-                                    originHint: resolvedOriginHint,
-                                });
+                                    explicitIso: entitySeedLock?.countryIso,
+                                    originHint: entitySeedLock?.origin || entityObj.origin || null,
+                                })
+                                : null;
+                            const resolvedOriginHint = !isLabel
+                                ? (entitySeedLock?.origin || entityObj.origin || (expectedNodeIso ? isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] : null) || null)
+                                : (entityObj.origin || null);
+                            const resolvedGenreHint = entitySeedLock?.genre || entityObj.genre || null;
+                            let hadExistingCachedDoc = false;
+                            if (bridgeDraftAttempt > 1 && attempt1VerifiedReuseMap.size > 0) {
+                                const probeExpectedIso = !isLabel
+                                    ? (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+                                        entityId: artistNormId,
+                                        displayName: rawName,
+                                        explicitIso: entitySeedLock?.countryIso,
+                                        originHint: entitySeedLock?.origin || entityObj.origin || null,
+                                    })
+                                    : null;
+                                const reused = lookupAttempt1VerifiedReuse(artistNormId, isLabel, probeExpectedIso);
+                                if (reused &&
+                                    (!isLabel || (0, curatorService_1.doesLabelProfileMatchSceneContext)(reused.details, entityObj.connectedArtists, entityObj.connectedGenres))) {
+                                    artistNormId = reused.canonicalId;
+                                    entityObj.id = reused.canonicalId;
+                                    console.log(`[Curation Backend] [Bridge Re-Roll Cache Hit] Reusing Attempt 1 verified entity: ${artistNormId}`);
+                                    return {
+                                        isLabel,
+                                        pair: [reused.canonicalId, { ...reused.details }],
+                                    };
+                                }
                             }
-                        }
-                        // 0. V43 Cross-Scene Project Cache Reuse ([Rule 44]):
-                        // Check existing project detailsCache (from prior Scenes) FIRST before querying Firestore or calling 3.6 Flash.
-                        let details = null;
-                        const typedProjectDetailsMap = isLabel ? existingLabelDetailsMap : existingArtistDetailsMap;
-                        const typedNormKey = isLabel ? (0, curatorService_1.normalizeLabelId)(artistNormId) : (0, curatorService_1.normalizeArtistId)(artistNormId);
-                        const priorSceneCached = typedProjectDetailsMap.get(artistNormId) ||
-                            typedProjectDetailsMap.get(typedNormKey);
-                        if (priorSceneCached &&
-                            (0, cacheQualification_1.isFullyQualifiedEntityProfile)(priorSceneCached, isLabel, expectedNodeIso, { requireMembersAndPeers: true }) &&
-                            (!isLabel || (0, curatorService_1.doesLabelProfileMatchSceneContext)(priorSceneCached, entityObj.connectedArtists, entityObj.connectedGenres))) {
-                            details = { ...priorSceneCached, _isReadOnly: true };
-                            hadExistingCachedDoc = true;
-                            console.log(`[Curation Backend] [V43 Cross-Scene Cache Hit] Reusing project detailsCache for: ${artistNormId}`);
-                        }
-                        else if (isLabel && priorSceneCached) {
-                            skipTier1LabelKeys.add(artistNormId);
-                            if (typedNormKey)
-                                skipTier1LabelKeys.add(typedNormKey);
-                        }
-                        // 1. Check local Firestore Cache if not already resolved from prior scene
-                        if (!details) {
-                            try {
-                                const collName = isLabel ? "labels" : "artists";
-                                let hadLabelHomonymBypass = false;
-                                const cacheDoc = await db.collection(collName).doc(artistNormId).get();
-                                if (cacheDoc.exists) {
-                                    const cacheData = cacheDoc.data();
-                                    if (cacheData && !cacheData._isStub && !cacheData.redirectTo && !cacheData.isAmbiguous) {
-                                        hadExistingCachedDoc = true;
-                                    }
-                                    if (cacheData && cacheData.detailsCache) {
-                                        let cachedDetails = cacheData.detailsCache;
-                                        if (typeof cachedDetails === 'string') {
-                                            try {
-                                                cachedDetails = JSON.parse(cachedDetails);
-                                            }
-                                            catch (e) { }
+                            if (!isLabel) {
+                                try {
+                                    const baseNormId = (0, curatorService_1.normalizeArtistId)((0, isoCountries_1.stripCountrySlug)(rawName, expectedNodeIso || resolvedOriginHint)); // without country suffix
+                                    let effectiveBaseNormId = baseNormId;
+                                    let existingQuery = await db.collection("artists")
+                                        .where("artistId", ">=", baseNormId)
+                                        .where("artistId", "<=", baseNormId + "\uf8ff")
+                                        .limit(10)
+                                        .get();
+                                    // V47.18 (Gap 1): Also check leading-"the-" counterpart (both stripping and adding "the-")
+                                    // so a cached "the-murder-city-devils-us" doc is adopted at $0.00 when Gemini recommends peer "Murder City Devils".
+                                    const strippedNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(baseNormId);
+                                    const altBaseNormId = strippedNoThe && strippedNoThe !== baseNormId
+                                        ? strippedNoThe
+                                        : (baseNormId.length >= 3 ? `the-${baseNormId}` : null);
+                                    let existingDocs = existingQuery.empty ? [] : existingQuery.docs;
+                                    if (existingDocs.length === 0 && altBaseNormId && altBaseNormId !== baseNormId) {
+                                        const altQuery = await db.collection("artists")
+                                            .where("artistId", ">=", altBaseNormId)
+                                            .where("artistId", "<=", altBaseNormId + "\uf8ff")
+                                            .limit(10)
+                                            .get();
+                                        if (!altQuery.empty) {
+                                            effectiveBaseNormId = altBaseNormId;
+                                            existingDocs = altQuery.docs;
                                         }
-                                        if (cachedDetails) {
-                                            // Un-nest array wrapper layer if legacy format [ [ "name", { ... } ] ]
-                                            if (Array.isArray(cachedDetails) && cachedDetails.length > 0) {
-                                                const match = cachedDetails.find((item) => (0, curatorService_1.normalizeArtistId)(item[0]) === artistNormId);
-                                                if (match && match[1]) {
-                                                    cachedDetails = match[1];
-                                                }
-                                                else {
-                                                    cachedDetails = Array.isArray(cachedDetails[0]) ? cachedDetails[0][1] : cachedDetails[0];
-                                                }
+                                    }
+                                    if (existingDocs.length > 0) {
+                                        const hasAmbiguousSibling = (0, isoCountries_1.inspectSlugDedupAmbiguity)(existingDocs.map(d => ({ id: d.id, data: d.data() })), effectiveBaseNormId);
+                                        // Pick the most-complete compatible canonical doc (has graphData preferred)
+                                        let bestDocId = artistNormId;
+                                        for (const snap of existingDocs) {
+                                            const snapData = snap.data();
+                                            if (!(0, executeCurationPipeline_1.shouldAdoptCanonicalSlugCandidate)(expectedNodeIso, snap.id, snapData, effectiveBaseNormId, {
+                                                sceneAnchorIsos,
+                                                hasAmbiguousSibling,
+                                                isSeed: isSeedEntity,
+                                            })) {
+                                                continue;
                                             }
-                                            if (cachedDetails?.details?.origin && !(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(cachedDetails.details.origin, expectedNodeIso)) {
-                                                const healResult = (0, originGeoVerifier_1.verifyOriginCityMatchesCountry)(cachedDetails.details.origin, cachedDetails.members, cachedDetails.details.artist || rawName, expectedNodeIso);
-                                                if (healResult.wasStripped && healResult.sanitizedOrigin) {
-                                                    console.warn(`[Read Gate / OriginGeoVerifier] Self-healing cached origin on ${artistNormId}: "${cachedDetails.details.origin}" -> "${healResult.sanitizedOrigin}"`);
-                                                    cachedDetails = {
-                                                        ...cachedDetails,
-                                                        details: {
-                                                            ...cachedDetails.details,
-                                                            origin: healResult.sanitizedOrigin,
-                                                        },
-                                                    };
+                                            hadExistingCachedDoc = true;
+                                            if (snap.id !== artistNormId && snapData.artistId) {
+                                                if (snapData.graphData || snap.id === artistNormId) {
+                                                    bestDocId = snap.id;
+                                                    break;
                                                 }
+                                                bestDocId = snap.id;
                                             }
-                                            // Architecture V33 (Rule 8 & Rule 40) Universal Cache Validation:
-                                            // A cached document is only a valid hit if it satisfies isFullyQualifiedEntityProfile
-                                            // (summary > 50 chars, genre, origin, founded, non-empty discography >= 1 album for artists,
-                                            // authentic recommendationReason free of prose-fallback text, and non-empty imageUrl).
-                                            const isCacheComplete = (0, cacheQualification_1.isFullyQualifiedEntityProfile)(cachedDetails, isLabel, expectedNodeIso, { requireMembersAndPeers: true });
-                                            if (isCacheComplete) {
-                                                if (isLabel &&
-                                                    !(0, curatorService_1.doesLabelProfileMatchSceneContext)(cachedDetails, entityObj.connectedArtists, entityObj.connectedGenres)) {
-                                                    console.warn(`[Curation Backend] [Label Homonym Read Bypass] Cached /labels/${artistNormId} (genre='${cachedDetails?.details?.genre || ''}') does not match scene context (artists=[${(entityObj.connectedArtists || []).join(', ')}], genres=[${(entityObj.connectedGenres || []).join(', ')}]). Bypassing Tier 1 cache for scene-local hydration without overwriting Tier 1.`);
-                                                    hadLabelHomonymBypass = true;
-                                                    skipTier1LabelKeys.add(artistNormId);
-                                                    const normLblKey = (0, curatorService_1.normalizeLabelId)(artistNormId);
-                                                    if (normLblKey)
-                                                        skipTier1LabelKeys.add(normLblKey);
-                                                }
-                                                else {
-                                                    details = cachedDetails;
-                                                    console.log(`[Curation Backend] Direct cache hit (complete) for details of: ${artistNormId}`);
-                                                }
-                                            }
-                                            else if (cachedDetails) {
-                                                console.log(`[Curation Backend] Cache doc found but failed V33 qualification gate for: ${artistNormId}. Routing to full hydration.`);
-                                            }
+                                        }
+                                        if (bestDocId !== artistNormId) {
+                                            console.log(`[Curation Backend] Slug Dedup: Adopting existing canonical ID "${bestDocId}" instead of minting "${artistNormId}"`);
+                                            artistNormId = bestDocId;
                                         }
                                     }
                                 }
-                                if (isLabel && !details && !hadLabelHomonymBypass) {
-                                    const adopted = await resolveLabelLeadingTheAdoptionCandidate({
-                                        db,
-                                        primaryLabelId: artistNormId,
-                                        connectedArtists: entityObj.connectedArtists,
-                                        connectedGenres: entityObj.connectedGenres,
+                                catch (dedupErr) {
+                                    console.warn(`[Curation Backend] Slug dedup query failed for "${rawName}", proceeding with derived ID:`, dedupErr);
+                                }
+                                // V11.6 / V30: Re-sanitize after slug dedup in case the dedup loop adopted a poisoned historical ID
+                                artistNormId = artistNormId.replace(/-(after|before|genre|inc_genres|exc_origins|inc_origins|label|inc_labels|anchor_labels):[^\s]+/gi, '');
+                                entityObj.id = artistNormId;
+                                if (!expectedNodeIso) {
+                                    expectedNodeIso = (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+                                        entityId: artistNormId,
+                                        displayName: rawName,
+                                        originHint: resolvedOriginHint,
                                     });
-                                    if (adopted) {
-                                        const prevLabelId = artistNormId;
-                                        artistNormId = adopted.adoptedLabelId;
-                                        entityObj.id = adopted.adoptedLabelId;
-                                        hadExistingCachedDoc = true;
-                                        details = adopted.details;
-                                        console.log(`[Curation Backend] [Label Leading-The Adoption] Adopted existing /labels/${adopted.adoptedLabelId} for "${rawName}" instead of minting /labels/${prevLabelId}`);
+                                }
+                            }
+                            // 0. V43 Cross-Scene Project Cache Reuse ([Rule 44]):
+                            // Check existing project detailsCache (from prior Scenes) FIRST before querying Firestore or calling 3.6 Flash.
+                            let details = null;
+                            const typedProjectDetailsMap = isLabel ? existingLabelDetailsMap : existingArtistDetailsMap;
+                            const typedNormKey = isLabel ? (0, curatorService_1.normalizeLabelId)(artistNormId) : (0, curatorService_1.normalizeArtistId)(artistNormId);
+                            const priorSceneCached = typedProjectDetailsMap.get(artistNormId) ||
+                                typedProjectDetailsMap.get(typedNormKey);
+                            if (priorSceneCached &&
+                                (0, cacheQualification_1.isFullyQualifiedEntityProfile)(priorSceneCached, isLabel, expectedNodeIso, { requireMembersAndPeers: true }) &&
+                                (!isLabel || (0, curatorService_1.doesLabelProfileMatchSceneContext)(priorSceneCached, entityObj.connectedArtists, entityObj.connectedGenres))) {
+                                details = { ...priorSceneCached, _isReadOnly: true };
+                                hadExistingCachedDoc = true;
+                                console.log(`[Curation Backend] [V43 Cross-Scene Cache Hit] Reusing project detailsCache for: ${artistNormId}`);
+                            }
+                            else if (isLabel && priorSceneCached) {
+                                skipTier1LabelKeys.add(artistNormId);
+                                if (typedNormKey)
+                                    skipTier1LabelKeys.add(typedNormKey);
+                            }
+                            // 1. Check local Firestore Cache if not already resolved from prior scene
+                            if (!details) {
+                                try {
+                                    const collName = isLabel ? "labels" : "artists";
+                                    let hadLabelHomonymBypass = false;
+                                    const cacheDoc = await db.collection(collName).doc(artistNormId).get();
+                                    if (cacheDoc.exists) {
+                                        const cacheData = cacheDoc.data();
+                                        if (cacheData && !cacheData._isStub && !cacheData.redirectTo && !cacheData.isAmbiguous) {
+                                            hadExistingCachedDoc = true;
+                                        }
+                                        if (cacheData && cacheData.detailsCache) {
+                                            let cachedDetails = cacheData.detailsCache;
+                                            if (typeof cachedDetails === 'string') {
+                                                try {
+                                                    cachedDetails = JSON.parse(cachedDetails);
+                                                }
+                                                catch (e) { }
+                                            }
+                                            if (cachedDetails) {
+                                                // Un-nest array wrapper layer if legacy format [ [ "name", { ... } ] ]
+                                                if (Array.isArray(cachedDetails) && cachedDetails.length > 0) {
+                                                    const match = cachedDetails.find((item) => (0, curatorService_1.normalizeArtistId)(item[0]) === artistNormId);
+                                                    if (match && match[1]) {
+                                                        cachedDetails = match[1];
+                                                    }
+                                                    else {
+                                                        cachedDetails = Array.isArray(cachedDetails[0]) ? cachedDetails[0][1] : cachedDetails[0];
+                                                    }
+                                                }
+                                                if (cachedDetails?.details?.origin && !(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(cachedDetails.details.origin, expectedNodeIso)) {
+                                                    const healResult = (0, originGeoVerifier_1.verifyOriginCityMatchesCountry)(cachedDetails.details.origin, cachedDetails.members, cachedDetails.details.artist || rawName, expectedNodeIso);
+                                                    if (healResult.wasStripped && healResult.sanitizedOrigin) {
+                                                        console.warn(`[Read Gate / OriginGeoVerifier] Self-healing cached origin on ${artistNormId}: "${cachedDetails.details.origin}" -> "${healResult.sanitizedOrigin}"`);
+                                                        cachedDetails = {
+                                                            ...cachedDetails,
+                                                            details: {
+                                                                ...cachedDetails.details,
+                                                                origin: healResult.sanitizedOrigin,
+                                                            },
+                                                        };
+                                                    }
+                                                }
+                                                // Architecture V33 (Rule 8 & Rule 40) Universal Cache Validation:
+                                                // A cached document is only a valid hit if it satisfies isFullyQualifiedEntityProfile
+                                                // (summary > 50 chars, genre, origin, founded, non-empty discography >= 1 album for artists,
+                                                // authentic recommendationReason free of prose-fallback text, and non-empty imageUrl).
+                                                const isCacheComplete = (0, cacheQualification_1.isFullyQualifiedEntityProfile)(cachedDetails, isLabel, expectedNodeIso, { requireMembersAndPeers: true });
+                                                if (isCacheComplete) {
+                                                    if (isLabel &&
+                                                        !(0, curatorService_1.doesLabelProfileMatchSceneContext)(cachedDetails, entityObj.connectedArtists, entityObj.connectedGenres)) {
+                                                        console.warn(`[Curation Backend] [Label Homonym Read Bypass] Cached /labels/${artistNormId} (genre='${cachedDetails?.details?.genre || ''}') does not match scene context (artists=[${(entityObj.connectedArtists || []).join(', ')}], genres=[${(entityObj.connectedGenres || []).join(', ')}]). Bypassing Tier 1 cache for scene-local hydration without overwriting Tier 1.`);
+                                                        hadLabelHomonymBypass = true;
+                                                        skipTier1LabelKeys.add(artistNormId);
+                                                        const normLblKey = (0, curatorService_1.normalizeLabelId)(artistNormId);
+                                                        if (normLblKey)
+                                                            skipTier1LabelKeys.add(normLblKey);
+                                                    }
+                                                    else {
+                                                        details = cachedDetails;
+                                                        console.log(`[Curation Backend] Direct cache hit (complete) for details of: ${artistNormId}`);
+                                                    }
+                                                }
+                                                else if (cachedDetails) {
+                                                    console.log(`[Curation Backend] Cache doc found but failed V33 qualification gate for: ${artistNormId}. Routing to full hydration.`);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (isLabel && !details && !hadLabelHomonymBypass) {
+                                        const adopted = await resolveLabelLeadingTheAdoptionCandidate({
+                                            db,
+                                            primaryLabelId: artistNormId,
+                                            connectedArtists: entityObj.connectedArtists,
+                                            connectedGenres: entityObj.connectedGenres,
+                                        });
+                                        if (adopted) {
+                                            const prevLabelId = artistNormId;
+                                            artistNormId = adopted.adoptedLabelId;
+                                            entityObj.id = adopted.adoptedLabelId;
+                                            hadExistingCachedDoc = true;
+                                            details = adopted.details;
+                                            console.log(`[Curation Backend] [Label Leading-The Adoption] Adopted existing /labels/${adopted.adoptedLabelId} for "${rawName}" instead of minting /labels/${prevLabelId}`);
+                                        }
                                     }
                                 }
-                            }
-                            catch (cacheErr) {
-                                console.warn(`[Curation Backend] Direct cache lookup failed for details of: ${artistNormId}`, cacheErr);
-                            }
-                        }
-                        // 2. Fetch from Gemini if cache miss or partial hydration needed
-                        let requiresTextHydration = false;
-                        let requiresImageScraping = false;
-                        // Extract clean human-readable name for APIs by prioritizing seedNamesMap, then stripping known country slugs
-                        let searchArtistName = seedNamesMap[artistNormId] ||
-                            seedNamesMap[(0, curatorService_1.normalizeArtistId)(rawName)] ||
-                            (0, isoCountries_1.stripCountrySlug)(rawName, expectedNodeIso || resolvedOriginHint);
-                        if (details && details.details && details.details.artist) {
-                            searchArtistName = details.details.artist;
-                        }
-                        if (!details || !(0, cacheQualification_1.isFullyQualifiedEntityProfile)(details, isLabel, expectedNodeIso, { requireMembersAndPeers: true })) {
-                            requiresTextHydration = true;
-                            requiresImageScraping = true;
-                        }
-                        else {
-                            // Complete canonical cache hit -> STRICT BYPASS
-                            // Note: details.imageUrl is guaranteed non-empty (either https:// or terminal 'not-found'
-                            // after a verified 4-tier discography scrape). Legacy 'not-found' docs or V47.16 v3 docs
-                            // qualify for a single $0.00 iTunes-only re-scrape (zero Gemini spend) and are stamped itunesScrapeVersion: 4.
-                            let isReadOnly = true;
-                            const needsRule38Upgrade = (0, curatorService_1.shouldRunRule38NotFoundUpgrade)(details, isLabel) ||
-                                (0, curatorService_1.shouldRunRule38ArtistNameUpgrade)(details, isLabel);
-                            const hasUnverifiedWikimediaImage = !isLabel && (0, curatorService_1.isUnverifiedWikimediaUrl)(details.imageUrl);
-                            const hasTerminalNullScrape = !details.imageUrl && Number(details.itunesScrapeVersion) >= 4;
-                            if (((!details.imageUrl && !hasTerminalNullScrape) || needsRule38Upgrade || hasUnverifiedWikimediaImage) && !isLabel) {
-                                requiresImageScraping = true;
-                                isReadOnly = false;
-                                if (needsRule38Upgrade) {
-                                    console.log(`[Image Scraper / Rule 38 V47.8] Queuing one-time $0.00 iTunes-only upgrade for legacy not-found doc: ${artistNormId}`);
-                                }
-                                else if (hasUnverifiedWikimediaImage) {
-                                    console.log(`[Image Scraper / Rule 38] Queuing iTunes re-scrape to replace unverified Wikimedia/Wikipedia URL on: ${artistNormId}`);
+                                catch (cacheErr) {
+                                    console.warn(`[Curation Backend] Direct cache lookup failed for details of: ${artistNormId}`, cacheErr);
                                 }
                             }
-                            if (isReadOnly) {
-                                details._isReadOnly = true;
-                            }
-                            else {
-                                delete details._isReadOnly;
-                            }
-                        }
-                        const tempNode = {
-                            id: entityObj.id,
-                            label: searchArtistName,
-                            type: entityObj.type,
-                            origin: resolvedOriginHint || undefined,
-                            genre: resolvedGenreHint || undefined,
-                            group: entityObj.group || 1
-                        };
-                        const hydrationHints = {
-                            originHint: resolvedOriginHint,
-                            countryIso: expectedNodeIso,
-                            genreHint: resolvedGenreHint,
-                            ...(isLabel ? {
-                                connectedArtists: Array.isArray(entityObj.connectedArtists) ? entityObj.connectedArtists : [],
-                                connectedGenres: Array.isArray(entityObj.connectedGenres) ? entityObj.connectedGenres : [],
-                                rawLabelName: entityObj.rawLabelName || searchArtistName,
-                            } : {}),
-                        };
-                        // Stagger concurrent requests by 1000ms to prevent API burst rate limiting (iTunes & Gemini)
-                        if (idx > 0 && (requiresTextHydration || requiresImageScraping)) {
-                            await new Promise(resolve => setTimeout(resolve, idx * 1000));
-                        }
-                        if (requiresTextHydration) {
-                            batchAiCallsCount++;
-                            console.log(`[Curation Backend] Cache miss (or missing text). Hydrating details for ${isLabel ? 'label' : 'artist'}: ${searchArtistName}...`);
-                            // Change 2 — Per-node transient retry with 2-second backoff.
-                            // Now also retries on JSON parse failures or schema validation errors (AI hallucination glitches).
-                            const isTransientError = (err) => {
-                                const msg = (err?.message || String(err)).toLowerCase();
-                                return /429|503|resource.?exhausted|service.?unavailable|too many requests|timeout|fetch failed|network|socket|parse|invalid data|json/i.test(msg);
-                            };
-                            try {
-                                details = await (0, curatorService_1.fetchNodeDetailsBackend)(tempNode, finalGraph, cleanSeedArtistsContext, hydrationHints, usageCollector);
-                            }
-                            catch (firstErr) {
-                                if (isTransientError(firstErr)) {
-                                    console.warn(`[Curation Backend] Transient error for ${artistNormId}. Retrying in 8s...`, firstErr.message);
-                                    await new Promise(resolve => setTimeout(resolve, 8000));
-                                    try {
-                                        batchAiCallsCount++;
-                                        details = await (0, curatorService_1.fetchNodeDetailsBackend)(tempNode, finalGraph, cleanSeedArtistsContext, hydrationHints, usageCollector);
-                                        console.log(`[Curation Backend] Retry succeeded for: ${artistNormId}`);
-                                    }
-                                    catch (retryErr) {
-                                        console.error(`[Curation Backend] Retry also failed for: ${artistNormId}. Safely skipping cache write.`, retryErr.message);
-                                        return null;
-                                    }
-                                }
-                                else {
-                                    console.error(`[Curation Backend] Hydration failed (non-transient) for: ${artistNormId}. Safely skipping cache write.`, firstErr.message);
-                                    return null;
-                                }
-                            }
-                            // Realign searchArtistName if the LLM provided a cleaner, verified name
+                            // 2. Fetch from Gemini if cache miss or partial hydration needed
+                            let requiresTextHydration = false;
+                            let requiresImageScraping = false;
+                            // Extract clean human-readable name for APIs by prioritizing seedNamesMap, then stripping known country slugs
+                            let searchArtistName = seedNamesMap[artistNormId] ||
+                                seedNamesMap[(0, curatorService_1.normalizeArtistId)(rawName)] ||
+                                (0, isoCountries_1.stripCountrySlug)(rawName, expectedNodeIso || resolvedOriginHint);
                             if (details && details.details && details.details.artist) {
                                 searchArtistName = details.details.artist;
                             }
-                            if (isLabel &&
-                                details &&
-                                !(0, curatorService_1.doesLabelProfileMatchSceneContext)(details, entityObj.connectedArtists, entityObj.connectedGenres)) {
-                                console.warn(`[Quality Baseline] [Label Homonym Prune] Rejecting mismatched label "${artistNormId}" (genre='${details?.details?.genre || ''}') after retries; pruning label node only before Step 3.`);
-                                return null;
+                            if (!details || !(0, cacheQualification_1.isFullyQualifiedEntityProfile)(details, isLabel, expectedNodeIso, { requireMembersAndPeers: true })) {
+                                requiresTextHydration = true;
+                                requiresImageScraping = true;
                             }
-                        }
-                        let isTransientScrapeFailure = false;
-                        let isPerArtistCapFailure = false;
-                        if (details) {
-                            if (!details.details) {
-                                details.details = { genre: "", origin: "", founded: "", notableArtists: [] };
-                            }
-                            let verifiedItunesArtistName = null;
-                            // 4. Scrape dedicated Image URL & Reconcile Discography (Artists Only, Rule 38)
-                            if (requiresImageScraping && searchArtistName && !isLabel) {
-                                const hadExistingVerifiedArtwork = Boolean(!requiresTextHydration &&
-                                    hadExistingCachedDoc &&
-                                    (0, curatorService_1.isVerifiedItunesArtworkUrl)(details.imageUrl));
-                                try {
-                                    let attemptName = searchArtistName;
-                                    const lockedOriginForScrape = (expectedNodeIso && !(0, isoCountries_1.doesOriginMatchExpectedIso)(details.details.origin, expectedNodeIso))
-                                        ? (resolvedOriginHint || isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] || details.details.origin)
-                                        : (details.details.origin || resolvedOriginHint || "");
-                                    const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, {
-                                        pacer: jobItunesPacer,
-                                        essentialAlbums: details.essentialAlbums,
-                                        ...(0, curatorService_1.getArtistScrapeCapOptions)(isSeedEntity),
-                                    });
-                                    if (scrapeResult && scrapeResult.imageUrl) {
-                                        details.imageUrl = scrapeResult.imageUrl;
-                                        if (Array.isArray(scrapeResult.reconciledDiscography)) {
-                                            details.discography = scrapeResult.reconciledDiscography;
-                                        }
-                                        if (scrapeResult.itunesArtistId) {
-                                            details.itunesArtistId = scrapeResult.itunesArtistId;
-                                        }
-                                        if (scrapeResult.heroItunesCollectionId && Number(scrapeResult.heroItunesCollectionId) > 0) {
-                                            details.heroItunesCollectionId = Number(scrapeResult.heroItunesCollectionId);
-                                        }
-                                        if (scrapeResult.verifiedArtistName) {
-                                            verifiedItunesArtistName = scrapeResult.verifiedArtistName;
-                                        }
-                                        details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                            else {
+                                // Complete canonical cache hit -> STRICT BYPASS
+                                // Note: details.imageUrl is guaranteed non-empty (either https:// or terminal 'not-found'
+                                // after a verified 4-tier discography scrape). Legacy 'not-found' docs or V47.16 v3 docs
+                                // qualify for a single $0.00 iTunes-only re-scrape (zero Gemini spend) and are stamped itunesScrapeVersion: 4.
+                                let isReadOnly = true;
+                                const needsRule38Upgrade = (0, curatorService_1.shouldRunRule38NotFoundUpgrade)(details, isLabel) ||
+                                    (0, curatorService_1.shouldRunRule38ArtistNameUpgrade)(details, isLabel);
+                                const hasUnverifiedWikimediaImage = !isLabel && (0, curatorService_1.isUnverifiedWikimediaUrl)(details.imageUrl);
+                                const hasTerminalNullScrape = !details.imageUrl && Number(details.itunesScrapeVersion) >= 4;
+                                if (((!details.imageUrl && !hasTerminalNullScrape) || needsRule38Upgrade || hasUnverifiedWikimediaImage) && !isLabel) {
+                                    requiresImageScraping = true;
+                                    isReadOnly = false;
+                                    if (needsRule38Upgrade) {
+                                        console.log(`[Image Scraper / Rule 38 V47.8] Queuing one-time $0.00 iTunes-only upgrade for legacy not-found doc: ${artistNormId}`);
                                     }
-                                    else if (hadExistingVerifiedArtwork) {
-                                        console.warn(`[Image Scraper / Rule 38 V47.17] Non-destructive fallback for ${searchArtistName}: preserving existing verified artwork and discography on transient miss.`);
-                                        if (!requiresTextHydration) {
-                                            details._isReadOnly = true;
+                                    else if (hasUnverifiedWikimediaImage) {
+                                        console.log(`[Image Scraper / Rule 38] Queuing iTunes re-scrape to replace unverified Wikimedia/Wikipedia URL on: ${artistNormId}`);
+                                    }
+                                }
+                                if (isReadOnly) {
+                                    details._isReadOnly = true;
+                                }
+                                else {
+                                    delete details._isReadOnly;
+                                }
+                            }
+                            const tempNode = {
+                                id: entityObj.id,
+                                label: searchArtistName,
+                                type: entityObj.type,
+                                origin: resolvedOriginHint || undefined,
+                                genre: resolvedGenreHint || undefined,
+                                group: entityObj.group || 1
+                            };
+                            const hydrationHints = {
+                                originHint: resolvedOriginHint,
+                                countryIso: expectedNodeIso,
+                                genreHint: resolvedGenreHint,
+                                ...(isLabel ? {
+                                    connectedArtists: Array.isArray(entityObj.connectedArtists) ? entityObj.connectedArtists : [],
+                                    connectedGenres: Array.isArray(entityObj.connectedGenres) ? entityObj.connectedGenres : [],
+                                    rawLabelName: entityObj.rawLabelName || searchArtistName,
+                                } : {}),
+                            };
+                            // Stagger concurrent requests by 1000ms to prevent API burst rate limiting (iTunes & Gemini)
+                            if (idx > 0 && (requiresTextHydration || requiresImageScraping)) {
+                                await new Promise(resolve => setTimeout(resolve, idx * 1000));
+                            }
+                            if (requiresTextHydration) {
+                                batchAiCallsCount++;
+                                console.log(`[Curation Backend] Cache miss (or missing text). Hydrating details for ${isLabel ? 'label' : 'artist'}: ${searchArtistName}...`);
+                                // Change 2 — Per-node transient retry with 2-second backoff.
+                                // Now also retries on JSON parse failures or schema validation errors (AI hallucination glitches).
+                                const isTransientError = (err) => {
+                                    const msg = (err?.message || String(err)).toLowerCase();
+                                    return /429|503|resource.?exhausted|service.?unavailable|too many requests|timeout|fetch failed|network|socket|parse|invalid data|json/i.test(msg);
+                                };
+                                try {
+                                    details = await (0, curatorService_1.fetchNodeDetailsBackend)(tempNode, finalGraph, cleanSeedArtistsContext, hydrationHints, usageCollector);
+                                }
+                                catch (firstErr) {
+                                    if (isTransientError(firstErr)) {
+                                        console.warn(`[Curation Backend] Transient error for ${artistNormId}. Retrying in 8s...`, firstErr.message);
+                                        await new Promise(resolve => setTimeout(resolve, 8000));
+                                        try {
+                                            batchAiCallsCount++;
+                                            details = await (0, curatorService_1.fetchNodeDetailsBackend)(tempNode, finalGraph, cleanSeedArtistsContext, hydrationHints, usageCollector);
+                                            console.log(`[Curation Backend] Retry succeeded for: ${artistNormId}`);
+                                        }
+                                        catch (retryErr) {
+                                            console.error(`[Curation Backend] Retry also failed for: ${artistNormId}. Safely skipping cache write.`, retryErr.message);
+                                            return null;
                                         }
                                     }
                                     else {
-                                        // TIER 4 FALLBACK (Option P2): Preserve existing text-only discography only on job-wide pacer aborts
-                                        // or primary seeds; clean Tier 4 and per-artist-capped peers will be pruned pre-Step-3.
-                                        const isJobWideTimeoutOrRateLimit = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
-                                        const isPerArtistCapReached = Boolean(scrapeResult?.perArtistCapReached && !isJobWideTimeoutOrRateLimit);
-                                        if (isJobWideTimeoutOrRateLimit) {
-                                            isTransientScrapeFailure = true;
+                                        console.error(`[Curation Backend] Hydration failed (non-transient) for: ${artistNormId}. Safely skipping cache write.`, firstErr.message);
+                                        return null;
+                                    }
+                                }
+                                // Realign searchArtistName if the LLM provided a cleaner, verified name
+                                if (details && details.details && details.details.artist) {
+                                    searchArtistName = details.details.artist;
+                                }
+                                if (isLabel &&
+                                    details &&
+                                    !(0, curatorService_1.doesLabelProfileMatchSceneContext)(details, entityObj.connectedArtists, entityObj.connectedGenres)) {
+                                    console.warn(`[Quality Baseline] [Label Homonym Prune] Rejecting mismatched label "${artistNormId}" (genre='${details?.details?.genre || ''}') after retries; pruning label node only before Step 3.`);
+                                    return null;
+                                }
+                            }
+                            let isTransientScrapeFailure = false;
+                            let isPerArtistCapFailure = false;
+                            if (details) {
+                                if (!details.details) {
+                                    details.details = { genre: "", origin: "", founded: "", notableArtists: [] };
+                                }
+                                let verifiedItunesArtistName = null;
+                                // 4. Scrape dedicated Image URL & Reconcile Discography (Artists Only, Rule 38)
+                                if (requiresImageScraping && searchArtistName && !isLabel) {
+                                    const hadExistingVerifiedArtwork = Boolean(!requiresTextHydration &&
+                                        hadExistingCachedDoc &&
+                                        (0, curatorService_1.isVerifiedItunesArtworkUrl)(details.imageUrl));
+                                    try {
+                                        let attemptName = searchArtistName;
+                                        const lockedOriginForScrape = (expectedNodeIso && !(0, isoCountries_1.doesOriginMatchExpectedIso)(details.details.origin, expectedNodeIso))
+                                            ? (resolvedOriginHint || isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] || details.details.origin)
+                                            : (details.details.origin || resolvedOriginHint || "");
+                                        const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, {
+                                            pacer: jobItunesPacer,
+                                            essentialAlbums: details.essentialAlbums,
+                                            ...(0, curatorService_1.getArtistScrapeCapOptions)(isSeedEntity),
+                                        });
+                                        if (scrapeResult && scrapeResult.imageUrl) {
+                                            details.imageUrl = scrapeResult.imageUrl;
+                                            if (Array.isArray(scrapeResult.reconciledDiscography)) {
+                                                details.discography = scrapeResult.reconciledDiscography;
+                                            }
+                                            if (scrapeResult.itunesArtistId) {
+                                                details.itunesArtistId = scrapeResult.itunesArtistId;
+                                            }
+                                            if (scrapeResult.heroItunesCollectionId && Number(scrapeResult.heroItunesCollectionId) > 0) {
+                                                details.heroItunesCollectionId = Number(scrapeResult.heroItunesCollectionId);
+                                            }
+                                            if (scrapeResult.verifiedArtistName) {
+                                                verifiedItunesArtistName = scrapeResult.verifiedArtistName;
+                                            }
+                                            details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                                         }
-                                        if (isPerArtistCapReached) {
-                                            isPerArtistCapFailure = true;
-                                        }
-                                        const preservedDiscography = (isSeedEntity || isJobWideTimeoutOrRateLimit)
-                                            ? (Array.isArray(scrapeResult?.reconciledDiscography)
-                                                ? scrapeResult.reconciledDiscography
-                                                : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography, searchArtistName), details.essentialAlbums))
-                                            : [];
-                                        const skipReason = scrapeResult?.rateLimited
-                                            ? 'rate-limited'
-                                            : scrapeResult?.deadlineReached
-                                                ? 'deadline-budget-reached'
-                                                : isPerArtistCapReached
-                                                    ? 'per-artist-cap-reached'
-                                                    : null;
-                                        if (!isSeedEntity && !isJobWideTimeoutOrRateLimit) {
-                                            console.warn(`[Image Scraper / Rule 38 Option P2] Unverified peer ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}: setting not-found, clearing unverified discography to [], and queuing pre-Step-3 peer pruning.`);
+                                        else if (hadExistingVerifiedArtwork) {
+                                            console.warn(`[Image Scraper / Rule 38 V47.17] Non-destructive fallback for ${searchArtistName}: preserving existing verified artwork and discography on transient miss.`);
+                                            if (!requiresTextHydration) {
+                                                details._isReadOnly = true;
+                                            }
                                         }
                                         else {
-                                            console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
-                                        }
-                                        details.imageUrl = 'not-found';
-                                        details.discography = preservedDiscography;
-                                        details.itunesArtistId = null;
-                                        details.heroItunesCollectionId = null;
-                                        if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
-                                            if (!isPerArtistCapReached) {
-                                                details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                                            // TIER 4 FALLBACK (Option P2): Preserve existing text-only discography only on job-wide pacer aborts
+                                            // or primary seeds; clean Tier 4 and per-artist-capped peers will be pruned pre-Step-3.
+                                            const isJobWideTimeoutOrRateLimit = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
+                                            const isPerArtistCapReached = Boolean(scrapeResult?.perArtistCapReached && !isJobWideTimeoutOrRateLimit);
+                                            if (isJobWideTimeoutOrRateLimit) {
+                                                isTransientScrapeFailure = true;
+                                            }
+                                            if (isPerArtistCapReached) {
+                                                isPerArtistCapFailure = true;
+                                            }
+                                            const preservedDiscography = (isSeedEntity || isJobWideTimeoutOrRateLimit)
+                                                ? (Array.isArray(scrapeResult?.reconciledDiscography)
+                                                    ? scrapeResult.reconciledDiscography
+                                                    : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography, searchArtistName), details.essentialAlbums))
+                                                : [];
+                                            const skipReason = scrapeResult?.rateLimited
+                                                ? 'rate-limited'
+                                                : scrapeResult?.deadlineReached
+                                                    ? 'deadline-budget-reached'
+                                                    : isPerArtistCapReached
+                                                        ? 'per-artist-cap-reached'
+                                                        : null;
+                                            if (!isSeedEntity && !isJobWideTimeoutOrRateLimit) {
+                                                console.warn(`[Image Scraper / Rule 38 Option P2] Unverified peer ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}: setting not-found, clearing unverified discography to [], and queuing pre-Step-3 peer pruning.`);
+                                            }
+                                            else {
+                                                console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
+                                            }
+                                            details.imageUrl = 'not-found';
+                                            details.discography = preservedDiscography;
+                                            details.itunesArtistId = null;
+                                            details.heroItunesCollectionId = null;
+                                            if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
+                                                if (!isPerArtistCapReached) {
+                                                    details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                                                }
                                             }
                                         }
                                     }
-                                }
-                                catch (e) {
-                                    if (hadExistingVerifiedArtwork) {
-                                        console.warn(`[Image Scraper / Rule 38 V47.17] Non-destructive fallback on error for ${searchArtistName}: preserving existing verified artwork and discography.`);
-                                        if (!requiresTextHydration) {
-                                            details._isReadOnly = true;
+                                    catch (e) {
+                                        if (hadExistingVerifiedArtwork) {
+                                            console.warn(`[Image Scraper / Rule 38 V47.17] Non-destructive fallback on error for ${searchArtistName}: preserving existing verified artwork and discography.`);
+                                            if (!requiresTextHydration) {
+                                                details._isReadOnly = true;
+                                            }
+                                        }
+                                        else {
+                                            isTransientScrapeFailure = true;
+                                            console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving peer under transient error guard.`);
+                                            details.imageUrl = 'not-found';
+                                            details.discography = isSeedEntity
+                                                ? (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography, searchArtistName), details.essentialAlbums)
+                                                : [];
+                                            details.itunesArtistId = null;
+                                            details.heroItunesCollectionId = null;
                                         }
                                     }
-                                    else {
-                                        isTransientScrapeFailure = true;
-                                        console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving peer under transient error guard.`);
-                                        details.imageUrl = 'not-found';
-                                        details.discography = isSeedEntity
-                                            ? (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography, searchArtistName), details.essentialAlbums)
-                                            : [];
-                                        details.itunesArtistId = null;
-                                        details.heroItunesCollectionId = null;
+                                }
+                                else if (isLabel) {
+                                    details.imageUrl = null;
+                                }
+                                delete details.essentialAlbums;
+                                const finalCleanArtistName = verifiedItunesArtistName ||
+                                    (typeof details.details.artist === 'string' && details.details.artist.trim()) ||
+                                    seedNamesMap[artistNormId] ||
+                                    seedNamesMap[(0, curatorService_1.normalizeArtistId)(rawName)] ||
+                                    searchArtistName;
+                                details.details.artist = finalCleanArtistName;
+                                if (!isLabel && finalCleanArtistName) {
+                                    entityObj.name = finalCleanArtistName;
+                                }
+                                // V47.18 (Pillar C.3): Re-key brand-new cold non-seed peer slug when iTunes verifies an official
+                                // leading-"The " display name (e.g. "murder-city-devils-us" -> "the-murder-city-devils-us")
+                                // before any Firestore document exists, while leaving existing cached docs untouched.
+                                if (!isLabel && !isSeedEntity && !hadExistingCachedDoc && verifiedItunesArtistName) {
+                                    const verifiedBareSlug = (0, curatorService_1.normalizeArtistId)(verifiedItunesArtistName);
+                                    const currentIso = (0, isoCountries_1.extractTrailingCountryIso)(artistNormId);
+                                    const currentBareSlug = currentIso
+                                        ? (0, isoCountries_1.stripCountrySlug)(artistNormId, currentIso)
+                                        : (0, isoCountries_1.stripCountrySlug)(artistNormId);
+                                    if (verifiedBareSlug &&
+                                        currentBareSlug &&
+                                        verifiedBareSlug !== currentBareSlug &&
+                                        (0, isoCountries_1.stripLeadingTheFromSlug)(verifiedBareSlug) === (0, isoCountries_1.stripLeadingTheFromSlug)(currentBareSlug)) {
+                                        const rekeyedPeerId = (0, executeCurationPipeline_1.canonicalizeArtistSlugWithOrigin)(verifiedBareSlug, expectedNodeIso || details.details.origin || resolvedOriginHint || currentIso || undefined, verifiedItunesArtistName);
+                                        if (rekeyedPeerId && rekeyedPeerId !== artistNormId) {
+                                            console.log(`[Curation Backend] [Pillar C.3 Cold Peer Re-Key] Re-keying new peer "${artistNormId}" → "${rekeyedPeerId}" ("${verifiedItunesArtistName}")`);
+                                            artistNormId = rekeyedPeerId;
+                                            entityObj.id = rekeyedPeerId;
+                                        }
                                     }
                                 }
-                            }
-                            else if (isLabel) {
-                                details.imageUrl = null;
-                            }
-                            delete details.essentialAlbums;
-                            const finalCleanArtistName = verifiedItunesArtistName ||
-                                (typeof details.details.artist === 'string' && details.details.artist.trim()) ||
-                                seedNamesMap[artistNormId] ||
-                                seedNamesMap[(0, curatorService_1.normalizeArtistId)(rawName)] ||
-                                searchArtistName;
-                            details.details.artist = finalCleanArtistName;
-                            if (!isLabel && finalCleanArtistName) {
-                                entityObj.name = finalCleanArtistName;
-                            }
-                            // V47.18 (Pillar C.3): Re-key brand-new cold non-seed peer slug when iTunes verifies an official
-                            // leading-"The " display name (e.g. "murder-city-devils-us" -> "the-murder-city-devils-us")
-                            // before any Firestore document exists, while leaving existing cached docs untouched.
-                            if (!isLabel && !isSeedEntity && !hadExistingCachedDoc && verifiedItunesArtistName) {
-                                const verifiedBareSlug = (0, curatorService_1.normalizeArtistId)(verifiedItunesArtistName);
-                                const currentIso = (0, isoCountries_1.extractTrailingCountryIso)(artistNormId);
-                                const currentBareSlug = currentIso
-                                    ? (0, isoCountries_1.stripCountrySlug)(artistNormId, currentIso)
-                                    : (0, isoCountries_1.stripCountrySlug)(artistNormId);
-                                if (verifiedBareSlug &&
-                                    currentBareSlug &&
-                                    verifiedBareSlug !== currentBareSlug &&
-                                    (0, isoCountries_1.stripLeadingTheFromSlug)(verifiedBareSlug) === (0, isoCountries_1.stripLeadingTheFromSlug)(currentBareSlug)) {
-                                    const rekeyedPeerId = (0, executeCurationPipeline_1.canonicalizeArtistSlugWithOrigin)(verifiedBareSlug, expectedNodeIso || details.details.origin || resolvedOriginHint || currentIso || undefined, verifiedItunesArtistName);
-                                    if (rekeyedPeerId && rekeyedPeerId !== artistNormId) {
-                                        console.log(`[Curation Backend] [Pillar C.3 Cold Peer Re-Key] Re-keying new peer "${artistNormId}" → "${rekeyedPeerId}" ("${verifiedItunesArtistName}")`);
-                                        artistNormId = rekeyedPeerId;
-                                        entityObj.id = rekeyedPeerId;
-                                    }
+                                if (isSeedEntity && finalCleanArtistName) {
+                                    seedNamesMap[artistNormId] = finalCleanArtistName;
+                                    seedNamesMap[(0, curatorService_1.normalizeArtistId)(rawName)] = finalCleanArtistName;
                                 }
+                                // Note: synthesisRationale is NOT stamped here. The real Root Breakdown is
+                                // generated after all hydration completes (Step 4) and written back to the
+                                // seed artist doc explicitly. Pre-stamping a stub would pollute the artist
+                                // doc and corrupt the Roots Breakdown displayed on cache hits.
+                                console.log(`[Curation Backend] Hydration successful for: ${artistNormId}`);
                             }
-                            if (isSeedEntity && finalCleanArtistName) {
-                                seedNamesMap[artistNormId] = finalCleanArtistName;
-                                seedNamesMap[(0, curatorService_1.normalizeArtistId)(rawName)] = finalCleanArtistName;
-                            }
-                            // Note: synthesisRationale is NOT stamped here. The real Root Breakdown is
-                            // generated after all hydration completes (Step 4) and written back to the
-                            // seed artist doc explicitly. Pre-stamping a stub would pollute the artist
-                            // doc and corrupt the Roots Breakdown displayed on cache hits.
-                            console.log(`[Curation Backend] Hydration successful for: ${artistNormId}`);
-                        }
-                        if (!details)
-                            return null;
-                        // Sync strictly to the topology node ID, ignoring any internal deduplication mutation.
-                        return {
-                            isLabel,
-                            pair: [entityObj.id, details],
-                            ...(isTransientScrapeFailure ? { isTransientScrapeFailure: true } : {}),
-                            ...(isPerArtistCapFailure ? { isPerArtistCapReached: true } : {}),
-                        };
-                    }));
-                    const nonNullChunkResults = chunkResults.filter((r) => Boolean(r));
-                    console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${nonNullChunkResults.length} entities into detailsCacheEntries...`);
-                    for (const res of nonNullChunkResults) {
-                        const existingStagedIdx = stagedEntries.findIndex((staged) => staged.isLabel === res.isLabel &&
-                            (staged.pair[0] === res.pair[0] ||
-                                (res.isLabel
-                                    ? (0, curatorService_1.normalizeLabelId)(res.pair[0]) === (0, curatorService_1.normalizeLabelId)(staged.pair[0])
-                                    : (0, isoCountries_1.isEntitySeedMatch)((0, curatorService_1.normalizeArtistId)(res.pair[0]), staged.pair[0]))));
-                        if (existingStagedIdx !== -1) {
-                            const prevPair = stagedEntries[existingStagedIdx].pair;
-                            stagedEntries[existingStagedIdx] = res;
-                            const cacheIdx = detailsCacheEntries.indexOf(prevPair);
-                            if (cacheIdx !== -1) {
-                                detailsCacheEntries[cacheIdx] = res.pair;
+                            if (!details)
+                                return null;
+                            // Sync strictly to the topology node ID, ignoring any internal deduplication mutation.
+                            return {
+                                isLabel,
+                                pair: [entityObj.id, details],
+                                ...(isTransientScrapeFailure ? { isTransientScrapeFailure: true } : {}),
+                                ...(isPerArtistCapFailure ? { isPerArtistCapReached: true } : {}),
+                            };
+                        }));
+                        const nonNullChunkResults = chunkResults.filter((r) => Boolean(r));
+                        console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${nonNullChunkResults.length} entities into detailsCacheEntries...`);
+                        for (const res of nonNullChunkResults) {
+                            const existingStagedIdx = stagedEntries.findIndex((staged) => staged.isLabel === res.isLabel &&
+                                (staged.pair[0] === res.pair[0] ||
+                                    (res.isLabel
+                                        ? (0, curatorService_1.normalizeLabelId)(res.pair[0]) === (0, curatorService_1.normalizeLabelId)(staged.pair[0])
+                                        : (0, isoCountries_1.isEntitySeedMatch)((0, curatorService_1.normalizeArtistId)(res.pair[0]), staged.pair[0]))));
+                            if (existingStagedIdx !== -1) {
+                                const prevPair = stagedEntries[existingStagedIdx].pair;
+                                stagedEntries[existingStagedIdx] = res;
+                                const cacheIdx = detailsCacheEntries.indexOf(prevPair);
+                                if (cacheIdx !== -1) {
+                                    detailsCacheEntries[cacheIdx] = res.pair;
+                                }
+                                else {
+                                    detailsCacheEntries.push(res.pair);
+                                }
                             }
                             else {
+                                stagedEntries.push(res);
                                 detailsCacheEntries.push(res.pair);
                             }
                         }
-                        else {
-                            stagedEntries.push(res);
-                            detailsCacheEntries.push(res.pair);
+                        const failedBatchSeed = isContextAwareBridge
+                            ? null
+                            : findFailedPrimarySeedInBatch({
+                                chunk,
+                                nonNullChunkResults,
+                                artistList,
+                                resolvedSeedNormMap,
+                            });
+                        if (failedBatchSeed) {
+                            throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${failedBatchSeed.canonicalSeedId}" failed digital catalog verification in Batch ${Math.floor(i / batchSize) + 1} (imageUrl=${failedBatchSeed.seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${failedBatchSeed.seedDetails?.itunesArtistId ?? 'null'}). Aborting curation early and refunding tokens.`);
                         }
-                    }
-                    const failedBatchSeed = isContextAwareBridge
-                        ? null
-                        : findFailedPrimarySeedInBatch({
-                            chunk,
-                            nonNullChunkResults,
-                            artistList,
-                            resolvedSeedNormMap,
-                        });
-                    if (failedBatchSeed) {
-                        throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${failedBatchSeed.canonicalSeedId}" failed digital catalog verification in Batch ${Math.floor(i / batchSize) + 1} (imageUrl=${failedBatchSeed.seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${failedBatchSeed.seedDetails?.itunesArtistId ?? 'null'}). Aborting curation early and refunding tokens.`);
-                    }
-                    if (Date.now() - lastLockRefreshMs >= 180_000) {
-                        await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, jobId, maxLockExpiresAtMs);
-                        lastLockRefreshMs = Date.now();
-                    }
-                    // ── Dynamic Rate-Limit Cooldown ──────────────────────────────────────────────
-                    // The Gemini 15 RPM quota requires a minimum 25-second window between full batches
-                    // of 3 entities (~3 calls). If the batch made 0 Gemini calls (100% cache hits),
-                    // the rate-limit window does not need to elapse and cooldown is skipped completely.
-                    // For partial batches, the window scales proportionally to batchAiCallsCount.
-                    if (i + batchSize < recommendedEntities.length) {
-                        const batchElapsedMs = Date.now() - batchStartTime;
-                        if (batchAiCallsCount === 0) {
-                            console.log(`[Curation Backend] Batch complete (${Math.round(batchElapsedMs / 1000)}s active, 0 Gemini calls). 100% cache hits — skipping rate-limit cooldown.`);
+                        if (Date.now() - lastLockRefreshMs >= 180_000) {
+                            await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, jobId, maxLockExpiresAtMs);
+                            lastLockRefreshMs = Date.now();
                         }
-                        else {
-                            const dynamicWindowMs = Math.min(25000, Math.max(8000, Math.ceil((batchAiCallsCount / 3) * 25000)));
-                            const remainingCooldownMs = Math.max(0, dynamicWindowMs - batchElapsedMs);
-                            if (remainingCooldownMs > 0) {
-                                console.log(`[Curation Backend] Batch complete (${Math.round(batchElapsedMs / 1000)}s active, ${batchAiCallsCount} Gemini calls). Cooling down for ${Math.round(remainingCooldownMs / 1000)}s to respect rate limits...`);
-                                await new Promise(resolve => setTimeout(resolve, remainingCooldownMs));
+                        // ── Dynamic Rate-Limit Cooldown ──────────────────────────────────────────────
+                        // The Gemini 15 RPM quota requires a minimum 25-second window between full batches
+                        // of 3 entities (~3 calls). If the batch made 0 Gemini calls (100% cache hits),
+                        // the rate-limit window does not need to elapse and cooldown is skipped completely.
+                        // For partial batches, the window scales proportionally to batchAiCallsCount.
+                        if (i + batchSize < recommendedEntities.length) {
+                            const batchElapsedMs = Date.now() - batchStartTime;
+                            if (batchAiCallsCount === 0) {
+                                console.log(`[Curation Backend] Batch complete (${Math.round(batchElapsedMs / 1000)}s active, 0 Gemini calls). 100% cache hits — skipping rate-limit cooldown.`);
                             }
                             else {
-                                console.log(`[Curation Backend] Batch complete (${Math.round(batchElapsedMs / 1000)}s active, ${batchAiCallsCount} Gemini calls). Rate-limit window already elapsed — skipping cooldown.`);
+                                const dynamicWindowMs = Math.min(25000, Math.max(8000, Math.ceil((batchAiCallsCount / 3) * 25000)));
+                                const remainingCooldownMs = Math.max(0, dynamicWindowMs - batchElapsedMs);
+                                if (remainingCooldownMs > 0) {
+                                    console.log(`[Curation Backend] Batch complete (${Math.round(batchElapsedMs / 1000)}s active, ${batchAiCallsCount} Gemini calls). Cooling down for ${Math.round(remainingCooldownMs / 1000)}s to respect rate limits...`);
+                                    await new Promise(resolve => setTimeout(resolve, remainingCooldownMs));
+                                }
+                                else {
+                                    console.log(`[Curation Backend] Batch complete (${Math.round(batchElapsedMs / 1000)}s active, ${batchAiCallsCount} Gemini calls). Rate-limit window already elapsed — skipping cooldown.`);
+                                }
                             }
                         }
                     }
-                }
-                // Change 3: Hydration Completeness Audit Log.
-                // Identifies any nodes that failed hydration (null result) and logs a warning
-                // consistently against the exact type-partitioned staged set.
-                const failedHydrationIds = recommendedEntities
-                    .filter((e) => {
-                    const isLabel = e.type === 'label';
-                    const eNorm = isLabel ? (0, curatorService_1.normalizeLabelId)(e.name) : (0, curatorService_1.normalizeArtistId)(e.name);
-                    return !stagedEntries.some((staged) => {
-                        if (staged.isLabel !== isLabel)
-                            return false;
-                        const entryKey = staged.pair[0];
-                        if (entryKey === e.id)
+                    // Change 3: Hydration Completeness Audit Log.
+                    // Identifies any nodes that failed hydration (null result) and logs a warning
+                    // consistently against the exact type-partitioned staged set.
+                    const failedHydrationIds = recommendedEntities
+                        .filter((e) => {
+                        const isLabel = e.type === 'label';
+                        const eNorm = isLabel ? (0, curatorService_1.normalizeLabelId)(e.name) : (0, curatorService_1.normalizeArtistId)(e.name);
+                        return !stagedEntries.some((staged) => {
+                            if (staged.isLabel !== isLabel)
+                                return false;
+                            const entryKey = staged.pair[0];
+                            if (entryKey === e.id)
+                                return true;
+                            return isLabel
+                                ? (0, curatorService_1.normalizeLabelId)(entryKey) === eNorm
+                                : (0, isoCountries_1.isEntitySeedMatch)(eNorm, entryKey);
+                        });
+                    })
+                        .map((e) => e.name);
+                    const hydratedSuccessCount = recommendedEntities.length - failedHydrationIds.length;
+                    console.log(`[Curation Backend] Hydration complete. Success: ${hydratedSuccessCount}/${recommendedEntities.length} entities (${detailsCacheEntries.length} staged entries).`);
+                    if (failedHydrationIds.length > 0) {
+                        console.warn(`[Curation Backend] HYDRATION INCOMPLETE: ${failedHydrationIds.length} node(s) failed and will not be pre-cached: ${failedHydrationIds.join(', ')}`);
+                    }
+                    else {
+                        console.log(`[Curation Backend] All ${recommendedEntities.length} entities hydrated successfully: zero-miss compliance confirmed.`);
+                    }
+                    // Defense-in-Depth Primary-Seed Fail-Closed Abort (skipped strictly for context-aware zero-duplicate Bridges):
+                    if (!isContextAwareBridge) {
+                        for (const seed of artistList) {
+                            const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
+                            const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
+                            const stagedSeed = stagedEntries.find((staged) => !staged.isLabel &&
+                                (staged.pair[0] === canonicalSeedId ||
+                                    staged.pair[0] === seedNorm ||
+                                    (0, isoCountries_1.isEntitySeedMatch)(seedNorm, staged.pair[0])));
+                            const seedDetails = stagedSeed?.pair?.[1];
+                            if (!seedDetails || (!seedDetails._isReadOnly && !(0, cacheQualification_1.isCatalogVerifiedArtist)(seedDetails))) {
+                                throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${canonicalSeedId}" failed digital catalog verification (imageUrl=${seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${seedDetails?.itunesArtistId ?? 'null'}). Aborting curation and refunding tokens.`);
+                            }
+                        }
+                    }
+                    // QUALITY BASELINE: Surgical Graph Pruning
+                    // Any non-seed entity that completely failed text hydration (LLM could not
+                    // generate a bio/genre after all retries) is excised from the graph topology
+                    // right here, before the Roots Breakdown or any write-back. This prevents
+                    // hollow nodes from appearing in the Spiderweb or polluting the database.
+                    // Seeds are NOT pruned here: a missing seed causes a fatal throw below.
+                    const hydratedArtistNorms = new Set(stagedEntries.filter(s => !s.isLabel).map(s => (0, curatorService_1.normalizeArtistId)(s.pair[0])));
+                    const hydratedLabelNorms = new Set(stagedEntries.filter(s => s.isLabel).map(s => (0, curatorService_1.normalizeLabelId)(s.pair[0])));
+                    const seedNormSet = new Set(artistList.map((a) => (0, curatorService_1.normalizeArtistId)(a)));
+                    if (finalGraph.nodes) {
+                        const prunedIds = new Set();
+                        finalGraph.nodes = finalGraph.nodes.filter((node) => {
+                            const typeLower = (node.type || 'artist').toLowerCase();
+                            const isLabelNode = typeLower === 'label';
+                            const isStructural = !['artist', 'label'].includes(typeLower);
+                            const nodeNorm = isLabelNode ? (0, curatorService_1.normalizeLabelId)(node.id) : (0, curatorService_1.normalizeArtistId)(node.id);
+                            const isSeedNode = !isLabelNode && Array.from(seedNormSet).some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, nodeNorm));
+                            const isHydrated = isLabelNode
+                                ? hydratedLabelNorms.has(nodeNorm)
+                                : Array.from(hydratedArtistNorms).some((h) => h === nodeNorm || (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, h));
+                            if (!isHydrated && !isSeedNode && !isStructural) {
+                                console.warn(`[Quality Baseline] Surgically pruning unhydratable node from graph topology: ${node.id}`);
+                                prunedIds.add(node.id);
+                                return false;
+                            }
                             return true;
-                        return isLabel
-                            ? (0, curatorService_1.normalizeLabelId)(entryKey) === eNorm
-                            : (0, isoCountries_1.isEntitySeedMatch)(eNorm, entryKey);
-                    });
-                })
-                    .map((e) => e.name);
-                const hydratedSuccessCount = recommendedEntities.length - failedHydrationIds.length;
-                console.log(`[Curation Backend] Hydration complete. Success: ${hydratedSuccessCount}/${recommendedEntities.length} entities (${detailsCacheEntries.length} staged entries).`);
-                if (failedHydrationIds.length > 0) {
-                    console.warn(`[Curation Backend] HYDRATION INCOMPLETE: ${failedHydrationIds.length} node(s) failed and will not be pre-cached: ${failedHydrationIds.join(', ')}`);
-                }
-                else {
-                    console.log(`[Curation Backend] All ${recommendedEntities.length} entities hydrated successfully: zero-miss compliance confirmed.`);
-                }
-                // Defense-in-Depth Primary-Seed Fail-Closed Abort (skipped strictly for context-aware zero-duplicate Bridges):
-                if (!isContextAwareBridge) {
-                    for (const seed of artistList) {
-                        const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
-                        const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
-                        const stagedSeed = stagedEntries.find((staged) => !staged.isLabel &&
-                            (staged.pair[0] === canonicalSeedId ||
-                                staged.pair[0] === seedNorm ||
-                                (0, isoCountries_1.isEntitySeedMatch)(seedNorm, staged.pair[0])));
-                        const seedDetails = stagedSeed?.pair?.[1];
-                        if (!seedDetails || (!seedDetails._isReadOnly && !(0, cacheQualification_1.isCatalogVerifiedArtist)(seedDetails))) {
-                            throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${canonicalSeedId}" failed digital catalog verification (imageUrl=${seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${seedDetails?.itunesArtistId ?? 'null'}). Aborting curation and refunding tokens.`);
+                        });
+                        if (prunedIds.size > 0 && finalGraph.links) {
+                            finalGraph.links = finalGraph.links.filter((link) => {
+                                const srcId = typeof link.source === 'string' ? link.source : link.source?.id;
+                                const tgtId = typeof link.target === 'string' ? link.target : link.target?.id;
+                                return !prunedIds.has(srcId) && !prunedIds.has(tgtId);
+                            });
+                            console.log(`[Quality Baseline] Pruned ${prunedIds.size} hollow node(s) and their connections from the graph.`);
                         }
                     }
-                }
-                // QUALITY BASELINE: Surgical Graph Pruning
-                // Any non-seed entity that completely failed text hydration (LLM could not
-                // generate a bio/genre after all retries) is excised from the graph topology
-                // right here, before the Roots Breakdown or any write-back. This prevents
-                // hollow nodes from appearing in the Spiderweb or polluting the database.
-                // Seeds are NOT pruned here: a missing seed causes a fatal throw below.
-                const hydratedArtistNorms = new Set(stagedEntries.filter(s => !s.isLabel).map(s => (0, curatorService_1.normalizeArtistId)(s.pair[0])));
-                const hydratedLabelNorms = new Set(stagedEntries.filter(s => s.isLabel).map(s => (0, curatorService_1.normalizeLabelId)(s.pair[0])));
-                const seedNormSet = new Set(artistList.map((a) => (0, curatorService_1.normalizeArtistId)(a)));
-                if (finalGraph.nodes) {
-                    const prunedIds = new Set();
-                    finalGraph.nodes = finalGraph.nodes.filter((node) => {
-                        const typeLower = (node.type || 'artist').toLowerCase();
-                        const isLabelNode = typeLower === 'label';
-                        const isStructural = !['artist', 'label'].includes(typeLower);
-                        const nodeNorm = isLabelNode ? (0, curatorService_1.normalizeLabelId)(node.id) : (0, curatorService_1.normalizeArtistId)(node.id);
-                        const isSeedNode = !isLabelNode && Array.from(seedNormSet).some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, nodeNorm));
-                        const isHydrated = isLabelNode
-                            ? hydratedLabelNorms.has(nodeNorm)
-                            : Array.from(hydratedArtistNorms).some((h) => h === nodeNorm || (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, h));
-                        if (!isHydrated && !isSeedNode && !isStructural) {
-                            console.warn(`[Quality Baseline] Surgically pruning unhydratable node from graph topology: ${node.id}`);
-                            prunedIds.add(node.id);
-                            return false;
-                        }
-                        return true;
+                    // Option P2: Prune unverified clean Tier 4 non-seed peer artists & resulting orphan metadata/labels pre-Step-3
+                    const initialPeerCount = Array.isArray(finalGraph.nodes)
+                        ? finalGraph.nodes.filter((node) => {
+                            if ((node?.type || 'artist').toLowerCase() !== 'artist')
+                                return false;
+                            const nodeNorm = (0, curatorService_1.normalizeArtistId)(String(node?.id || ''));
+                            if (!nodeNorm)
+                                return false;
+                            return !Array.from(seedNormSet).some((s) => {
+                                const resolved = resolvedSeedNormMap.get(s);
+                                return s === nodeNorm || resolved === nodeNorm || (0, isoCountries_1.isEntitySeedMatch)(s, nodeNorm);
+                            });
+                        }).length
+                        : 0;
+                    p2Result = pruneUnverifiedPeerArtistsFromGraph({
+                        finalGraph,
+                        detailsCacheEntries,
+                        stagedEntries,
+                        recommendedEntities,
+                        seedNorms: artistList.map((a) => (0, curatorService_1.normalizeArtistId)(a)),
+                        resolvedSeedNormMap,
                     });
-                    if (prunedIds.size > 0 && finalGraph.links) {
-                        finalGraph.links = finalGraph.links.filter((link) => {
-                            const srcId = typeof link.source === 'string' ? link.source : link.source?.id;
-                            const tgtId = typeof link.target === 'string' ? link.target : link.target?.id;
-                            return !prunedIds.has(srcId) && !prunedIds.has(tgtId);
-                        });
-                        console.log(`[Quality Baseline] Pruned ${prunedIds.size} hollow node(s) and their connections from the graph.`);
+                    if (p2Result.prunedPeerIds.length > 0) {
+                        console.log(`[Quality Baseline] [Option P2] Pruned ${p2Result.prunedPeerIds.length} unverified peer artist(s) [${p2Result.prunedPeerIds.join(', ')}] and ${p2Result.prunedOrphanIds.length} orphaned node(s) before Step 3${p2Result.floorCapped ? ' (floor-capped >= 2 artists)' : ''}.`);
+                        if (initialPeerCount > 0 && (p2Result.prunedPeerIds.length >= 2 || p2Result.prunedPeerIds.length / initialPeerCount >= 0.20)) {
+                            const capStagedIds = stagedEntries
+                                .filter((s) => !s.isLabel && s.isPerArtistCapReached)
+                                .map((s) => String(s.pair[0] || '').trim())
+                                .filter(Boolean);
+                            const capPrunedIds = [];
+                            const cleanMissPrunedIds = [];
+                            for (const peerId of p2Result.prunedPeerIds) {
+                                const peerNorm = (0, curatorService_1.normalizeArtistId)(peerId);
+                                const isCapPruned = capStagedIds.some((cid) => cid === peerId || (0, curatorService_1.normalizeArtistId)(cid) === peerNorm || (0, isoCountries_1.isEntitySeedMatch)(peerNorm, cid));
+                                if (isCapPruned) {
+                                    capPrunedIds.push(peerId);
+                                }
+                                else {
+                                    cleanMissPrunedIds.push(peerId);
+                                }
+                            }
+                            const survivingPeers = Math.max(0, initialPeerCount - p2Result.prunedPeerIds.length);
+                            const pruneRatioPct = Math.round((p2Result.prunedPeerIds.length / initialPeerCount) * 100);
+                            console.warn(`[Quality Baseline] [High Peer Prune Alert] Pruned ${p2Result.prunedPeerIds.length}/${initialPeerCount} Phase 1 peer artist(s) (${pruneRatioPct}%, surviving=${survivingPeers}; perArtistCap=[${capPrunedIds.join(', ') || 'none'}]; cleanMiss=[${cleanMissPrunedIds.join(', ') || 'none'}]).`);
+                        }
                     }
-                }
-                // Option P2: Prune unverified clean Tier 4 non-seed peer artists & resulting orphan metadata/labels pre-Step-3
-                const initialPeerCount = Array.isArray(finalGraph.nodes)
-                    ? finalGraph.nodes.filter((node) => {
-                        if ((node?.type || 'artist').toLowerCase() !== 'artist')
-                            return false;
-                        const nodeNorm = (0, curatorService_1.normalizeArtistId)(String(node?.id || ''));
-                        if (!nodeNorm)
-                            return false;
-                        return !Array.from(seedNormSet).some((s) => {
-                            const resolved = resolvedSeedNormMap.get(s);
-                            return s === nodeNorm || resolved === nodeNorm || (0, isoCountries_1.isEntitySeedMatch)(s, nodeNorm);
-                        });
-                    }).length
-                    : 0;
-                const p2Result = pruneUnverifiedPeerArtistsFromGraph({
-                    finalGraph,
-                    detailsCacheEntries,
-                    stagedEntries,
-                    recommendedEntities,
-                    seedNorms: artistList.map((a) => (0, curatorService_1.normalizeArtistId)(a)),
-                    resolvedSeedNormMap,
-                });
-                if (p2Result.prunedPeerIds.length > 0) {
-                    console.log(`[Quality Baseline] [Option P2] Pruned ${p2Result.prunedPeerIds.length} unverified peer artist(s) [${p2Result.prunedPeerIds.join(', ')}] and ${p2Result.prunedOrphanIds.length} orphaned node(s) before Step 3${p2Result.floorCapped ? ' (floor-capped >= 2 artists)' : ''}.`);
-                    if (initialPeerCount > 0 && (p2Result.prunedPeerIds.length >= 2 || p2Result.prunedPeerIds.length / initialPeerCount >= 0.20)) {
-                        const capStagedIds = stagedEntries
-                            .filter((s) => !s.isLabel && s.isPerArtistCapReached)
-                            .map((s) => String(s.pair[0] || '').trim())
-                            .filter(Boolean);
-                        const capPrunedIds = [];
-                        const cleanMissPrunedIds = [];
-                        for (const peerId of p2Result.prunedPeerIds) {
-                            const peerNorm = (0, curatorService_1.normalizeArtistId)(peerId);
-                            const isCapPruned = capStagedIds.some((cid) => cid === peerId || (0, curatorService_1.normalizeArtistId)(cid) === peerNorm || (0, isoCountries_1.isEntitySeedMatch)(peerNorm, cid));
-                            if (isCapPruned) {
-                                capPrunedIds.push(peerId);
+                    // Post-Option-P2 Bridge Flank Integrity check & bounded Clean Bridge Re-Roll decision
+                    if (isContextAwareBridge && flankingBridgeContext && !isDirectConnectionBridge) {
+                        const step2ArtistRewriteMap = new Map();
+                        const step2LabelRewriteMap = new Map();
+                        for (const rec of recommendedEntities) {
+                            if (!rec?.originalNodeId || !rec?.id || rec.originalNodeId === rec.id)
+                                continue;
+                            if (rec.type === 'label') {
+                                step2LabelRewriteMap.set(String(rec.originalNodeId), String(rec.id));
+                                step2LabelRewriteMap.set((0, curatorService_1.normalizeLabelId)(rec.originalNodeId), (0, curatorService_1.normalizeLabelId)(rec.id));
                             }
                             else {
-                                cleanMissPrunedIds.push(peerId);
+                                step2ArtistRewriteMap.set(String(rec.originalNodeId), String(rec.id));
+                                step2ArtistRewriteMap.set((0, curatorService_1.normalizeArtistId)(rec.originalNodeId), (0, curatorService_1.normalizeArtistId)(rec.id));
                             }
                         }
-                        const survivingPeers = Math.max(0, initialPeerCount - p2Result.prunedPeerIds.length);
-                        const pruneRatioPct = Math.round((p2Result.prunedPeerIds.length / initialPeerCount) * 100);
-                        console.warn(`[Quality Baseline] [High Peer Prune Alert] Pruned ${p2Result.prunedPeerIds.length}/${initialPeerCount} Phase 1 peer artist(s) (${pruneRatioPct}%, surviving=${survivingPeers}; perArtistCap=[${capPrunedIds.join(', ') || 'none'}]; cleanMiss=[${cleanMissPrunedIds.join(', ') || 'none'}]).`);
+                        const flankIntegrity = detectSeveredBridgeFlanks({
+                            survivingNodes: finalGraph.nodes || [],
+                            pendingBridgeCrossSceneLinks,
+                            leftSceneId: flankingBridgeContext.leftScene.sceneId,
+                            rightSceneId: flankingBridgeContext.rightScene.sceneId,
+                            targetSceneId,
+                            artistIdRewriteMap: step2ArtistRewriteMap,
+                            labelIdRewriteMap: step2LabelRewriteMap,
+                        });
+                        const survivingArtistNodes = (finalGraph.nodes || []).filter((n) => (n?.type || 'artist').toLowerCase() === 'artist');
+                        const survivingArtistCount = survivingArtistNodes.length;
+                        const shouldReroll = bridgeDraftAttempt === 1 &&
+                            p2Result.prunedPeerIds.length > 0 &&
+                            (flankIntegrity.severedFlankSceneIds.length > 0 ||
+                                (survivingArtistCount === 0 && flankingBridgeContext.existingSharedArtists.length === 0));
+                        console.log(`[Elastic Bridge Flank Integrity] ${JSON.stringify({
+                            sceneId: targetSceneId,
+                            attempt: bridgeDraftAttempt,
+                            prunedPeerIds: p2Result.prunedPeerIds,
+                            prunedAnchorBridgeIds: flankIntegrity.prunedAnchorBridgeIds,
+                            survivingArtistCount,
+                            anchoredFlankSceneIds: flankIntegrity.anchoredFlankSceneIds,
+                            severedFlankSceneIds: flankIntegrity.severedFlankSceneIds,
+                            willReroll: shouldReroll,
+                        })}`);
+                        if (shouldReroll) {
+                            attempt1Snapshot = {
+                                finalGraph,
+                                recommendedEntities,
+                                detailsCacheEntries,
+                                stagedEntries,
+                                skipTier1LabelKeys,
+                                pendingBridgeCrossSceneLinks,
+                                isDirectConnectionBridge,
+                                bridgeOutcomeHint,
+                                bridgeCorridorRationale,
+                                directConnectionReason,
+                                p2Result,
+                                anchoredFlankCount: flankIntegrity.anchoredFlankSceneIds.length,
+                                survivingArtistCount,
+                            };
+                            const survivingNodeIdSet = new Set((finalGraph.nodes || []).map((n) => String(n?.id || '')).filter(Boolean));
+                            const survivingArtistNormSet = new Set(survivingArtistNodes.map((n) => (0, curatorService_1.normalizeArtistId)(String(n?.id || ''))).filter(Boolean));
+                            const survivingLabelNormSet = new Set((finalGraph.nodes || [])
+                                .filter((n) => String(n?.type || '').toLowerCase() === 'label')
+                                .map((n) => (0, curatorService_1.normalizeLabelId)(String(n?.id || '')))
+                                .filter(Boolean));
+                            // Seed reuse map STRICTLY with verified, surviving Attempt 1 entities (never pruned/unverified)
+                            attempt1VerifiedReuseMap.clear();
+                            for (const staged of stagedEntries) {
+                                const entryKey = String(staged?.pair?.[0] || '').trim();
+                                const entryDetails = staged?.pair?.[1];
+                                if (!entryKey || !entryDetails)
+                                    continue;
+                                if (staged.isLabel) {
+                                    const normL = (0, curatorService_1.normalizeLabelId)(entryKey);
+                                    const survives = survivingNodeIdSet.has(entryKey) || survivingLabelNormSet.has(normL);
+                                    if (survives && (0, cacheQualification_1.isFullyQualifiedEntityProfile)(entryDetails, true, null, { requireMembersAndPeers: true })) {
+                                        const payload = { canonicalId: entryKey, details: entryDetails, isLabel: true, hadExistingCachedDoc: true };
+                                        attempt1VerifiedReuseMap.set(entryKey, payload);
+                                        if (normL)
+                                            attempt1VerifiedReuseMap.set(normL, payload);
+                                    }
+                                }
+                                else {
+                                    const normA = (0, curatorService_1.normalizeArtistId)(entryKey);
+                                    const survives = survivingNodeIdSet.has(entryKey) || survivingArtistNormSet.has(normA);
+                                    if (survives && (0, cacheQualification_1.isCatalogVerifiedArtist)(entryDetails)) {
+                                        const payload = { canonicalId: entryKey, details: entryDetails, isLabel: false, hadExistingCachedDoc: true };
+                                        attempt1VerifiedReuseMap.set(entryKey, payload);
+                                        if (normA)
+                                            attempt1VerifiedReuseMap.set(normA, payload);
+                                    }
+                                }
+                            }
+                            const resolvePrunedLabel = (prunedId) => {
+                                const rec = recommendedEntities.find((r) => r?.id === prunedId ||
+                                    r?.originalNodeId === prunedId ||
+                                    (0, curatorService_1.normalizeArtistId)(String(r?.id || '')) === (0, curatorService_1.normalizeArtistId)(prunedId));
+                                if (rec?.name)
+                                    return String(rec.name).trim();
+                                return (0, curatorService_1.titleCaseArtistId)((0, isoCountries_1.stripCountrySlug)(prunedId));
+                            };
+                            const prunedArtistNames = Array.from(new Set(p2Result.prunedPeerIds.map(resolvePrunedLabel).filter(Boolean)));
+                            const survivingPreviousArtistNames = Array.from(new Set(survivingArtistNodes
+                                .map((n) => String(n?.label || '').trim() || (0, curatorService_1.titleCaseArtistId)((0, isoCountries_1.stripCountrySlug)(String(n?.id || ''))))
+                                .filter(Boolean)));
+                            const nextExcludedCanonicalIds = new Set(flankingBridgeContext.excludedCanonicalIds || []);
+                            for (const pid of p2Result.prunedPeerIds) {
+                                nextExcludedCanonicalIds.add(pid);
+                                const normP = (0, curatorService_1.normalizeArtistId)(pid);
+                                if (normP)
+                                    nextExcludedCanonicalIds.add(normP);
+                                const bareP = (0, isoCountries_1.stripCountrySlug)(normP);
+                                if (bareP)
+                                    nextExcludedCanonicalIds.add(bareP);
+                            }
+                            const nextExcludedDisplayNames = Array.from(new Set([...(flankingBridgeContext.excludedDisplayNames || []), ...prunedArtistNames]));
+                            activeRerollBridgeContext = {
+                                ...flankingBridgeContext,
+                                excludedCanonicalIds: Array.from(nextExcludedCanonicalIds),
+                                excludedDisplayNames: nextExcludedDisplayNames,
+                                priorFailedDraftContext: {
+                                    prunedArtistNames,
+                                    severedFlankSceneIds: flankIntegrity.severedFlankSceneIds,
+                                    survivingPreviousArtistNames,
+                                },
+                            };
+                            continue;
+                        }
+                        if (bridgeDraftAttempt > 1 && attempt1Snapshot) {
+                            const attempt2Snapshot = {
+                                finalGraph,
+                                recommendedEntities,
+                                detailsCacheEntries,
+                                stagedEntries,
+                                skipTier1LabelKeys,
+                                pendingBridgeCrossSceneLinks,
+                                isDirectConnectionBridge,
+                                bridgeOutcomeHint,
+                                bridgeCorridorRationale,
+                                directConnectionReason,
+                                p2Result,
+                                anchoredFlankCount: flankIntegrity.anchoredFlankSceneIds.length,
+                                survivingArtistCount,
+                            };
+                            const { selectedAttempt } = selectWinningBridgeDraft(attempt1Snapshot, attempt2Snapshot);
+                            console.log(`[Elastic Bridge Re-Roll Decision] Selected Attempt ${selectedAttempt} (Attempt 1: ${attempt1Snapshot.anchoredFlankCount} flank(s), ${attempt1Snapshot.survivingArtistCount} artist(s) | Attempt 2: ${attempt2Snapshot.anchoredFlankCount} flank(s), ${attempt2Snapshot.survivingArtistCount} artist(s)).`);
+                            if (selectedAttempt === 1) {
+                                finalGraph = attempt1Snapshot.finalGraph;
+                                recommendedEntities = attempt1Snapshot.recommendedEntities;
+                                detailsCacheEntries = attempt1Snapshot.detailsCacheEntries;
+                                stagedEntries = attempt1Snapshot.stagedEntries;
+                                skipTier1LabelKeys = attempt1Snapshot.skipTier1LabelKeys;
+                                pendingBridgeCrossSceneLinks = attempt1Snapshot.pendingBridgeCrossSceneLinks;
+                                isDirectConnectionBridge = attempt1Snapshot.isDirectConnectionBridge;
+                                bridgeOutcomeHint = attempt1Snapshot.bridgeOutcomeHint;
+                                bridgeCorridorRationale = attempt1Snapshot.bridgeCorridorRationale;
+                                directConnectionReason = attempt1Snapshot.directConnectionReason;
+                                p2Result = attempt1Snapshot.p2Result;
+                            }
+                        }
+                        break;
                     }
-                }
+                    break;
+                } // end bridgeDraftAttempt loop
                 const failClosedDecision = isContextAwareBridge
                     ? { shouldAbort: false, errorCode: undefined, reason: '' }
                     : evaluatePostHydrationFailClosedGate({

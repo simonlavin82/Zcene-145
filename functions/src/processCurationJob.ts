@@ -806,6 +806,177 @@ export function remapAndPruneBridgeAfterStep2(params: {
   };
 }
 
+export interface BridgeFlankIntegrityResult {
+  survivingAnchorLinks: CrossSceneLink[];
+  anchoredFlankSceneIds: string[];
+  severedFlankSceneIds: string[];
+  prunedAnchorBridgeIds: string[];
+}
+
+/**
+ * Checks whether both outer flanking scenes remain anchored to surviving Bridge entities
+ * after Step 2 hydration / Option P2 pruning. Accounts for Step 2 canonical ID re-keying
+ * (e.g. leading-"The" re-keys via artistIdRewriteMap / labelIdRewriteMap) so valid re-keyed
+ * anchors are never misclassified as severed flanks.
+ */
+export function detectSeveredBridgeFlanks(params: {
+  survivingNodes: any[];
+  pendingBridgeCrossSceneLinks: CrossSceneLink[];
+  leftSceneId: string;
+  rightSceneId: string;
+  targetSceneId: string;
+  artistIdRewriteMap?: Map<string, string>;
+  labelIdRewriteMap?: Map<string, string>;
+}): BridgeFlankIntegrityResult {
+  const {
+    survivingNodes,
+    pendingBridgeCrossSceneLinks,
+    leftSceneId,
+    rightSceneId,
+    targetSceneId,
+    artistIdRewriteMap,
+    labelIdRewriteMap,
+  } = params;
+
+  const survivingArtistExact = new Set<string>();
+  const survivingArtistNorm = new Set<string>();
+  const survivingArtistBareNoThe = new Set<string>();
+  const survivingArtistIsosByBareNoThe = new Map<string, Set<string>>();
+  const survivingLabelNorm = new Set<string>();
+
+  for (const node of survivingNodes || []) {
+    if (!node || !node.id) continue;
+    const rawId = String(node.id);
+    const typeLower = String(node.type || "artist").toLowerCase();
+    if (typeLower === "label") {
+      const normL = normalizeLabelId(rawId);
+      if (normL) survivingLabelNorm.add(normL);
+      continue;
+    }
+    if (typeLower !== "artist") continue;
+    survivingArtistExact.add(rawId);
+    const normA = normalizeArtistId(rawId);
+    if (normA) survivingArtistNorm.add(normA);
+    const bare = stripCountrySlug(normA);
+    const bareNoThe = stripLeadingTheFromSlug(bare);
+    if (bareNoThe) {
+      survivingArtistBareNoThe.add(bareNoThe);
+      const iso = extractTrailingCountryIso(normA);
+      if (iso) {
+        let isoSet = survivingArtistIsosByBareNoThe.get(bareNoThe);
+        if (!isoSet) {
+          isoSet = new Set<string>();
+          survivingArtistIsosByBareNoThe.set(bareNoThe, isoSet);
+        }
+        isoSet.add(iso);
+      }
+    }
+  }
+
+  const expandCandidates = (rawCanonId: string): string[] => {
+    const clean = stripSceneNamespace(rawCanonId || "");
+    const cands = new Set<string>();
+    if (!clean) return [];
+    cands.add(clean);
+    const normA = normalizeArtistId(clean);
+    const normL = normalizeLabelId(clean);
+    if (normA) cands.add(normA);
+    if (normL) cands.add(normL);
+
+    const addFromMap = (map: Map<string, string> | undefined, key: string) => {
+      if (!map || !key) return;
+      const forward = map.get(key);
+      if (forward) cands.add(forward);
+      for (const [k, v] of map.entries()) {
+        if (v === key) cands.add(k);
+        if (k === key) cands.add(v);
+      }
+    };
+    addFromMap(artistIdRewriteMap, clean);
+    addFromMap(artistIdRewriteMap, normA);
+    addFromMap(labelIdRewriteMap, clean);
+    addFromMap(labelIdRewriteMap, normL);
+    return Array.from(cands);
+  };
+
+  const doesBridgeEntitySurvive = (rawCanonId: string): boolean => {
+    const candidates = expandCandidates(rawCanonId);
+    for (const cand of candidates) {
+      if (survivingArtistExact.has(cand)) return true;
+      const normA = normalizeArtistId(cand);
+      if (normA && survivingArtistNorm.has(normA)) return true;
+      const normL = normalizeLabelId(cand);
+      if (normL && survivingLabelNorm.has(normL)) return true;
+      const bare = stripCountrySlug(normA);
+      const bareNoThe = stripLeadingTheFromSlug(bare);
+      if (bareNoThe && survivingArtistBareNoThe.has(bareNoThe)) {
+        const candIso = extractTrailingCountryIso(normA);
+        const isoSet = survivingArtistIsosByBareNoThe.get(bareNoThe);
+        if (!candIso || !isoSet || isoSet.size === 0) return true;
+        for (const existingIso of isoSet) {
+          if (areCountryIsosCompatible(candIso, existingIso)) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const survivingAnchorLinks: CrossSceneLink[] = [];
+  const prunedAnchorBridgeIdsSet = new Set<string>();
+  const anchoredFlanksSet = new Set<string>();
+
+  for (const link of pendingBridgeCrossSceneLinks || []) {
+    if (!link) continue;
+    const isSourceBridge = link.sourceSceneId === targetSceneId;
+    const isTargetBridge = link.targetSceneId === targetSceneId;
+    if (!isSourceBridge && !isTargetBridge) continue;
+
+    const bridgeCanonId = isSourceBridge ? link.sourceCanonicalId : link.targetCanonicalId;
+    const flankSceneId = isSourceBridge ? link.targetSceneId : link.sourceSceneId;
+    if (doesBridgeEntitySurvive(bridgeCanonId)) {
+      survivingAnchorLinks.push(link);
+      if (flankSceneId === leftSceneId || flankSceneId === rightSceneId) {
+        anchoredFlanksSet.add(flankSceneId);
+      }
+    } else if (bridgeCanonId) {
+      prunedAnchorBridgeIdsSet.add(stripSceneNamespace(bridgeCanonId));
+    }
+  }
+
+  const flankOrder = [leftSceneId, rightSceneId].filter(Boolean);
+  const anchoredFlankSceneIds = flankOrder.filter((fid) => anchoredFlanksSet.has(fid));
+  const severedFlankSceneIds = flankOrder.filter((fid) => !anchoredFlanksSet.has(fid));
+
+  return {
+    survivingAnchorLinks,
+    anchoredFlankSceneIds,
+    severedFlankSceneIds,
+    prunedAnchorBridgeIds: Array.from(prunedAnchorBridgeIdsSet),
+  };
+}
+
+/**
+ * Non-regressive winner selector between Attempt 1 and Attempt 2 Clean Bridge Re-Roll drafts.
+ */
+export function selectWinningBridgeDraft<T extends {
+  anchoredFlankCount: number;
+  survivingArtistCount: number;
+}>(attempt1: T, attempt2: T): { winner: T; selectedAttempt: 1 | 2 } {
+  if (attempt2.survivingArtistCount === 0 && attempt1.survivingArtistCount > 0) {
+    return { winner: attempt1, selectedAttempt: 1 };
+  }
+  if (attempt2.anchoredFlankCount > attempt1.anchoredFlankCount) {
+    return { winner: attempt2, selectedAttempt: 2 };
+  }
+  if (
+    attempt2.anchoredFlankCount === attempt1.anchoredFlankCount &&
+    attempt2.survivingArtistCount >= attempt1.survivingArtistCount
+  ) {
+    return { winner: attempt2, selectedAttempt: 2 };
+  }
+  return { winner: attempt1, selectedAttempt: 1 };
+}
+
 /**
  * Computes net-new crossover artists/labels vs. duplicated sibling acts for Bridge Scene Step 3.
  */
@@ -3144,6 +3315,144 @@ export const processCurationJob = onDocumentCreated({
           })
           .join('::');
 
+        // Bounded Clean Bridge Re-Roll state (max 1 re-roll when Option P2 severs a flanking anchor)
+        const MAX_BRIDGE_POST_P2_REROLLS = 1;
+        const maxBridgeDraftAttempts = isContextAwareBridge ? 1 + MAX_BRIDGE_POST_P2_REROLLS : 1;
+        const attempt1VerifiedReuseMap = new Map<
+          string,
+          { canonicalId: string; details: any; isLabel: boolean; hadExistingCachedDoc: boolean }
+        >();
+        const lookupAttempt1VerifiedReuse = (
+          candidateId: string,
+          isLabel: boolean,
+          expectedIso: string | null
+        ): { canonicalId: string; details: any; isLabel: boolean; hadExistingCachedDoc: boolean } | null => {
+          const direct = attempt1VerifiedReuseMap.get(candidateId);
+          if (direct && direct.isLabel === isLabel) return direct;
+          const normKey = isLabel ? normalizeLabelId(candidateId) : normalizeArtistId(candidateId);
+          const byNorm = attempt1VerifiedReuseMap.get(normKey);
+          if (byNorm && byNorm.isLabel === isLabel) return byNorm;
+          if (!isLabel) {
+            const bareNoThe = stripLeadingTheFromSlug(stripCountrySlug(normKey));
+            if (bareNoThe) {
+              for (const entry of attempt1VerifiedReuseMap.values()) {
+                if (entry.isLabel) continue;
+                const entryBareNoThe = stripLeadingTheFromSlug(stripCountrySlug(normalizeArtistId(entry.canonicalId)));
+                if (entryBareNoThe !== bareNoThe) continue;
+                const entryIso = extractTrailingCountryIso(entry.canonicalId);
+                if (!expectedIso || !entryIso || areCountryIsosCompatible(expectedIso, entryIso)) {
+                  return entry;
+                }
+              }
+            }
+          }
+          return null;
+        };
+
+        let recommendedEntities: any[] = [];
+        let detailsCacheEntries: [string, any][] = [];
+        let skipTier1LabelKeys = new Set<string>();
+        let stagedEntries: Array<{
+          isLabel: boolean;
+          pair: [string, any];
+          isTransientScrapeFailure?: boolean;
+          isPerArtistCapReached?: boolean;
+        }> = [];
+        let p2Result: ReturnType<typeof pruneUnverifiedPeerArtistsFromGraph> = {
+          prunedPeerIds: [],
+          prunedOrphanIds: [],
+          floorCapped: false,
+          survivingVerifiedArtistCount: 0,
+          unverifiedRemainingArtistIds: [],
+        };
+        let attempt1Snapshot: {
+          finalGraph: any;
+          recommendedEntities: any[];
+          detailsCacheEntries: [string, any][];
+          stagedEntries: typeof stagedEntries;
+          skipTier1LabelKeys: Set<string>;
+          pendingBridgeCrossSceneLinks: CrossSceneLink[];
+          isDirectConnectionBridge: boolean;
+          bridgeOutcomeHint: 'populated' | 'direct_connection' | 'no_bridge';
+          bridgeCorridorRationale: string | undefined;
+          directConnectionReason: string | undefined;
+          p2Result: typeof p2Result;
+          anchoredFlankCount: number;
+          survivingArtistCount: number;
+        } | null = null;
+        let activeRerollBridgeContext: FlankingBridgeRosterContext | undefined = undefined;
+
+        for (let bridgeDraftAttempt = 1; bridgeDraftAttempt <= maxBridgeDraftAttempts; bridgeDraftAttempt++) {
+          if (bridgeDraftAttempt > 1) {
+            if (!activeRerollBridgeContext) break;
+            try {
+              console.log(
+                `[Elastic Bridge Re-Roll] Launching clean Attempt ${bridgeDraftAttempt} Phase 1 with ${activeRerollBridgeContext.priorFailedDraftContext?.prunedArtistNames?.length || 0} pruned artist(s) blacklisted...`
+              );
+              const rerollTopo = await resolveSceneTopologyBackend({
+                db,
+                artistList,
+                filters: inputPayload.filters || {},
+                seedNamesMap,
+                disambiguationHints: disambigHintsMap,
+                disambiguationGenres: disambigGenresMap,
+                isBridgeScene: true,
+                elasticBridgeContext: activeRerollBridgeContext,
+                usageCollector,
+              });
+              await checkpointPartialApiUsage();
+              finalGraph = rerollTopo.finalGraph;
+              pendingBridgeCrossSceneLinks = Array.isArray(rerollTopo.bridgeCrossSceneLinks)
+                ? rerollTopo.bridgeCrossSceneLinks
+                : [];
+              bridgeOutcomeHint = rerollTopo.bridgeOutcomeHint || 'populated';
+              bridgeCorridorRationale = rerollTopo.corridorRationale;
+              isDirectConnectionBridge = Boolean(rerollTopo.isDirectConnection);
+              directConnectionReason = rerollTopo.directConnectionReason;
+              const rerollArtistCount = Array.isArray(finalGraph?.nodes)
+                ? finalGraph.nodes.filter((n: any) => (n?.type || 'artist') === 'artist').length
+                : 0;
+              if (isDirectConnectionBridge || rerollArtistCount === 0) {
+                if (attempt1Snapshot && attempt1Snapshot.survivingArtistCount > 0) {
+                  console.warn(
+                    `[Elastic Bridge Re-Roll Decision] Attempt 2 produced 0 artists; retaining Attempt 1 snapshot (${attempt1Snapshot.survivingArtistCount} artists, ${attempt1Snapshot.anchoredFlankCount} anchored flank(s)).`
+                  );
+                  finalGraph = attempt1Snapshot.finalGraph;
+                  recommendedEntities = attempt1Snapshot.recommendedEntities;
+                  detailsCacheEntries = attempt1Snapshot.detailsCacheEntries;
+                  stagedEntries = attempt1Snapshot.stagedEntries;
+                  skipTier1LabelKeys = attempt1Snapshot.skipTier1LabelKeys;
+                  pendingBridgeCrossSceneLinks = attempt1Snapshot.pendingBridgeCrossSceneLinks;
+                  isDirectConnectionBridge = attempt1Snapshot.isDirectConnectionBridge;
+                  bridgeOutcomeHint = attempt1Snapshot.bridgeOutcomeHint;
+                  bridgeCorridorRationale = attempt1Snapshot.bridgeCorridorRationale;
+                  directConnectionReason = attempt1Snapshot.directConnectionReason;
+                  p2Result = attempt1Snapshot.p2Result;
+                }
+                break;
+              }
+              inferNodeOriginsFromCountryLinks(finalGraph.nodes, finalGraph.links);
+            } catch (rerollErr: any) {
+              console.warn(
+                `[Elastic Bridge Re-Roll Decision] Attempt 2 failed (${rerollErr?.message || rerollErr}); retaining Attempt 1 snapshot.`
+              );
+              if (attempt1Snapshot) {
+                finalGraph = attempt1Snapshot.finalGraph;
+                recommendedEntities = attempt1Snapshot.recommendedEntities;
+                detailsCacheEntries = attempt1Snapshot.detailsCacheEntries;
+                stagedEntries = attempt1Snapshot.stagedEntries;
+                skipTier1LabelKeys = attempt1Snapshot.skipTier1LabelKeys;
+                pendingBridgeCrossSceneLinks = attempt1Snapshot.pendingBridgeCrossSceneLinks;
+                isDirectConnectionBridge = attempt1Snapshot.isDirectConnectionBridge;
+                bridgeOutcomeHint = attempt1Snapshot.bridgeOutcomeHint;
+                bridgeCorridorRationale = attempt1Snapshot.bridgeCorridorRationale;
+                directConnectionReason = attempt1Snapshot.directConnectionReason;
+                p2Result = attempt1Snapshot.p2Result;
+              }
+              break;
+            }
+          }
+
         // [Pre-Hydration ID Standardization Removed]
         // executeCurationPipeline already correctly assigns canonical slugged IDs (e.g. 'buggin-us')
         // to both the node AND its links. Muting it here prevents disconnected spiderwebs.
@@ -3227,7 +3536,7 @@ export const processCurationJob = onDocumentCreated({
           };
         };
 
-        const recommendedEntities = finalGraph.nodes.filter((n: any) =>
+        recommendedEntities = finalGraph.nodes.filter((n: any) =>
           n.type === 'artist' || n.type === 'label'
         ).map((n: any) => {
           const norm = normalizeArtistId(n.id);
@@ -3308,14 +3617,9 @@ export const processCurationJob = onDocumentCreated({
 
         console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e: any) => `${e.name} (${e.type})`));
 
-        const detailsCacheEntries: [string, any][] = [];
-        const skipTier1LabelKeys = new Set<string>();
-        const stagedEntries: Array<{
-          isLabel: boolean;
-          pair: [string, any];
-          isTransientScrapeFailure?: boolean;
-          isPerArtistCapReached?: boolean;
-        }> = [];
+        detailsCacheEntries = [];
+        skipTier1LabelKeys = new Set<string>();
+        stagedEntries = [];
 
         // Fetch details in concurrency chunks of 3 to respect the 15 RPM Gemini limit
         // (1 text + 1 image req per node = ~6 requests per batch)
@@ -3369,6 +3673,29 @@ export const processCurationJob = onDocumentCreated({
               const resolvedGenreHint = entitySeedLock?.genre || entityObj.genre || null;
 
               let hadExistingCachedDoc = false;
+              if (bridgeDraftAttempt > 1 && attempt1VerifiedReuseMap.size > 0) {
+                const probeExpectedIso = !isLabel
+                  ? resolveCanonicalNodeCountryIso({
+                      entityId: artistNormId,
+                      displayName: rawName,
+                      explicitIso: entitySeedLock?.countryIso,
+                      originHint: entitySeedLock?.origin || entityObj.origin || null,
+                    })
+                  : null;
+                const reused = lookupAttempt1VerifiedReuse(artistNormId, isLabel, probeExpectedIso);
+                if (
+                  reused &&
+                  (!isLabel || doesLabelProfileMatchSceneContext(reused.details, entityObj.connectedArtists, entityObj.connectedGenres))
+                ) {
+                  artistNormId = reused.canonicalId;
+                  entityObj.id = reused.canonicalId;
+                  console.log(`[Curation Backend] [Bridge Re-Roll Cache Hit] Reusing Attempt 1 verified entity: ${artistNormId}`);
+                  return {
+                    isLabel,
+                    pair: [reused.canonicalId, { ...reused.details }] as [string, any],
+                  };
+                }
+              }
               if (!isLabel) {
   try {
                   const baseNormId = normalizeArtistId(stripCountrySlug(rawName, expectedNodeIso || resolvedOriginHint)); // without country suffix
@@ -4035,7 +4362,7 @@ export const processCurationJob = onDocumentCreated({
               });
             }).length
           : 0;
-        const p2Result = pruneUnverifiedPeerArtistsFromGraph({
+        p2Result = pruneUnverifiedPeerArtistsFromGraph({
           finalGraph,
           detailsCacheEntries,
           stagedEntries,
@@ -4072,6 +4399,191 @@ export const processCurationJob = onDocumentCreated({
             );
           }
         }
+
+        // Post-Option-P2 Bridge Flank Integrity check & bounded Clean Bridge Re-Roll decision
+        if (isContextAwareBridge && flankingBridgeContext && !isDirectConnectionBridge) {
+          const step2ArtistRewriteMap = new Map<string, string>();
+          const step2LabelRewriteMap = new Map<string, string>();
+          for (const rec of recommendedEntities) {
+            if (!rec?.originalNodeId || !rec?.id || rec.originalNodeId === rec.id) continue;
+            if (rec.type === 'label') {
+              step2LabelRewriteMap.set(String(rec.originalNodeId), String(rec.id));
+              step2LabelRewriteMap.set(normalizeLabelId(rec.originalNodeId), normalizeLabelId(rec.id));
+            } else {
+              step2ArtistRewriteMap.set(String(rec.originalNodeId), String(rec.id));
+              step2ArtistRewriteMap.set(normalizeArtistId(rec.originalNodeId), normalizeArtistId(rec.id));
+            }
+          }
+          const flankIntegrity = detectSeveredBridgeFlanks({
+            survivingNodes: finalGraph.nodes || [],
+            pendingBridgeCrossSceneLinks,
+            leftSceneId: flankingBridgeContext.leftScene.sceneId,
+            rightSceneId: flankingBridgeContext.rightScene.sceneId,
+            targetSceneId,
+            artistIdRewriteMap: step2ArtistRewriteMap,
+            labelIdRewriteMap: step2LabelRewriteMap,
+          });
+          const survivingArtistNodes = (finalGraph.nodes || []).filter(
+            (n: any) => (n?.type || 'artist').toLowerCase() === 'artist'
+          );
+          const survivingArtistCount = survivingArtistNodes.length;
+          const shouldReroll =
+            bridgeDraftAttempt === 1 &&
+            p2Result.prunedPeerIds.length > 0 &&
+            (flankIntegrity.severedFlankSceneIds.length > 0 ||
+              (survivingArtistCount === 0 && flankingBridgeContext.existingSharedArtists.length === 0));
+
+          console.log(
+            `[Elastic Bridge Flank Integrity] ${JSON.stringify({
+              sceneId: targetSceneId,
+              attempt: bridgeDraftAttempt,
+              prunedPeerIds: p2Result.prunedPeerIds,
+              prunedAnchorBridgeIds: flankIntegrity.prunedAnchorBridgeIds,
+              survivingArtistCount,
+              anchoredFlankSceneIds: flankIntegrity.anchoredFlankSceneIds,
+              severedFlankSceneIds: flankIntegrity.severedFlankSceneIds,
+              willReroll: shouldReroll,
+            })}`
+          );
+
+          if (shouldReroll) {
+            attempt1Snapshot = {
+              finalGraph,
+              recommendedEntities,
+              detailsCacheEntries,
+              stagedEntries,
+              skipTier1LabelKeys,
+              pendingBridgeCrossSceneLinks,
+              isDirectConnectionBridge,
+              bridgeOutcomeHint,
+              bridgeCorridorRationale,
+              directConnectionReason,
+              p2Result,
+              anchoredFlankCount: flankIntegrity.anchoredFlankSceneIds.length,
+              survivingArtistCount,
+            };
+
+            const survivingNodeIdSet = new Set<string>(
+              (finalGraph.nodes || []).map((n: any) => String(n?.id || '')).filter(Boolean)
+            );
+            const survivingArtistNormSet = new Set<string>(
+              survivingArtistNodes.map((n: any) => normalizeArtistId(String(n?.id || ''))).filter(Boolean)
+            );
+            const survivingLabelNormSet = new Set<string>(
+              (finalGraph.nodes || [])
+                .filter((n: any) => String(n?.type || '').toLowerCase() === 'label')
+                .map((n: any) => normalizeLabelId(String(n?.id || '')))
+                .filter(Boolean)
+            );
+
+            // Seed reuse map STRICTLY with verified, surviving Attempt 1 entities (never pruned/unverified)
+            attempt1VerifiedReuseMap.clear();
+            for (const staged of stagedEntries) {
+              const entryKey = String(staged?.pair?.[0] || '').trim();
+              const entryDetails = staged?.pair?.[1];
+              if (!entryKey || !entryDetails) continue;
+              if (staged.isLabel) {
+                const normL = normalizeLabelId(entryKey);
+                const survives = survivingNodeIdSet.has(entryKey) || survivingLabelNormSet.has(normL);
+                if (survives && isFullyQualifiedEntityProfile(entryDetails, true, null, { requireMembersAndPeers: true })) {
+                  const payload = { canonicalId: entryKey, details: entryDetails, isLabel: true, hadExistingCachedDoc: true };
+                  attempt1VerifiedReuseMap.set(entryKey, payload);
+                  if (normL) attempt1VerifiedReuseMap.set(normL, payload);
+                }
+              } else {
+                const normA = normalizeArtistId(entryKey);
+                const survives = survivingNodeIdSet.has(entryKey) || survivingArtistNormSet.has(normA);
+                if (survives && isCatalogVerifiedArtist(entryDetails)) {
+                  const payload = { canonicalId: entryKey, details: entryDetails, isLabel: false, hadExistingCachedDoc: true };
+                  attempt1VerifiedReuseMap.set(entryKey, payload);
+                  if (normA) attempt1VerifiedReuseMap.set(normA, payload);
+                }
+              }
+            }
+
+            const resolvePrunedLabel = (prunedId: string): string => {
+              const rec = recommendedEntities.find(
+                (r: any) =>
+                  r?.id === prunedId ||
+                  r?.originalNodeId === prunedId ||
+                  normalizeArtistId(String(r?.id || '')) === normalizeArtistId(prunedId)
+              );
+              if (rec?.name) return String(rec.name).trim();
+              return titleCaseArtistId(stripCountrySlug(prunedId));
+            };
+            const prunedArtistNames = Array.from(
+              new Set(p2Result.prunedPeerIds.map(resolvePrunedLabel).filter(Boolean))
+            );
+            const survivingPreviousArtistNames: string[] = Array.from(
+              new Set<string>(
+                survivingArtistNodes
+                  .map((n: any) => String(n?.label || '').trim() || titleCaseArtistId(stripCountrySlug(String(n?.id || ''))))
+                  .filter(Boolean)
+              )
+            );
+            const nextExcludedCanonicalIds = new Set<string>(flankingBridgeContext.excludedCanonicalIds || []);
+            for (const pid of p2Result.prunedPeerIds) {
+              nextExcludedCanonicalIds.add(pid);
+              const normP = normalizeArtistId(pid);
+              if (normP) nextExcludedCanonicalIds.add(normP);
+              const bareP = stripCountrySlug(normP);
+              if (bareP) nextExcludedCanonicalIds.add(bareP);
+            }
+            const nextExcludedDisplayNames = Array.from(
+              new Set([...(flankingBridgeContext.excludedDisplayNames || []), ...prunedArtistNames])
+            );
+
+            activeRerollBridgeContext = {
+              ...flankingBridgeContext,
+              excludedCanonicalIds: Array.from(nextExcludedCanonicalIds),
+              excludedDisplayNames: nextExcludedDisplayNames,
+              priorFailedDraftContext: {
+                prunedArtistNames,
+                severedFlankSceneIds: flankIntegrity.severedFlankSceneIds,
+                survivingPreviousArtistNames,
+              },
+            };
+            continue;
+          }
+
+          if (bridgeDraftAttempt > 1 && attempt1Snapshot) {
+            const attempt2Snapshot = {
+              finalGraph,
+              recommendedEntities,
+              detailsCacheEntries,
+              stagedEntries,
+              skipTier1LabelKeys,
+              pendingBridgeCrossSceneLinks,
+              isDirectConnectionBridge,
+              bridgeOutcomeHint,
+              bridgeCorridorRationale,
+              directConnectionReason,
+              p2Result,
+              anchoredFlankCount: flankIntegrity.anchoredFlankSceneIds.length,
+              survivingArtistCount,
+            };
+            const { selectedAttempt } = selectWinningBridgeDraft(attempt1Snapshot, attempt2Snapshot);
+            console.log(
+              `[Elastic Bridge Re-Roll Decision] Selected Attempt ${selectedAttempt} (Attempt 1: ${attempt1Snapshot.anchoredFlankCount} flank(s), ${attempt1Snapshot.survivingArtistCount} artist(s) | Attempt 2: ${attempt2Snapshot.anchoredFlankCount} flank(s), ${attempt2Snapshot.survivingArtistCount} artist(s)).`
+            );
+            if (selectedAttempt === 1) {
+              finalGraph = attempt1Snapshot.finalGraph;
+              recommendedEntities = attempt1Snapshot.recommendedEntities;
+              detailsCacheEntries = attempt1Snapshot.detailsCacheEntries;
+              stagedEntries = attempt1Snapshot.stagedEntries;
+              skipTier1LabelKeys = attempt1Snapshot.skipTier1LabelKeys;
+              pendingBridgeCrossSceneLinks = attempt1Snapshot.pendingBridgeCrossSceneLinks;
+              isDirectConnectionBridge = attempt1Snapshot.isDirectConnectionBridge;
+              bridgeOutcomeHint = attempt1Snapshot.bridgeOutcomeHint;
+              bridgeCorridorRationale = attempt1Snapshot.bridgeCorridorRationale;
+              directConnectionReason = attempt1Snapshot.directConnectionReason;
+              p2Result = attempt1Snapshot.p2Result;
+            }
+          }
+          break;
+        }
+        break;
+        } // end bridgeDraftAttempt loop
 
         const failClosedDecision = isContextAwareBridge
           ? { shouldAbort: false, errorCode: undefined, reason: '' }

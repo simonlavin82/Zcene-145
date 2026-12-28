@@ -25,8 +25,10 @@ vi.mock('@google/genai', () => ({
 
 import {
   buildFlankingBridgeRosterContext,
+  detectSeveredBridgeFlanks,
   remapAndPruneBridgeAfterStep2,
   resolveStep4BGenreTarget,
+  selectWinningBridgeDraft,
   stripHeavyScenePayloadsForChainedJob,
 } from '../src/processCurationJob';
 import {
@@ -35,10 +37,17 @@ import {
   GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE,
   assessOverarchingZineQuality,
   detectEditorialEchoOverlap,
+  evaluateGenreMatch,
+  filterConflatedArtistCollections,
+  findCorroboratedSoundtrackCollections,
+  findUnanchoredPopulatedBridgeFlanks,
   generateElasticBridgeGraphBackend,
   generateOverarchingZineBackend,
   generateRootsBreakdownBackend,
+  isCatalogCorroboratedNonHostileGenre,
+  reconcileDiscographyWithITunes,
   sanitizeElasticBridgeTopology,
+  selectBestArtistArtworkWithCollection,
 } from '../src/services/curatorService';
 import {
   createEmptyProjectScene,
@@ -922,6 +931,299 @@ describe('Phase B: Context-Aware Elastic (0..8) Bridge Curation, Remapping & Lea
       const walletSrc = fs.readFileSync(path.resolve(__dirname, '../src/tokenWallet.ts'), 'utf8');
       expect(walletSrc).toContain('const scenes = parseProjectScenes(pData.scenes);');
       expect(walletSrc).toContain('hasCompletedScenes = scenes.some((s: any) => isSceneCuratedOrCompleted(s));');
+    });
+  });
+
+  describe('Clean Bridge Re-Roll, flank integrity & Rule-38 multi-album Soundtrack corroboration', () => {
+    it('detectSeveredBridgeFlanks detects intact flanks, severed flanks, and preserves re-keyed anchors', () => {
+      const links: CrossSceneLink[] = [
+        {
+          id: 'scene-2::anchor-left-us--scene-1::root-left-us',
+          sourceSceneId: 'scene-2',
+          targetSceneId: 'scene-1',
+          sourceNodeId: 'scene-2::anchor-left-us',
+          targetNodeId: 'scene-1::root-left-us',
+          sourceCanonicalId: 'anchor-left-us',
+          targetCanonicalId: 'root-left-us',
+          bridgeType: 'sonic_lineage',
+          forwardContext: 'adapted structural motifs from',
+          inverseContext: 'inspired later arrangements by',
+          weight: 0.85,
+        },
+        {
+          id: 'scene-2::group-right-gb--scene-3::root-right-gb',
+          sourceSceneId: 'scene-2',
+          targetSceneId: 'scene-3',
+          sourceNodeId: 'scene-2::group-right-gb',
+          targetNodeId: 'scene-3::root-right-gb',
+          sourceCanonicalId: 'group-right-gb',
+          targetCanonicalId: 'root-right-gb',
+          bridgeType: 'sonic_lineage',
+          forwardContext: 'shared studio techniques with',
+          inverseContext: 'built later sessions upon',
+          weight: 0.82,
+        },
+      ];
+
+      // Both intact
+      const intact = detectSeveredBridgeFlanks({
+        survivingNodes: [
+          { id: 'anchor-left-us', type: 'artist' },
+          { id: 'group-right-gb', type: 'artist' },
+        ],
+        pendingBridgeCrossSceneLinks: links,
+        leftSceneId: 'scene-1',
+        rightSceneId: 'scene-3',
+        targetSceneId: 'scene-2',
+      });
+      expect(intact.severedFlankSceneIds).toEqual([]);
+      expect(intact.anchoredFlankSceneIds).toEqual(['scene-1', 'scene-3']);
+      expect(intact.prunedAnchorBridgeIds).toEqual([]);
+
+      // Left anchor pruned -> scene-1 severed
+      const leftSevered = detectSeveredBridgeFlanks({
+        survivingNodes: [{ id: 'the-group-right-gb', type: 'artist' }],
+        pendingBridgeCrossSceneLinks: links,
+        leftSceneId: 'scene-1',
+        rightSceneId: 'scene-3',
+        targetSceneId: 'scene-2',
+        artistIdRewriteMap: new Map([['group-right-gb', 'the-group-right-gb']]),
+      });
+      expect(leftSevered.severedFlankSceneIds).toEqual(['scene-1']);
+      expect(leftSevered.anchoredFlankSceneIds).toEqual(['scene-3']);
+      expect(leftSevered.prunedAnchorBridgeIds).toEqual(['anchor-left-us']);
+
+      // Re-keyed leading-"The" anchor MUST remain intact (never misclassified as severed)
+      const rekeyedIntact = detectSeveredBridgeFlanks({
+        survivingNodes: [
+          { id: 'anchor-left-us', type: 'artist' },
+          { id: 'the-group-right-gb', type: 'artist' },
+        ],
+        pendingBridgeCrossSceneLinks: links,
+        leftSceneId: 'scene-1',
+        rightSceneId: 'scene-3',
+        targetSceneId: 'scene-2',
+        artistIdRewriteMap: new Map([['group-right-gb', 'the-group-right-gb']]),
+      });
+      expect(rekeyedIntact.severedFlankSceneIds).toEqual([]);
+      expect(rekeyedIntact.anchoredFlankSceneIds).toEqual(['scene-1', 'scene-3']);
+    });
+
+    it('selectWinningBridgeDraft is strictly non-regressive', () => {
+      const a1 = { id: 'draft1', anchoredFlankCount: 1, survivingArtistCount: 3 };
+      const a2BetterFlanks = { id: 'draft2', anchoredFlankCount: 2, survivingArtistCount: 2 };
+      const a2WorseFlanks = { id: 'draft2', anchoredFlankCount: 0, survivingArtistCount: 4 };
+      const a2Empty = { id: 'draft2', anchoredFlankCount: 0, survivingArtistCount: 0 };
+      const a2TieMoreArtists = { id: 'draft2', anchoredFlankCount: 1, survivingArtistCount: 4 };
+
+      expect(selectWinningBridgeDraft(a1, a2BetterFlanks)).toEqual({ winner: a2BetterFlanks, selectedAttempt: 2 });
+      expect(selectWinningBridgeDraft(a1, a2WorseFlanks)).toEqual({ winner: a1, selectedAttempt: 1 });
+      expect(selectWinningBridgeDraft(a1, a2Empty)).toEqual({ winner: a1, selectedAttempt: 1 });
+      expect(selectWinningBridgeDraft(a1, a2TieMoreArtists)).toEqual({ winner: a2TieMoreArtists, selectedAttempt: 2 });
+    });
+
+    it('Clean Bridge Re-Roll injects pruned artists, severed flanks, and verified prior artists with zero em-dashes', async () => {
+      const s1 = makeScene(0, 'Origin Act', [{ id: 'origin-act-de', label: 'Origin Act', origin: 'Germany' }]);
+      const b1 = normalizeProjectScene(
+        { ...createEmptyProjectScene(1, 'Origin Act::Modern Act'), isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], status: 'idle' },
+        1
+      );
+      const s3 = makeScene(2, 'Modern Act', [{ id: 'modern-act-gb', label: 'Modern Act', origin: 'UK' }]);
+      const baseCtx = buildFlankingBridgeRosterContext('scene-2', [s1, b1, s3])!;
+      const rerollCtx = {
+        ...baseCtx,
+        excludedCanonicalIds: [...baseCtx.excludedCanonicalIds, 'archival-holdout-us'],
+        excludedDisplayNames: [...baseCtx.excludedDisplayNames, 'Archival Holdout'],
+        priorFailedDraftContext: {
+          prunedArtistNames: ['Archival Holdout'],
+          severedFlankSceneIds: ['scene-1'],
+          survivingPreviousArtistNames: ['Relay One', 'Relay Two'],
+        },
+      };
+
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'Fresh stepping-stone corridor connecting both outer scenes cleanly.',
+          bridgeMode: 'stepping_stones',
+          nodes: [
+            { id: 'fresh-anchor-us', type: 'artist', group: 1, label: 'Fresh Anchor', origin: 'USA' },
+            { id: 'relay-one-gb', type: 'artist', group: 1, label: 'Relay One', origin: 'UK' },
+          ],
+          links: [
+            { source: 'fresh-anchor-us', target: 'relay-one-gb', value: 1, forwardContext: 'influenced studio methods of', inverseContext: 'adapted arrangements from' },
+          ],
+          crossSceneAnchors: [
+            { bridgeEntityId: 'fresh-anchor-us', targetSceneId: 'scene-1', targetCanonicalId: 'origin-act-de', forwardContext: 'transposed foundational structures from', inverseContext: 'shaped later instrumentation of', weight: 0.85 },
+            { bridgeEntityId: 'relay-one-gb', targetSceneId: 'scene-3', targetCanonicalId: 'modern-act-gb', forwardContext: 'seeded rhythmic templates for', inverseContext: 'built later tracks upon', weight: 0.82 },
+          ],
+        }),
+        usageMetadata: { promptTokenCount: 150, candidatesTokenCount: 90, totalTokenCount: 240 },
+      });
+
+      const out = await generateElasticBridgeGraphBackend(rerollCtx);
+      const sentPrompt = String(mockGenerateContent.mock.calls[0][0].contents || '');
+      expect(sentPrompt).toContain('CLEAN BRIDGE RE-ROLL DIRECTIVE');
+      expect(sentPrompt).toContain('Archival Holdout');
+      expect(sentPrompt).toContain('scene-1');
+      expect(sentPrompt).toContain('VERIFIED ARTISTS FROM PREVIOUS DRAFT (optional to reuse if they fit cleanly): ["Relay One","Relay Two"]');
+      expect(sentPrompt).not.toContain('—');
+      expect(GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE).not.toContain('—');
+      expect(GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE).not.toMatch(/\b(Radiohead|Madball|Beethoven|Prodigy|Wendy Carlos|Kraftwerk|Deftones|Quicksand|Antibalas|Bad Brains|Columbia|ZTT|Afrobeat|NYHC|Classical|Breakbeat)\b/i);
+      expect(out.bridgeMode).toBe('stepping_stones');
+    });
+
+    it('processCurationJob isolates Attempt 1 cache entries when Attempt 2 wins and never seeds pruned artists', () => {
+      const procSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      expect(procSrc).toContain('attempt1VerifiedReuseMap.clear();');
+      expect(procSrc).toContain('if (survives && isCatalogVerifiedArtist(entryDetails))');
+      expect(procSrc).toContain('if (selectedAttempt === 1)');
+      expect(procSrc).toContain('[Elastic Bridge Flank Integrity]');
+      expect(procSrc).toContain('detailsCacheEntries = [];');
+      expect(procSrc).toContain('stagedEntries = [];');
+    });
+
+    it('keeps Tier 1 and non-Soundtrack hostile tokens strict while rescuing >= 2 exact title+year Soundtrack releases end-to-end', () => {
+      // Tier 1 remains 100% strict
+      expect(evaluateGenreMatch('Soundtrack', 'Electronic', '')).toBe(false);
+      expect(isCatalogCorroboratedNonHostileGenre('Soundtrack', 'Electronic')).toBe(false);
+
+      const context = { genre: 'Electronic', summary: 'Pioneering synthesizer composer', foundedYear: '1970' };
+      const llmDiscography = [
+        { albumName: 'Neon Horizon', releaseYear: '1978' },
+        { albumName: 'Clockwork Study', releaseYear: '1981' },
+      ];
+
+      // 0 or 1 Soundtrack match -> REJECTED
+      const singleSoundtrackAlbums = [
+        {
+          wrapperType: 'collection',
+          collectionId: 101,
+          collectionName: 'Neon Horizon',
+          primaryGenreName: 'Soundtrack',
+          releaseDate: '1978-05-01T00:00:00Z',
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music111/v4/aa/bb/cc/100x100bb.jpg',
+          trackCount: 10,
+        },
+      ];
+      expect(findCorroboratedSoundtrackCollections(singleSoundtrackAlbums, llmDiscography, 'Composer X').distinctLlmMatchCount).toBe(1);
+      expect(filterConflatedArtistCollections(singleSoundtrackAlbums, context, llmDiscography, 'Composer X')).toEqual([]);
+
+      // >= 2 other hostile tokens (Karaoke, Tribute, Fitness, Spoken Word) -> STILL REJECTED
+      const hostileAlbums = [
+        {
+          wrapperType: 'collection',
+          collectionId: 201,
+          collectionName: 'Neon Horizon',
+          primaryGenreName: 'Karaoke',
+          releaseDate: '1978-05-01T00:00:00Z',
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music111/v4/aa/bb/cc/100x100bb.jpg',
+          trackCount: 10,
+        },
+        {
+          wrapperType: 'collection',
+          collectionId: 202,
+          collectionName: 'Clockwork Study',
+          primaryGenreName: 'Tribute',
+          releaseDate: '1981-03-01T00:00:00Z',
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music111/v4/dd/ee/ff/100x100bb.jpg',
+          trackCount: 9,
+        },
+      ];
+      expect(filterConflatedArtistCollections(hostileAlbums, context, llmDiscography, 'Composer X')).toEqual([]);
+
+      // >= 2 exact title+year corroborated Soundtrack releases -> RESCUED end-to-end with verified artwork & discography
+      const twoSoundtrackAlbums = [
+        {
+          wrapperType: 'collection',
+          collectionId: 301,
+          collectionName: 'Neon Horizon (Original Score)',
+          primaryGenreName: 'Soundtrack',
+          releaseDate: '1978-05-01T00:00:00Z',
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music111/v4/11/22/33/100x100bb.jpg',
+          trackCount: 10,
+        },
+        {
+          wrapperType: 'collection',
+          collectionId: 302,
+          collectionName: 'Clockwork Study',
+          primaryGenreName: 'Soundtrack',
+          releaseDate: '1981-03-01T00:00:00Z',
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music111/v4/44/55/66/100x100bb.jpg',
+          trackCount: 12,
+        },
+      ];
+      const filtered = filterConflatedArtistCollections(twoSoundtrackAlbums, context, llmDiscography, 'Composer X');
+      expect(filtered).toHaveLength(2);
+      const reconciled = reconcileDiscographyWithITunes(llmDiscography, twoSoundtrackAlbums, 'Composer X', context);
+      expect(reconciled).toHaveLength(2);
+      const hero = selectBestArtistArtworkWithCollection(twoSoundtrackAlbums, reconciled, context);
+      expect(hero.imageUrl).toContain('mzstatic.com');
+      expect(hero.imageUrl).toContain('600x600bb');
+      expect(hero.collectionId).toBeGreaterThan(0);
+    });
+
+    it('detects unanchored populated Bridge flanks in Step 3B and enforces repair via assessOverarchingZineQuality', () => {
+      const s1 = makeScene(0, 'Early Act', [{ id: 'early-act-de', label: 'Early Act', origin: 'Germany' }]);
+      const b1 = makeScene(
+        1,
+        'Early Act::Late Act',
+        [
+          { id: 'mid-one-gb', label: 'Mid One', origin: 'UK' },
+          { id: 'mid-two-de', label: 'Mid Two', origin: 'Germany' },
+        ],
+        [],
+        { isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], bridgeOutcome: 'populated' }
+      );
+      const s3 = makeScene(2, 'Late Act', [{ id: 'late-act-gb', label: 'Late Act', origin: 'UK' }]);
+
+      const onlyRightLink: CrossSceneLink[] = [
+        {
+          id: 'scene-2::mid-one-gb--scene-3::late-act-gb',
+          sourceSceneId: 'scene-2',
+          targetSceneId: 'scene-3',
+          sourceNodeId: 'scene-2::mid-one-gb',
+          targetNodeId: 'scene-3::late-act-gb',
+          sourceCanonicalId: 'mid-one-gb',
+          targetCanonicalId: 'late-act-gb',
+          bridgeType: 'sonic_lineage',
+          forwardContext: 'influenced arrangements of',
+          inverseContext: 'drew rhythm ideas from',
+          weight: 0.85,
+        },
+      ];
+
+      const missing = findUnanchoredPopulatedBridgeFlanks([s1, b1, s3], onlyRightLink);
+      expect(missing).toHaveLength(1);
+      expect(missing[0].bridgeSceneId).toBe('scene-2');
+      expect(missing[0].flankSceneId).toBe('scene-1');
+      expect(missing[0].direction).toBe('left');
+
+      const longBody = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ') +
+        ' **Early Act** **Mid One** **Mid Two** **Late Act** **Tone** **Pulse**:\n* **Early Act** set the frame.\n* **Mid One** refined the pulse.\n* **Late Act** closed the loop.';
+      const paddedBody = `${longBody} ${Array.from({ length: 240 }, () => 'music').join(' ')}`;
+
+      const failAssessment = assessOverarchingZineQuality(paddedBody, onlyRightLink, 0, 4, [s1, b1, s3], missing);
+      expect(failAssessment.passed).toBe(false);
+      expect(failAssessment.reasons).toContain('missingBridgeFlankAnchor=scene-2<->scene-1');
+
+      const repairedLinks: CrossSceneLink[] = [
+        ...onlyRightLink,
+        {
+          id: 'scene-2::mid-two-de--scene-1::early-act-de',
+          sourceSceneId: 'scene-2',
+          targetSceneId: 'scene-1',
+          sourceNodeId: 'scene-2::mid-two-de',
+          targetNodeId: 'scene-1::early-act-de',
+          sourceCanonicalId: 'mid-two-de',
+          targetCanonicalId: 'early-act-de',
+          bridgeType: 'sonic_lineage',
+          forwardContext: 'reinterpreted formal structures of',
+          inverseContext: 'shaped later instrumentation of',
+          weight: 0.8,
+        },
+      ];
+      const passAssessment = assessOverarchingZineQuality(paddedBody, repairedLinks, 0, 4, [s1, b1, s3], missing);
+      expect(passAssessment.passed).toBe(true);
     });
   });
 });

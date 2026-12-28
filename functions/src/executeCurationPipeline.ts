@@ -174,6 +174,7 @@ export async function resolveSceneTopologyBackend(
     console.log(
       `[Elastic Bridge Phase 1 Telemetry] ${JSON.stringify({
         sceneId: elasticBridgeContext.targetSceneId,
+        isReroll: Boolean(elasticBridgeContext.priorFailedDraftContext),
         canUseDirectConnection: rawElastic.canUseDirectConnection,
         bridgeMode: rawElastic.bridgeMode,
         bridgeOutcomeHint,
