@@ -296,6 +296,58 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
     expect(truth).not.toContain('3 Roots + 2 Bridges = 25T');
     expect(truth).toContain('generateElasticBridgeGraphBackend');
     expect(truth).toContain('remapAndPruneBridgeAfterStep2');
+    for (const token of [
+      'resolveStep4BGenreTarget',
+      'detectSeveredBridgeFlanks',
+      'findCorroboratedSoundtrackCollections',
+      'detectEditorialEchoOverlap',
+      'findUnanchoredPopulatedBridgeFlanks',
+      'isZeroNodeEditorialBridge',
+      'syncBridgeScenesForFlankingEdits',
+      '24576',
+      'no_bridge',
+    ]) {
+      expect(truth, `architecture_truth.md missing ${token}`).toContain(token);
+    }
+    const elasticSummaryLine =
+      truth.split('\n').find((line) => line.includes('Context-Aware Elastic Bridge Scenes')) || '';
+    expect(elasticSummaryLine.length).toBeGreaterThan(50);
+    expect(elasticSummaryLine).not.toContain('\u2014');
+
+    const engine = fs.readFileSync(path.resolve(__dirname, '../components/EnginePage.tsx'), 'utf8');
+    expect(engine).not.toContain('directConnection: true');
+    for (const token of [
+      'bridgeMode',
+      '24576',
+      'detectSeveredBridgeFlanks',
+      'resolveStep4BGenreTarget',
+      'findCorroboratedSoundtrackCollections',
+      'isZeroNodeEditorialBridge',
+    ]) {
+      expect(engine, `EnginePage.tsx missing ${token}`).toContain(token);
+    }
+
+    const designSystem = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf8');
+    expect(designSystem).not.toContain('leaving Bridge Scenes blank');
+    expect(designSystem).toContain('DIRECT CONNECTION · Read in Zine');
+    expect(designSystem).toContain('No Direct Bridge');
+    expect(designSystem).toContain('computeVisualSceneNumberMap');
+
+    const runbook = fs.readFileSync(path.resolve(__dirname, '../docs/backend-regression-runbook.ts'), 'utf8');
+    expect(runbook).not.toContain('Bridge blank');
+    expect(runbook).toContain('detectSeveredBridgeFlanks');
+    expect(runbook).toContain('findCorroboratedSoundtrackCollections');
+
+    const unifiedCanvas = fs.readFileSync(path.resolve(__dirname, '../docs/UnifiedCanvasArchitecture.md'), 'utf8');
+    expect(unifiedCanvas).toContain('computeCompactCanvasSlotMap');
+    expect(unifiedCanvas).toContain('computeVisualSceneNumberMap');
+    expect(unifiedCanvas).toContain('no_bridge');
+
+    const help = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf8');
+    const helpBridgeLine =
+      help.split('\n').find((line) => line.includes('Read in Zine')) || '';
+    expect(helpBridgeLine).toContain('Read in Zine');
+    expect(helpBridgeLine).not.toContain('\u2014');
 
     const rootMulti = fs.readFileSync(path.resolve(__dirname, '../shared/multiSceneUtils.ts'), 'utf8');
     const fnMulti = fs.readFileSync(path.resolve(__dirname, '../functions/src/shared/multiSceneUtils.ts'), 'utf8');
