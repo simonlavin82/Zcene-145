@@ -57,7 +57,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
   const displayTitle = getProjectDisplayTitle(project);
   const isUnmapped = project.status !== 'completed' && project.status !== 'trashed' && project.status !== 'curating' && project.status !== 'pending' && project.status !== 'failed' && !project.seedArtists;
   
-  const imageUrls = useSeedImages(project.seedArtists, project.detailsCache, project.graphData, project.seedImageUrl, project.seedImageUrls, project.scenes);
+  const imageUrls = useSeedImages(project.seedArtists, project.detailsCache, project.graphData, project.seedImageUrl, project.seedImageUrls, project.scenes, project.seedArtistIds);
   const hasArtwork = Boolean(imageUrls.length > 0 && imageUrls[0] && imageUrls[0] !== 'not-found' && !imgError);
   const dominantColor = useDominantColor(hasArtwork ? imageUrls[0] : undefined);
   const hasAccentColor = Boolean(hasArtwork && dominantColor && dominantColor !== 'transparent');

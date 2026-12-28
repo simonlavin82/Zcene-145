@@ -17,6 +17,7 @@ import {
   isAllowedApiOrigin,
   isAllowedGeminiProxyPath,
   sanitizeGeminiProxyBody,
+  resolveOgBookendImageUrls,
 } from './shared/serverSecurity.js';
 
 // Emulator bindings have been explicitly removed to ensure the proxy connects to the live production database.
@@ -1469,12 +1470,7 @@ app.get('/api/og/card/:id', async (req, res) => {
     }
 
     const projectData = projectSnap.data();
-    const rawSeedImages = (projectData.seedImageUrls && Array.isArray(projectData.seedImageUrls))
-      ? projectData.seedImageUrls
-      : (projectData.seedImageUrl ? [projectData.seedImageUrl] : []);
-    const validSeedImages = rawSeedImages.filter(
-      (url) => url && typeof url === 'string' && url.trim().length > 0 && url !== 'not-found' && isAllowedOgImageUrl(url)
-    );
+    const validSeedImages = resolveOgBookendImageUrls(projectData);
 
     if (validSeedImages.length >= 2) {
       try {
@@ -1558,13 +1554,8 @@ app.use(async (req, res) => {
             ? `Explore this Zcene seeded by ${cleanSeeds.join(', ')}. Own music discovery.`
             : `Explore customized music maps and discover underground artists on Zcene.`;
 
-          // ARCHITECTURE: Deterministic Open Graph Routing (Multi-Seed Aware)
-          const rawSeedImages = (projectData.seedImageUrls && Array.isArray(projectData.seedImageUrls))
-            ? projectData.seedImageUrls
-            : (projectData.seedImageUrl ? [projectData.seedImageUrl] : []);
-          const validSeedImages = rawSeedImages.filter(
-            (url) => url && typeof url === 'string' && url.trim().length > 0 && url !== 'not-found' && isAllowedOgImageUrl(url)
-          );
+          // ARCHITECTURE: Deterministic Open Graph Routing (Bookend Artwork Rule)
+          const validSeedImages = resolveOgBookendImageUrls(projectData);
 
           if (validSeedImages.length >= 2) {
             // Multi-seed split composer route (mirrors DashboardProjectCard 2-artist split)

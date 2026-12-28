@@ -231,3 +231,562 @@ export function sanitizeGeminiProxyBody(rawBodyString) {
 
   return JSON.stringify(sanitized);
 }
+
+const OG_ISO_ALIASES = Object.freeze({
+  uk: 'gb',
+  eng: 'gb',
+  sco: 'gb',
+  wal: 'gb',
+  nir: 'gb',
+  gbr: 'gb',
+  usa: 'us',
+  can: 'ca',
+  aus: 'au',
+  deu: 'de',
+  fra: 'fr',
+  jpn: 'jp',
+  swe: 'se',
+  irl: 'ie',
+  nld: 'nl',
+  esp: 'es',
+  ita: 'it',
+  bra: 'br',
+  mex: 'mx',
+  nzl: 'nz',
+});
+
+function ogStripSceneNamespace(nodeId) {
+  if (!nodeId || typeof nodeId !== 'string') return '';
+  return nodeId.replace(/^(?:scene-\d+(?:::|-))+/i, '').trim();
+}
+
+function ogNormalizeEntityId(id) {
+  const stripped = ogStripSceneNamespace(id);
+  return stripped
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function ogToSeedArray(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    const out = [];
+    for (const item of raw) {
+      if (typeof item === 'string') {
+        for (const part of item.split('::')) {
+          const trimmed = part.trim();
+          if (trimmed) out.push(trimmed);
+        }
+      }
+    }
+    return out;
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split('::')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function ogNormalizeIso(code) {
+  if (!code || typeof code !== 'string') return null;
+  const clean = code.toLowerCase().trim();
+  if (!clean || clean === 'global') return null;
+  if (OG_ISO_ALIASES[clean]) return OG_ISO_ALIASES[clean];
+  return /^[a-z]{2}$/.test(clean) ? clean : null;
+}
+
+function ogExtractTrailingIso(id) {
+  if (!id || typeof id !== 'string') return null;
+  const trimmed = id.trim();
+  if (!trimmed || trimmed !== trimmed.toLowerCase()) return null;
+  if (trimmed.endsWith('-global')) return null;
+  const threeMatch = trimmed.match(/^.+[-_]([a-z]{3})$/);
+  if (threeMatch && OG_ISO_ALIASES[threeMatch[1]]) {
+    return OG_ISO_ALIASES[threeMatch[1]];
+  }
+  const twoMatch = trimmed.match(/^.+[-_]([a-z]{2})$/);
+  if (twoMatch) {
+    return ogNormalizeIso(twoMatch[1]);
+  }
+  return null;
+}
+
+function ogStripCountrySlug(slug) {
+  if (!slug || typeof slug !== 'string') return '';
+  const clean = slug.trim();
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+  if (lower.endsWith('-global') || lower.endsWith('_global')) {
+    return clean.slice(0, -7);
+  }
+  const threeMatch = lower.match(/^(.+)[-_]([a-z]{3})$/);
+  if (threeMatch && OG_ISO_ALIASES[threeMatch[2]]) {
+    return clean.slice(0, threeMatch[1].length);
+  }
+  const twoMatch = lower.match(/^(.+)[-_]([a-z]{2})$/);
+  if (twoMatch && ogNormalizeIso(twoMatch[2])) {
+    return clean.slice(0, twoMatch[1].length);
+  }
+  return clean;
+}
+
+function ogStripLeadingThe(slug) {
+  if (!slug || typeof slug !== 'string') return '';
+  const trimmed = slug.trim();
+  if (!trimmed.toLowerCase().startsWith('the-')) return trimmed;
+  const rest = trimmed.slice(4);
+  return rest.length >= 3 && rest.toLowerCase() !== 'the' ? rest : trimmed;
+}
+
+function ogAreIsosCompatible(a, b) {
+  const normA = ogNormalizeIso(a);
+  const normB = ogNormalizeIso(b);
+  if (!normA || !normB) return true;
+  return normA === normB;
+}
+
+function ogIsCanonicalSeedMatch(target, seedList) {
+  if (!target || !Array.isArray(seedList) || seedList.length === 0) return false;
+  const cleanTarget = ogStripSceneNamespace(String(target)).trim();
+  const targetNorm = ogNormalizeEntityId(cleanTarget);
+  const targetBare = ogNormalizeEntityId(ogStripCountrySlug(targetNorm));
+  const targetNormNoThe = ogStripLeadingThe(targetNorm);
+  const targetBareNoThe = ogStripLeadingThe(targetBare);
+  const targetIso = ogExtractTrailingIso(cleanTarget);
+  if (!targetNorm) return false;
+
+  return seedList.some((seed) => {
+    if (!seed) return false;
+    const cleanSeed = ogStripSceneNamespace(String(seed)).trim();
+    const seedNorm = ogNormalizeEntityId(cleanSeed);
+    const seedBare = ogNormalizeEntityId(ogStripCountrySlug(seedNorm));
+    const seedNormNoThe = ogStripLeadingThe(seedNorm);
+    const seedBareNoThe = ogStripLeadingThe(seedBare);
+    const seedIso = ogExtractTrailingIso(cleanSeed);
+    if (!seedNorm) return false;
+    if (targetNorm === seedNorm) return true;
+    if (
+      (targetBare && targetBare === seedNorm && targetNorm.length > seedNorm.length) ||
+      (seedBare && seedBare === targetNorm && seedNorm.length > targetNorm.length) ||
+      (targetBareNoThe && targetBareNoThe === seedNormNoThe && targetNormNoThe.length > seedNormNoThe.length) ||
+      (seedBareNoThe && seedBareNoThe === targetNormNoThe && seedNormNoThe.length > targetNormNoThe.length)
+    ) {
+      return true;
+    }
+    if (targetIso && seedIso && !ogAreIsosCompatible(targetIso, seedIso)) {
+      return false;
+    }
+    if (targetBare && seedBare && targetBare === seedBare) {
+      return true;
+    }
+    return Boolean(targetBareNoThe && seedBareNoThe && targetBareNoThe === seedBareNoThe);
+  });
+}
+
+function ogGetGraphNodes(rawGraph) {
+  if (!rawGraph) return [];
+  if (typeof rawGraph === 'string') {
+    try {
+      const parsed = JSON.parse(rawGraph);
+      return Array.isArray(parsed?.nodes) ? parsed.nodes : [];
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(rawGraph?.nodes) ? rawGraph.nodes : [];
+}
+
+function ogResolveSceneSeeds(scene) {
+  const curatedSeeds = scene?.curatedSeedArtists ? ogToSeedArray(scene.curatedSeedArtists) : [];
+  const candidateIds =
+    Array.isArray(scene?.seedIds) && scene.seedIds.length > 0
+      ? scene.seedIds
+      : Array.isArray(scene?.seedArtistIds) && scene.seedArtistIds.length > 0
+        ? scene.seedArtistIds
+        : [];
+  const isConsistent =
+    curatedSeeds.length > 0 &&
+    candidateIds.length > 0 &&
+    candidateIds.every((id) => ogIsCanonicalSeedMatch(id, curatedSeeds)) &&
+    curatedSeeds.every((seed) => ogIsCanonicalSeedMatch(seed, candidateIds));
+  if (isConsistent) return candidateIds;
+  if (curatedSeeds.length > 0) return curatedSeeds;
+  if (candidateIds.length > 0) return candidateIds;
+  return ogToSeedArray(scene?.seedArtists);
+}
+
+function ogResolveDeduplicatedSceneSeeds(scene) {
+  const raw = ogResolveSceneSeeds(scene);
+  const unique = [];
+  for (const seed of raw) {
+    const trimmed = typeof seed === 'string' ? seed.trim() : '';
+    if (!trimmed) continue;
+    if (!ogIsCanonicalSeedMatch(trimmed, unique)) {
+      unique.push(trimmed);
+    }
+  }
+  return unique;
+}
+
+function ogIsSceneCuratedOrCompleted(scene) {
+  if (!scene) return false;
+  if (ogGetGraphNodes(scene.graphData).length > 0) return true;
+  return scene.isAutoBridge === true && (scene.status === 'completed' || scene.status === 'ready');
+}
+
+function ogIsCrossoverSceneOnBoard(scene, allScenes) {
+  if (!scene || !Array.isArray(allScenes)) return false;
+  if (scene.isAutoBridge === true) {
+    const completedCount = allScenes.filter(ogIsSceneCuratedOrCompleted).length;
+    if (completedCount >= 2) return true;
+  }
+  const curated = allScenes.filter((s) => ogGetGraphNodes(s?.graphData).length > 0);
+  if (curated.length < 2) return false;
+
+  const targetSeeds = ogResolveDeduplicatedSceneSeeds(scene);
+  if (targetSeeds.length < 2) return false;
+
+  const targetKey = scene.sceneId || scene.id || '';
+  let matchedSiblingCount = 0;
+  let isStrictSupersetOfSibling = false;
+
+  for (const sibling of curated) {
+    if (sibling === scene) continue;
+    const siblingKey = sibling.sceneId || sibling.id || '';
+    if (targetKey && siblingKey && siblingKey === targetKey) continue;
+
+    const siblingSeeds = ogResolveDeduplicatedSceneSeeds(sibling);
+    if (siblingSeeds.length === 0) continue;
+
+    const isProperSubsetOfSibling =
+      siblingSeeds.length > targetSeeds.length &&
+      targetSeeds.every((seed) => ogIsCanonicalSeedMatch(seed, siblingSeeds));
+    if (isProperSubsetOfSibling) return false;
+
+    if (targetSeeds.some((seed) => ogIsCanonicalSeedMatch(seed, siblingSeeds))) {
+      matchedSiblingCount += 1;
+    }
+
+    const isStrictSuperset =
+      targetSeeds.length > siblingSeeds.length &&
+      siblingSeeds.every((seed) => ogIsCanonicalSeedMatch(seed, targetSeeds));
+    if (isStrictSuperset) {
+      isStrictSupersetOfSibling = true;
+    }
+  }
+
+  return matchedSiblingCount >= 2 || isStrictSupersetOfSibling;
+}
+
+/**
+ * Mirrors resolveProjectBookendCoverUrls (shared/multiSceneUtils.ts) for /z/:id OG cards,
+ * enforcing strict SSRF/allowlist validation via isAllowedOgImageUrl on every candidate URL.
+ */
+export function resolveOgBookendImageUrls(projectData) {
+  if (!projectData || typeof projectData !== 'object') return [];
+
+  const sanitizeOgUrl = (raw) => {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'not-found') return null;
+    return isAllowedOgImageUrl(trimmed) ? trimmed : null;
+  };
+
+  const finalize = (urls) => {
+    const valid = urls.filter(Boolean);
+    if (valid.length >= 2 && valid[0] === valid[1]) {
+      return [valid[0]];
+    }
+    return valid.slice(0, 2);
+  };
+
+  let parsedScenes = [];
+  if (typeof projectData.scenes === 'string') {
+    try {
+      const p = JSON.parse(projectData.scenes);
+      if (Array.isArray(p)) parsedScenes = p;
+    } catch {
+      parsedScenes = [];
+    }
+  } else if (Array.isArray(projectData.scenes)) {
+    parsedScenes = projectData.scenes;
+  }
+
+  const sortedScenes = [...parsedScenes]
+    .map((scene, idx) => ({
+      scene,
+      sortIdx:
+        typeof scene?.sceneIndex === 'number' && Number.isFinite(scene.sceneIndex)
+          ? scene.sceneIndex
+          : idx,
+      origIdx: idx,
+    }))
+    .sort((a, b) => a.sortIdx - b.sortIdx || a.origIdx - b.origIdx)
+    .map((entry) => entry.scene);
+
+  const hasSceneRoots = (scene) => {
+    if (!scene) return false;
+    if (ogToSeedArray(scene.curatedSeedArtists || scene.seedArtists).length > 0) return true;
+    if (Array.isArray(scene.seedIds) && scene.seedIds.some((id) => Boolean(String(id || '').trim()))) return true;
+    if (Array.isArray(scene.seedArtistIds) && scene.seedArtistIds.some((id) => Boolean(String(id || '').trim()))) return true;
+    return false;
+  };
+
+  const isBridgeScene = (scene) => {
+    if (!scene) return false;
+    if (scene.isAutoBridge === true || scene.isBridgeScene === true) return true;
+    return ogIsCrossoverSceneOnBoard(scene, sortedScenes);
+  };
+
+  const coreScenes = sortedScenes.filter((scene) => scene && !isBridgeScene(scene) && hasSceneRoots(scene));
+
+  let cacheMapResolved = false;
+  let cacheMap = null;
+  const getCacheMap = () => {
+    if (cacheMapResolved) return cacheMap;
+    cacheMapResolved = true;
+    const raw = projectData.detailsCache;
+    if (!raw) {
+      cacheMap = null;
+    } else if (raw instanceof Map) {
+      cacheMap = raw;
+    } else if (Array.isArray(raw)) {
+      cacheMap = new Map(raw);
+    } else if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) cacheMap = new Map(parsed);
+        else if (parsed && typeof parsed === 'object') cacheMap = new Map(Object.entries(parsed));
+      } catch {
+        cacheMap = null;
+      }
+    } else if (typeof raw === 'object') {
+      cacheMap = new Map(Object.entries(raw));
+    }
+    return cacheMap;
+  };
+
+  let topGraphNodes = null;
+  const getTopGraphNodes = () => {
+    if (topGraphNodes === null) topGraphNodes = ogGetGraphNodes(projectData.graphData);
+    return topGraphNodes;
+  };
+
+  const seedImageUrls = Array.isArray(projectData.seedImageUrls) ? projectData.seedImageUrls : null;
+  const flatSeedNames = ogToSeedArray(projectData.seedArtists);
+  const flatSeedIds = Array.isArray(projectData.seedArtistIds)
+    ? projectData.seedArtistIds.map((id) => ogStripSceneNamespace(String(id || '')).trim())
+    : [];
+  const hasAlignedSeedIds =
+    Array.isArray(seedImageUrls) &&
+    flatSeedIds.length > 0 &&
+    seedImageUrls.length === flatSeedIds.length;
+  const hasAlignedSeedNames =
+    Array.isArray(seedImageUrls) &&
+    flatSeedNames.length > 0 &&
+    seedImageUrls.length === flatSeedNames.length;
+
+  const extractSceneRootAt = (scene, rootIndex) => {
+    const names = ogToSeedArray(scene.curatedSeedArtists || scene.seedArtists);
+    const rawIds =
+      Array.isArray(scene.seedIds) && scene.seedIds.length > 0
+        ? scene.seedIds
+        : Array.isArray(scene.seedArtistIds)
+          ? scene.seedArtistIds
+          : [];
+    const ids = rawIds.map((s) => ogStripSceneNamespace(String(s || '')).trim()).filter(Boolean);
+    if (rootIndex >= names.length && rootIndex >= ids.length) return null;
+    const name = names[rootIndex] || ids[rootIndex] || '';
+    let canonicalId = '';
+    if (ids[rootIndex] && (!names[rootIndex] || ogIsCanonicalSeedMatch(ids[rootIndex], [names[rootIndex]]))) {
+      canonicalId = ids[rootIndex];
+    } else if (names[rootIndex]) {
+      canonicalId = ids.find((id) => ogIsCanonicalSeedMatch(id, [names[rootIndex]])) || '';
+    }
+    return { name, canonicalId };
+  };
+
+  const findEntryImageInCache = (root) => {
+    const map = getCacheMap();
+    if (!map || map.size === 0) return null;
+
+    const normCanonical = root.canonicalId ? ogNormalizeEntityId(root.canonicalId) : '';
+    const normName = root.name ? ogNormalizeEntityId(root.name) : '';
+    const bareName = normName ? ogNormalizeEntityId(ogStripCountrySlug(normName)) : '';
+    const targetIso = ogExtractTrailingIso(root.canonicalId || root.name);
+    const extractUrl = (entry) => sanitizeOgUrl(entry?.imageUrl || entry?.details?.imageUrl);
+
+    if (normCanonical) {
+      const exactCanonical = map.get(normCanonical) || map.get(root.canonicalId.toLowerCase());
+      if (exactCanonical) {
+        const url = extractUrl(exactCanonical);
+        if (url) return url;
+      }
+    }
+
+    if (normName) {
+      const directKeys = [normName, root.name.toLowerCase(), bareName].filter(Boolean);
+      for (const key of directKeys) {
+        const keyIso = ogExtractTrailingIso(key);
+        if (targetIso && keyIso && !ogAreIsosCompatible(targetIso, keyIso)) continue;
+        const entry = map.get(key);
+        if (entry) {
+          const url = extractUrl(entry);
+          if (url) return url;
+        }
+      }
+    }
+
+    const bareTarget = bareName || (normCanonical ? ogNormalizeEntityId(ogStripCountrySlug(normCanonical)) : '');
+    if (bareTarget) {
+      for (const [rawKey, entry] of map.entries()) {
+        const kStr = ogStripSceneNamespace(String(rawKey || '')).trim();
+        const kNorm = ogNormalizeEntityId(kStr);
+        if (!kNorm) continue;
+        const kIso = ogExtractTrailingIso(kStr);
+        if (targetIso && kIso && !ogAreIsosCompatible(targetIso, kIso)) continue;
+        const kBare = ogNormalizeEntityId(ogStripCountrySlug(kNorm));
+        if (
+          (normCanonical && (kNorm === normCanonical || kNorm.startsWith(`${normCanonical}-`))) ||
+          kBare === bareTarget ||
+          kNorm.startsWith(`${bareTarget}-`)
+        ) {
+          const url = extractUrl(entry);
+          if (url) return url;
+        }
+      }
+    }
+
+    return null;
+  };
+
+  const findImageInGraphNodes = (nodes, root) => {
+    if (!Array.isArray(nodes) || nodes.length === 0) return null;
+    const normCanonical = root.canonicalId ? ogNormalizeEntityId(root.canonicalId) : '';
+    const targetIso = ogExtractTrailingIso(root.canonicalId || root.name);
+    const matchTarget = root.canonicalId || root.name;
+
+    const match = nodes.find((fn) => {
+      if (!fn) return false;
+      const fnRawId = ogStripSceneNamespace(String(fn.canonicalId || fn.id || '')).trim();
+      const fnNormId = ogNormalizeEntityId(fnRawId);
+      const fnIso = ogExtractTrailingIso(fnRawId);
+      if (targetIso && fnIso && !ogAreIsosCompatible(targetIso, fnIso)) return false;
+      if (normCanonical && fnNormId === normCanonical) return true;
+      if (matchTarget && fnRawId && ogIsCanonicalSeedMatch(fnRawId, [matchTarget])) return true;
+      if (root.name && fn.label && ogIsCanonicalSeedMatch(String(fn.label), [root.name])) return true;
+      return false;
+    });
+    return match ? sanitizeOgUrl(match.imageUrl) : null;
+  };
+
+  const resolveExactRootUrl = (root, opts) => {
+    const normCanonical = root.canonicalId ? ogNormalizeEntityId(root.canonicalId) : '';
+    let matchedAlignedCanonicalSlot = false;
+    let matchedAlignedNameSlot = false;
+
+    if (hasAlignedSeedIds && normCanonical && Array.isArray(seedImageUrls)) {
+      const start = opts.fromEnd ? flatSeedIds.length - 1 : 0;
+      const end = opts.fromEnd ? -1 : flatSeedIds.length;
+      const step = opts.fromEnd ? -1 : 1;
+      for (let i = start; i !== end; i += step) {
+        if (ogNormalizeEntityId(flatSeedIds[i]) === normCanonical) {
+          matchedAlignedCanonicalSlot = true;
+          const url = sanitizeOgUrl(seedImageUrls[i]);
+          if (url) return url;
+          break;
+        }
+      }
+    }
+
+    const cacheUrl = findEntryImageInCache(root);
+    if (cacheUrl) return cacheUrl;
+
+    if (!matchedAlignedCanonicalSlot && hasAlignedSeedNames && Array.isArray(seedImageUrls)) {
+      const start = opts.fromEnd ? flatSeedNames.length - 1 : 0;
+      const end = opts.fromEnd ? -1 : flatSeedNames.length;
+      const step = opts.fromEnd ? -1 : 1;
+      for (let i = start; i !== end; i += step) {
+        const candidateName = flatSeedNames[i];
+        const isMatch =
+          (root.canonicalId && ogIsCanonicalSeedMatch(candidateName, [root.canonicalId])) ||
+          (root.name && ogIsCanonicalSeedMatch(candidateName, [root.name]));
+        if (isMatch) {
+          matchedAlignedNameSlot = true;
+          const url = sanitizeOgUrl(seedImageUrls[i]);
+          if (url) return url;
+          break;
+        }
+      }
+    }
+
+    if (opts.targetScene?.graphData) {
+      const sceneNodeUrl = findImageInGraphNodes(ogGetGraphNodes(opts.targetScene.graphData), root);
+      if (sceneNodeUrl) return sceneNodeUrl;
+    }
+    const topNodeUrl = findImageInGraphNodes(getTopGraphNodes(), root);
+    if (topNodeUrl) return topNodeUrl;
+
+    if (opts.isLeftPrimary && !matchedAlignedCanonicalSlot && !matchedAlignedNameSlot) {
+      const legacyUrl = sanitizeOgUrl(projectData.seedImageUrl);
+      if (legacyUrl) return legacyUrl;
+    }
+
+    return null;
+  };
+
+  if (coreScenes.length >= 2) {
+    const firstCore = coreScenes[0];
+    const lastCore = coreScenes[coreScenes.length - 1];
+    const leftRoot = extractSceneRootAt(firstCore, 0);
+    const rightRoot = extractSceneRootAt(lastCore, 0);
+    const leftUrl = leftRoot
+      ? resolveExactRootUrl(leftRoot, { fromEnd: false, isLeftPrimary: true, targetScene: firstCore })
+      : null;
+    const rightUrl = rightRoot
+      ? resolveExactRootUrl(rightRoot, { fromEnd: true, isLeftPrimary: false, targetScene: lastCore })
+      : null;
+    return finalize([leftUrl, rightUrl]);
+  }
+
+  if (Array.isArray(seedImageUrls) && seedImageUrls.length > 0) {
+    const slot0 = sanitizeOgUrl(seedImageUrls[0]);
+    const slot1 = seedImageUrls.length >= 2 ? sanitizeOgUrl(seedImageUrls[1]) : null;
+    if (slot0 || slot1) {
+      return finalize([slot0, slot1]);
+    }
+  }
+
+  const singleScene = coreScenes[0];
+  const singleRoots = [];
+  if (singleScene) {
+    const r0 = extractSceneRootAt(singleScene, 0);
+    const r1 = extractSceneRootAt(singleScene, 1);
+    if (r0) singleRoots.push(r0);
+    if (r1) singleRoots.push(r1);
+  } else {
+    flatSeedNames.slice(0, 2).forEach((name, idx) => {
+      singleRoots.push({ name, canonicalId: flatSeedIds[idx] || '' });
+    });
+  }
+
+  if (singleRoots.length === 0) {
+    const legacyOnly = sanitizeOgUrl(projectData.seedImageUrl);
+    return legacyOnly ? [legacyOnly] : [];
+  }
+
+  const resolvedSingle = singleRoots.map((root, idx) =>
+    resolveExactRootUrl(root, {
+      fromEnd: false,
+      isLeftPrimary: idx === 0,
+      targetScene: singleScene,
+    })
+  );
+  return finalize(resolvedSingle);
+}

@@ -3900,6 +3900,7 @@ const App: React.FC = () => {
         projectSeedImageSnapshotRef.current.names,
         projectSeedImageSnapshotRef.current.urls
       );
+      projectSeedImageSnapshotRef.current = { names: allSeeds, urls: forkSeedImageUrls };
 
       const nextRemainingName = resolveRemainingProjectName(remainingScenes);
       projectNameRef.current = nextRemainingName;
@@ -4031,6 +4032,7 @@ const App: React.FC = () => {
               projectSeedImageSnapshotRef.current.names,
               projectSeedImageSnapshotRef.current.urls
             );
+            projectSeedImageSnapshotRef.current = { names: allSeeds, urls: forkSeedImageUrls };
             const nextRemainingName = resolveRemainingProjectName(remainingScenes);
             projectNameRef.current = nextRemainingName;
             setProjectName(nextRemainingName);
@@ -4071,8 +4073,25 @@ const App: React.FC = () => {
             projectNameRef.current = nextRemainingName;
             setProjectName(nextRemainingName);
 
+            const allSeeds = toSeedArtistsArray(getAllProjectSeedArtistsString(remainingScenes, ''));
+            const nextSeedArtistIds = getAllProjectSeedIds(remainingScenes);
+            const nextSeedImageUrls = resolveMultiSceneSeedImageUrls(
+              allSeeds,
+              detailsCacheRef.current as Map<string, any>,
+              projectSeedImageSnapshotRef.current.names,
+              projectSeedImageSnapshotRef.current.urls
+            );
+            const nextSeedImageUrl = nextSeedImageUrls.find(u => !!u) || '';
+            projectSeedImageSnapshotRef.current = { names: allSeeds, urls: nextSeedImageUrls };
+
             const caseBOverwritePayload: Record<string, any> = {
               name: nextRemainingName,
+              seedArtists: allSeeds.join('::'),
+              seedArtistIds: nextSeedArtistIds.length > 0
+                ? nextSeedArtistIds
+                : allSeeds.map(s => normalizeArtistId(s)).filter(Boolean),
+              seedImageUrls: nextSeedImageUrls,
+              seedImageUrl: nextSeedImageUrl,
               graphData: JSON.stringify(sanitizeGraphDataForTransport(composite)),
               canvasLayout: JSON.stringify(shiftedCanvasLayout),
               activeNodes: dedupedNodes.map(n => n.id),
@@ -4159,6 +4178,7 @@ const App: React.FC = () => {
           projectSeedImageSnapshotRef.current.names,
           projectSeedImageSnapshotRef.current.urls
         );
+        projectSeedImageSnapshotRef.current = { names: allSeeds, urls: forkSeedImageUrls };
         const nextRemainingName = resolveRemainingProjectName(remainingScenes);
         projectNameRef.current = nextRemainingName;
         setProjectName(nextRemainingName);
@@ -4199,8 +4219,25 @@ const App: React.FC = () => {
         projectNameRef.current = nextRemainingName;
         setProjectName(nextRemainingName);
 
+        const allSeeds = toSeedArtistsArray(getAllProjectSeedArtistsString(remainingScenes, ''));
+        const nextSeedArtistIds = getAllProjectSeedIds(remainingScenes);
+        const nextSeedImageUrls = resolveMultiSceneSeedImageUrls(
+          allSeeds,
+          detailsCacheRef.current as Map<string, any>,
+          projectSeedImageSnapshotRef.current.names,
+          projectSeedImageSnapshotRef.current.urls
+        );
+        const nextSeedImageUrl = nextSeedImageUrls.find(u => !!u) || '';
+        projectSeedImageSnapshotRef.current = { names: allSeeds, urls: nextSeedImageUrls };
+
         const caseAOverwritePayload: Record<string, any> = {
           name: nextRemainingName,
+          seedArtists: allSeeds.join('::'),
+          seedArtistIds: nextSeedArtistIds.length > 0
+            ? nextSeedArtistIds
+            : allSeeds.map(s => normalizeArtistId(s)).filter(Boolean),
+          seedImageUrls: nextSeedImageUrls,
+          seedImageUrl: nextSeedImageUrl,
           graphData: JSON.stringify(sanitizeGraphDataForTransport(composite)),
           canvasLayout: JSON.stringify(shiftedCanvasLayout),
           activeNodes: dedupedNodes.map(n => n.id),
