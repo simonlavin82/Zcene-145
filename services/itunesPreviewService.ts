@@ -1409,6 +1409,7 @@ export async function resolveArtistAudioPreview(
                 previewTrackName: track.trackName || 'Preview',
                 collectionName: track.collectionName,
                 itunesArtistId: numericId,
+                ...(Number(track.collectionId) > 0 ? { itunesCollectionId: Number(track.collectionId) } : {}),
                 trackViewUrl: track.trackViewUrl,
               };
               previewMemoryCache.set(numericId, result);

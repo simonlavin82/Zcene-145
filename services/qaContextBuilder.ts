@@ -1466,7 +1466,7 @@ export function buildQaEntityContext(
   };
 }
 
-const toNotableArtistKey = (name: string): string =>
+export const toNotableArtistKey = (name: string): string =>
   stripSceneNamespace(name || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

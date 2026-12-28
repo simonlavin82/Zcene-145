@@ -1427,5 +1427,319 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         window.Audio = originalAudio;
       }
     });
+
+    it('syncs Hero Artwork and matching Selected Works rows bidirectionally, prevents fallback false sync, preserves currentTime on cross-surface resume, and hydrates mid-playback mounts', async () => {
+      const originalAudio = window.Audio;
+      const playInstances: any[] = [];
+      window.Audio = class MockAudio {
+        src: string;
+        volume = 1;
+        paused = true;
+        ended = false;
+        currentTime = 0;
+        duration = 30;
+        private listeners = new Map<string, Array<() => void>>();
+        constructor(src: string) {
+          this.src = src;
+          playInstances.push(this);
+        }
+        addEventListener(evt: string, fn: () => void) {
+          const arr = this.listeners.get(evt) || [];
+          arr.push(fn);
+          this.listeners.set(evt, arr);
+        }
+        removeAttribute() {}
+        load() {}
+        dispatchEvent(e: Event) {
+          (this.listeners.get(e.type) || []).forEach((fn) => fn());
+          return true;
+        }
+        play() {
+          this.paused = false;
+          this.dispatchEvent(new Event('play'));
+          return Promise.resolve();
+        }
+        pause() {
+          this.paused = true;
+          this.dispatchEvent(new Event('pause'));
+        }
+      } as any;
+
+      const fetchMock = vi.spyOn(global, 'fetch');
+
+      try {
+        // 1. Hero -> Selected Works sync (matching collectionId 1001 syncs; non-matching 2002 stays idle)
+        const view = render(
+          <div>
+            <AudioPreviewPlayer
+              nodeId="scene-1::the-veer-union-ca"
+              artistName="The Veer Union"
+              previewUrl="https://audio-ssl.itunes.apple.com/seasons.m4a"
+              previewTrackName="Seasons"
+              previewCollectionId={1001}
+              heroCollectionId={1001}
+              itunesArtistId={9001}
+            />
+            <AlbumAudioPreviewButton
+              nodeId="the-veer-union-ca"
+              albumIndex={0}
+              artistName="The Veer Union"
+              albumName="Against the Grain"
+              itunesArtistId={9001}
+              itunesCollectionId={1001}
+            />
+            <AlbumAudioPreviewButton
+              nodeId="the-veer-union-ca"
+              albumIndex={1}
+              artistName="The Veer Union"
+              albumName="Divide the Blackened Sky"
+              itunesArtistId={9001}
+              itunesCollectionId={2002}
+            />
+          </div>
+        );
+
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+        });
+        expect(audioController.getPlaybackState().collectionId).toBe(1001);
+
+        // Advance playback to 5s -> matching row 0 shows countdown 25, row 1 stays idle
+        await act(async () => {
+          playInstances[0].currentTime = 5;
+          playInstances[0].dispatchEvent(new Event('timeupdate'));
+        });
+        expect(screen.getByTestId('album-preview-countdown-0')).toHaveTextContent('25');
+        expect(screen.getByTestId('album-preview-btn-0')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.queryByTestId('album-preview-countdown-1')).toBeNull();
+        expect(screen.getByTestId('album-preview-btn-1')).toHaveAttribute('aria-pressed', 'false');
+
+        // Pause from row 0, then resume from row 0 -> preserves exact currentTime (5s) with zero iTunes re-fetch
+        await act(async () => {
+          screen.getByTestId('album-preview-btn-0').click();
+        });
+        expect(playInstances[0].paused).toBe(true);
+        expect(playInstances[0].currentTime).toBe(5);
+        await act(async () => {
+          screen.getByTestId('album-preview-btn-0').click();
+        });
+        expect(playInstances[0].paused).toBe(false);
+        expect(playInstances[0].currentTime).toBe(5);
+        expect(playInstances).toHaveLength(1);
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        // Mid-playback mount hydration: mount a fresh AlbumAudioPreviewButton while Hero is at 10s
+        await act(async () => {
+          playInstances[0].currentTime = 10;
+          playInstances[0].dispatchEvent(new Event('timeupdate'));
+        });
+        const lateRow = render(
+          <AlbumAudioPreviewButton
+            nodeId="scene-2::the-veer-union-ca"
+            albumIndex={2}
+            artistName="The Veer Union"
+            albumName="Against the Grain"
+            itunesArtistId={9001}
+            itunesCollectionId={1001}
+          />
+        );
+        expect(screen.getByTestId('album-preview-countdown-2')).toHaveTextContent('20');
+        expect(screen.getByTestId('album-preview-btn-2')).toHaveAttribute('aria-pressed', 'true');
+        lateRow.unmount();
+        view.unmount();
+        stopGlobalAudio();
+
+        // 2. Selected Works -> Hero sync + mid-playback Hero mount hydration
+        fetchMock.mockImplementation(async (input: any) => {
+          const url = String(input);
+          if (url.includes('id=1001')) {
+            return new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    wrapperType: 'track',
+                    kind: 'song',
+                    artistId: 9001,
+                    collectionId: 1001,
+                    trackName: 'Seasons',
+                    collectionName: 'Against the Grain',
+                    previewUrl: 'https://audio-ssl.itunes.apple.com/seasons.m4a',
+                  },
+                ],
+              }),
+              { status: 200 }
+            );
+          }
+          if (url.includes('id=2002')) {
+            return new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    wrapperType: 'track',
+                    kind: 'song',
+                    artistId: 9001,
+                    collectionId: 2002,
+                    trackName: 'Saviour',
+                    collectionName: 'Divide the Blackened Sky',
+                    previewUrl: 'https://audio-ssl.itunes.apple.com/saviour.m4a',
+                  },
+                ],
+              }),
+              { status: 200 }
+            );
+          }
+          if (url.includes('id=9001')) {
+            return new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    wrapperType: 'track',
+                    kind: 'song',
+                    artistId: 9001,
+                    collectionId: 2002,
+                    trackName: 'Saviour',
+                    collectionName: 'Divide the Blackened Sky',
+                    previewUrl: 'https://audio-ssl.itunes.apple.com/saviour.m4a',
+                  },
+                ],
+              }),
+              { status: 200 }
+            );
+          }
+          return new Response(JSON.stringify({ results: [] }), { status: 200 });
+        });
+
+        const albumStartView = render(
+          <AlbumAudioPreviewButton
+            nodeId="the-veer-union-ca"
+            albumIndex={0}
+            artistName="The Veer Union"
+            albumName="Against the Grain"
+            itunesArtistId={9001}
+            itunesCollectionId={1001}
+          />
+        );
+        await act(async () => {
+          screen.getByTestId('album-preview-btn-0').click();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(audioController.isTrackPlaying('the-veer-union-ca::album::0')).toBe(true);
+        const albumEl = playInstances[playInstances.length - 1];
+        await act(async () => {
+          albumEl.currentTime = 12;
+          albumEl.dispatchEvent(new Event('timeupdate'));
+        });
+
+        // Newly mounted matching Hero (1001) immediately hydrates countdown 18 + Pause + "Seasons" HUD
+        const syncedHero = render(
+          <AudioPreviewPlayer
+            nodeId="scene-1::the-veer-union-ca"
+            artistName="The Veer Union"
+            heroCollectionId={1001}
+            itunesArtistId={9001}
+          />
+        );
+        const heroBtn = screen.getByTestId('audio-preview-button');
+        expect(heroBtn).toHaveAttribute('aria-label', 'Pause Preview');
+        expect(heroBtn.textContent).toContain('18');
+        expect(heroBtn.textContent).toContain('Seasons');
+        syncedHero.unmount();
+
+        // Non-matching Hero (3003) stays completely idle
+        const nonMatchingHero = render(
+          <AudioPreviewPlayer
+            nodeId="scene-1::the-veer-union-ca"
+            artistName="The Veer Union"
+            previewUrl="https://audio-ssl.itunes.apple.com/other.m4a"
+            previewTrackName="Other Track"
+            previewCollectionId={3003}
+            heroCollectionId={3003}
+            itunesArtistId={9001}
+          />
+        );
+        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute(
+          'aria-label',
+          'Play 30s Audio Preview: Other Track'
+        );
+        nonMatchingHero.unmount();
+        albumStartView.unmount();
+        stopGlobalAudio();
+
+        // 3. False-sync regression guard: Hero requests 9999 (miss), falls back to resolveArtistAudioPreview -> collectionId 2002
+        const fallbackFetch = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+          const url = String(input);
+          if (url.includes('id=9999')) {
+            return new Response(JSON.stringify({ results: [] }), { status: 200 });
+          }
+          if (url.includes('id=9001')) {
+            return new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    wrapperType: 'track',
+                    kind: 'song',
+                    artistId: 9001,
+                    collectionId: 2002,
+                    trackName: 'Saviour',
+                    collectionName: 'Divide the Blackened Sky',
+                    previewUrl: 'https://audio-ssl.itunes.apple.com/saviour.m4a',
+                  },
+                ],
+              }),
+              { status: 200 }
+            );
+          }
+          return new Response(JSON.stringify({ results: [] }), { status: 200 });
+        });
+
+        const fallbackView = render(
+          <div>
+            <AudioPreviewPlayer
+              nodeId="fallback-band-us"
+              artistName="Fallback Band"
+              heroCollectionId={9999}
+              itunesArtistId={9001}
+            />
+            <AlbumAudioPreviewButton
+              nodeId="fallback-band-us"
+              albumIndex={0}
+              artistName="Fallback Band"
+              albumName="Target Album (Missed)"
+              itunesArtistId={9001}
+              itunesCollectionId={9999}
+            />
+            <AlbumAudioPreviewButton
+              nodeId="fallback-band-us"
+              albumIndex={1}
+              artistName="Fallback Band"
+              albumName="Divide the Blackened Sky"
+              itunesArtistId={9001}
+              itunesCollectionId={2002}
+            />
+          </div>
+        );
+
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 20));
+        });
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+        });
+        // Row 9999 MUST remain idle; genuine album row 2002 MUST sync!
+        expect(audioController.getPlaybackState().collectionId).toBe(2002);
+        expect(screen.getByTestId('album-preview-btn-0')).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.queryByTestId('album-preview-countdown-0')).toBeNull();
+        expect(screen.getByTestId('album-preview-btn-1')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('album-preview-countdown-1')).toBeDefined();
+
+        fallbackFetch.mockRestore();
+        fallbackView.unmount();
+      } finally {
+        fetchMock.mockRestore();
+        stopGlobalAudio();
+        window.Audio = originalAudio;
+      }
+    });
   });
 });

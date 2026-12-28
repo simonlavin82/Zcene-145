@@ -28,6 +28,7 @@ import {
   formatPairedPredicates,
   getFilteredNotableArtists,
   lookupNotableArtistNote,
+  toNotableArtistKey,
 } from './qaContextBuilder';
 import {
   hasActiveDiscoveryFilters,
@@ -2597,39 +2598,52 @@ export const streamLocalHeuristicChat = async (
     }
     else if (msg === "who are their most notable artists?") {
         const blocks: string[] = [];
-        if (onMapRoster.length > 0) {
-            blocks.push(
-                `In this Zcene, ${nodeName} is tied to ${formatNaturalList(
-                    onMapRoster.slice(0, 5).map((r) => r.name)
-                )}.`
-            );
-        }
+        const onMapKeys = new Set(
+            onMapRoster.map((r) => toNotableArtistKey(r.name)).filter(Boolean)
+        );
         const broader = getFilteredNotableArtists(details, currentNode, true).slice(0, 6);
-        const onMapLower = new Set(onMapRoster.map((r) => r.name.toLowerCase()));
         const orderedRoster = [
-            ...broader.filter((a) => onMapLower.has(a.toLowerCase())),
-            ...broader.filter((a) => !onMapLower.has(a.toLowerCase())),
+            ...broader.filter((a) => onMapKeys.has(toNotableArtistKey(a))),
+            ...broader.filter((a) => !onMapKeys.has(toNotableArtistKey(a))),
         ];
         const notes = details?.details?.notableArtistNotes;
         const notedEntries: string[] = [];
+        const coveredKeys = new Set<string>();
         const unnotedExtra: string[] = [];
 
         for (const artist of orderedRoster) {
+            const artistKey = toNotableArtistKey(artist);
             const storedNote = lookupNotableArtistNote(notes, artist);
             if (storedNote) {
                 notedEntries.push(`${artist}: ${ensureSentence(storedNote)}`);
-            } else if (!onMapLower.has(artist.toLowerCase())) {
+                if (artistKey) coveredKeys.add(artistKey);
+            } else if (!onMapKeys.has(artistKey)) {
                 unnotedExtra.push(artist);
             }
         }
 
         if (notedEntries.length > 0) {
             blocks.push(...notedEntries);
+            const extraOnMap = onMapRoster
+                .filter((r) => !coveredKeys.has(toNotableArtistKey(r.name)))
+                .slice(0, 5);
+            if (extraOnMap.length > 0) {
+                blocks.push(`Also in this Zcene: ${formatNaturalList(extraOnMap.map((r) => r.name))}.`);
+            }
             if (unnotedExtra.length > 0) {
                 blocks.push(`Also on their broader roster: ${formatNaturalList(unnotedExtra)}.`);
             }
         } else {
-            const extraCatalog = broader.filter((a) => !onMapLower.has(a.toLowerCase())).slice(0, 5);
+            if (onMapRoster.length > 0) {
+                blocks.push(
+                    `In this Zcene, ${nodeName} is tied to ${formatNaturalList(
+                        onMapRoster.slice(0, 5).map((r) => r.name)
+                    )}.`
+                );
+            }
+            const extraCatalog = broader
+                .filter((a) => !onMapKeys.has(toNotableArtistKey(a)))
+                .slice(0, 5);
             if (extraCatalog.length > 0) {
                 blocks.push(`Beyond this collection, their broader catalog includes ${formatNaturalList(extraCatalog)}.`);
             }

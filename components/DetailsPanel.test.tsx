@@ -6387,7 +6387,7 @@ describe('DetailsPanel', () => {
                 expect(labelRosterAns).toContain('In this Zcene, One Little Independent is tied to Björk');
                 expect(labelRosterAns).toContain('Beyond this collection, their broader catalog includes The Sugarcubes and Crass.');
 
-                // Label Q&A with stored notableArtistNotes enriches per-artist significance
+                // Label Q&A with stored notableArtistNotes jumps straight to Artist: description. rows (no duplicate preamble)
                 const enrichedLabelMap = new Map<string, NodeDetails>([
                     ['one-little-independent', {
                         summary: 'London-based independent label founded by Derek Birkett.',
@@ -6413,12 +6413,47 @@ describe('DetailsPanel', () => {
                     vi.fn(),
                     { scenes }
                 );
-                expect(enrichedLabelRosterAns).toContain('In this Zcene, One Little Independent is tied to Björk.');
-                expect(enrichedLabelRosterAns).toContain('Björk: Breakout avant-pop flagship who anchored the imprint globally.');
+                expect(enrichedLabelRosterAns.startsWith('Björk: Breakout avant-pop flagship who anchored the imprint globally.')).toBe(true);
+                expect(enrichedLabelRosterAns).not.toContain('In this Zcene, One Little Independent is tied to');
                 expect(enrichedLabelRosterAns).toContain('The Sugarcubes: Early Icelandic signing that introduced the label to international alt-rock.');
                 expect(enrichedLabelRosterAns).toContain('Also on their broader roster: Crass.');
                 expect(enrichedLabelRosterAns).not.toContain('\u2014');
-            });
+
+                // Auto-linking highlights Björk directly on the Björk: row (not stolen by a preamble)
+                const labelLinkIndex = buildQaArtistLinkIndex({
+                    artistGraphNodes: graphData.nodes,
+                    currentNode: cardLabel,
+                });
+                const labelTokens = tokenizeQaMessageWithArtistLinks(enrichedLabelRosterAns, labelLinkIndex);
+                expect(labelTokens[0]).toMatchObject({ type: 'artist', text: 'Björk' });
+                expect(labelTokens[0].type === 'artist' ? labelTokens[0].node.id : '').toContain('bjork-is');
+                expect(labelTokens[1]).toMatchObject({ type: 'text' });
+                expect(labelTokens[1].text.startsWith(': Breakout avant-pop flagship')).toBe(true);
+
+                // Extra on-map artists connected to the label outside notableArtists appear after notes under "Also in this Zcene:"
+                const graphWithExtraArtist = {
+                    nodes: [
+                        ...graphData.nodes,
+                        { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist' as const, group: 1, label: 'Radiohead' },
+                    ],
+                    links: [
+                        ...graphData.links,
+                        { source: 'scene-1::radiohead-gb', target: 'scene-1::one-little-independent', value: 1, weight: 0.7 },
+                    ],
+                };
+                const enrichedWithExtraOnMap = await actualGemini.streamLocalHeuristicChat(
+                    cardLabel,
+                    'Who are their most notable artists?',
+                    enrichedLabelMap,
+                    graphWithExtraArtist,
+                    vi.fn(),
+                    { scenes }
+                );
+                expect(enrichedWithExtraOnMap.startsWith('Björk: Breakout avant-pop flagship')).toBe(true);
+                expect(enrichedWithExtraOnMap).toContain('Also in this Zcene: Radiohead.');
+                expect(enrichedWithExtraOnMap).toContain('Also on their broader roster: Crass.');
+                expect(enrichedWithExtraOnMap.indexOf('Björk:')).toBeLessThan(enrichedWithExtraOnMap.indexOf('Also in this Zcene: Radiohead.'));
+            }, 15000);
 
             it('traces 1-bridge (3-scene) and 2-bridge (5-scene) stepping-stone paths cleanly', () => {
                 const makeArtist = (sceneId: string, canon: string, label: string, isSeed = false): Node => ({
