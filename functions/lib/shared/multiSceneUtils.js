@@ -890,8 +890,13 @@ function normalizeProjectScene(raw, fallbackIndex = 0) {
     const rawBridgeOutcome = s.bridgeOutcome;
     const normalizedBridgeOutcome = rawBridgeOutcome === 'populated' ||
         rawBridgeOutcome === 'direct_connection' ||
+        rawBridgeOutcome === 'no_bridge' ||
         rawBridgeOutcome === 'degraded'
         ? rawBridgeOutcome
+        : undefined;
+    const rawBridgeCorridorRationale = s.bridgeCorridorRationale;
+    const normalizedBridgeCorridorRationale = typeof rawBridgeCorridorRationale === 'string' && rawBridgeCorridorRationale.trim().length > 0
+        ? rawBridgeCorridorRationale.trim().slice(0, 500)
         : undefined;
     const normalizedBridgeCrossSceneLinks = parseCrossSceneLinks(s.bridgeCrossSceneLinks);
     return {
@@ -925,6 +930,9 @@ function normalizeProjectScene(raw, fallbackIndex = 0) {
         ...(normalizedIsAutoBridge ? { isAutoBridge: true } : {}),
         ...(normalizedBridgeSourceSceneIds ? { bridgeSourceSceneIds: normalizedBridgeSourceSceneIds } : {}),
         ...(normalizedBridgeOutcome ? { bridgeOutcome: normalizedBridgeOutcome } : {}),
+        ...(normalizedBridgeCorridorRationale
+            ? { bridgeCorridorRationale: normalizedBridgeCorridorRationale }
+            : {}),
         ...(normalizedBridgeCrossSceneLinks.length > 0
             ? { bridgeCrossSceneLinks: normalizedBridgeCrossSceneLinks }
             : {}),

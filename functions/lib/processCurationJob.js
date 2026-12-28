@@ -237,6 +237,7 @@ function stripHeavyScenePayloadsForChainedJob(scenes) {
             ? { bridgeSourceSceneIds: [s.bridgeSourceSceneIds[0], s.bridgeSourceSceneIds[1]] }
             : {}),
         ...(s.bridgeOutcome ? { bridgeOutcome: s.bridgeOutcome } : {}),
+        ...(s.bridgeCorridorRationale ? { bridgeCorridorRationale: s.bridgeCorridorRationale } : {}),
         updatedAt: typeof s.updatedAt === "number" ? s.updatedAt : Date.now(),
     }));
 }
@@ -305,12 +306,19 @@ function buildFlankingBridgeRosterContext(targetSceneId, allScenes, detailsMap) 
                 const cached = detailsMap?.get(canonId) ||
                     detailsMap?.get(normId) ||
                     (bareId ? detailsMap?.get(bareId) : undefined);
+                const producers = !isLabel && Array.isArray(cached?.producers)
+                    ? cached.producers
+                        .filter((p) => typeof p === "string" && p.trim().length > 0)
+                        .map((p) => p.trim())
+                        .slice(0, 3)
+                    : [];
                 const entity = {
                     canonicalId: canonId,
                     label: labelStr,
                     ...(n.origin || cached?.details?.origin ? { origin: String(n.origin || cached.details.origin) } : {}),
                     ...(!isLabel && cached?.details?.genre ? { genre: String(cached.details.genre) } : {}),
                     ...(cached?.details?.founded ? { founded: String(cached.details.founded) } : {}),
+                    ...(producers.length > 0 ? { producers } : {}),
                 };
                 if (isLabel)
                     labels.push(entity);
@@ -375,23 +383,48 @@ function buildFlankingBridgeRosterContext(targetSceneId, allScenes, detailsMap) 
             registerExcluded(canon, String(n.label || canon), n.type === "label");
         }
     }
-    const leftEntityNorms = new Map();
-    for (const a of leftSummary.artists)
-        leftEntityNorms.set((0, isoCountries_1.stripCountrySlug)((0, curatorService_1.normalizeArtistId)(a.canonicalId)), a.label);
-    for (const l of leftSummary.labels)
-        leftEntityNorms.set(`lbl:${(0, curatorService_1.normalizeLabelId)(l.canonicalId)}`, l.label);
+    const leftArtistNorms = new Map();
+    const leftLabelNorms = new Map();
+    for (const a of leftSummary.artists) {
+        const k = (0, isoCountries_1.stripCountrySlug)((0, curatorService_1.normalizeArtistId)(a.canonicalId));
+        if (k)
+            leftArtistNorms.set(k, a.label);
+    }
+    for (const l of leftSummary.labels) {
+        const k = (0, curatorService_1.normalizeLabelId)(l.canonicalId);
+        if (k)
+            leftLabelNorms.set(k, l.label);
+    }
+    const existingSharedArtists = [];
+    const existingSharedLabels = [];
     const existingSharedEntities = [];
     for (const a of rightSummary.artists) {
         const key = (0, isoCountries_1.stripCountrySlug)((0, curatorService_1.normalizeArtistId)(a.canonicalId));
-        if (key && leftEntityNorms.has(key) && !existingSharedEntities.includes(a.label)) {
-            existingSharedEntities.push(a.label);
+        if (key && leftArtistNorms.has(key) && !existingSharedArtists.includes(a.label)) {
+            existingSharedArtists.push(a.label);
+            if (!existingSharedEntities.includes(a.label))
+                existingSharedEntities.push(a.label);
         }
     }
     for (const l of rightSummary.labels) {
-        const key = `lbl:${(0, curatorService_1.normalizeLabelId)(l.canonicalId)}`;
-        if (leftEntityNorms.has(key) && !existingSharedEntities.includes(l.label)) {
-            existingSharedEntities.push(l.label);
+        const key = (0, curatorService_1.normalizeLabelId)(l.canonicalId);
+        if (key && leftLabelNorms.has(key) && !existingSharedLabels.includes(l.label)) {
+            existingSharedLabels.push(l.label);
+            if (!existingSharedEntities.includes(l.label))
+                existingSharedEntities.push(l.label);
         }
+    }
+    let flankingOntologyReceipts = [];
+    if (detailsMap && detailsMap.size > 0) {
+        const rawReceipts = (0, ontology_1.computeProjectOntologyReceipts)({
+            nodes: [...(leftScene.graphData?.nodes || []), ...(rightScene.graphData?.nodes || [])],
+            detailsCache: detailsMap,
+            scenes: [leftScene, rightScene],
+            maxReceipts: 12,
+            prioritizeCrossScene: true,
+        });
+        const crossSceneOnly = rawReceipts.filter((r) => r.isCrossScene === true);
+        flankingOntologyReceipts = (0, ontology_1.formatOntologyReceiptsForPrompt)(crossSceneOnly, 8);
     }
     return {
         targetSceneId,
@@ -400,6 +433,9 @@ function buildFlankingBridgeRosterContext(targetSceneId, allScenes, detailsMap) 
         excludedCanonicalIds: Array.from(excludedIdsSet),
         excludedDisplayNames: Array.from(excludedNamesSet),
         existingSharedEntities,
+        existingSharedArtists,
+        existingSharedLabels,
+        flankingOntologyReceipts,
     };
 }
 /**
@@ -2517,6 +2553,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 const isContextAwareBridge = Boolean(flankingBridgeContext);
                 let pendingBridgeCrossSceneLinks = [];
                 let isDirectConnectionBridge = false;
+                let bridgeOutcomeHint = 'populated';
+                let bridgeCorridorRationale = undefined;
                 let directConnectionReason = undefined;
                 if (!finalGraph || !Array.isArray(finalGraph.nodes) || finalGraph.nodes.length === 0) {
                     didRunSelfContainedPhase1 = true;
@@ -2535,6 +2573,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     finalGraph = topoResult.finalGraph;
                     if (Array.isArray(topoResult.bridgeCrossSceneLinks)) {
                         pendingBridgeCrossSceneLinks = topoResult.bridgeCrossSceneLinks;
+                    }
+                    if (topoResult.bridgeOutcomeHint) {
+                        bridgeOutcomeHint = topoResult.bridgeOutcomeHint;
+                    }
+                    if (topoResult.corridorRationale) {
+                        bridgeCorridorRationale = topoResult.corridorRationale;
                     }
                     if (topoResult.isDirectConnection) {
                         isDirectConnectionBridge = true;
@@ -2556,6 +2600,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     isDirectConnectionBridge = true;
                     finalGraph = { nodes: [], links: [] };
                     pendingBridgeCrossSceneLinks = [];
+                    bridgeOutcomeHint =
+                        flankingBridgeContext &&
+                            flankingBridgeContext.existingSharedArtists.length > 0 &&
+                            bridgeOutcomeHint === 'direct_connection'
+                            ? 'direct_connection'
+                            : 'no_bridge';
                 }
                 else if (!finalGraph || !finalGraph.nodes || finalGraph.nodes.length === 0 || artistNodesCount < minimumRequiredArtists) {
                     throw new Error(`Generated graph failed structural integrity check. Artist nodes count: ${artistNodesCount} (minimum required: ${minimumRequiredArtists}). Curation aborted.`);
@@ -3440,6 +3490,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         isDirectConnectionBridge = true;
                         finalGraph = { nodes: [], links: [] };
                         pendingBridgeCrossSceneLinks = [];
+                        bridgeOutcomeHint =
+                            flankingBridgeContext &&
+                                flankingBridgeContext.existingSharedArtists.length > 0 &&
+                                bridgeOutcomeHint === 'direct_connection'
+                                ? 'direct_connection'
+                                : 'no_bridge';
                     }
                 }
                 if (failClosedDecision.shouldAbort && failClosedDecision.errorCode) {
@@ -3600,9 +3656,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 crossoverArtists: [],
                                 crossoverLabels: [],
                                 duplicatedArtists: [],
-                                isDirectConnection: true,
+                                isDirectConnection: bridgeOutcomeHint === 'direct_connection',
+                                bridgeOutcome: bridgeOutcomeHint === 'direct_connection' ? 'direct_connection' : 'no_bridge',
                                 directConnectionReason,
-                                sharedFlankingEntities: flankingBridgeContext.existingSharedEntities,
+                                sharedFlankingEntities: bridgeOutcomeHint === 'direct_connection'
+                                    ? flankingBridgeContext.existingSharedArtists
+                                    : [],
                                 isZeroDuplicateBridge: true,
                             }
                             : {
@@ -3617,6 +3676,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     .filter((n) => n?.type === 'label')
                                     .map((n) => String(n.label || n.id)),
                                 duplicatedArtists: [],
+                                bridgeOutcome: 'populated',
+                                corridorRationale: bridgeCorridorRationale,
                                 isZeroDuplicateBridge: true,
                             }
                         : buildBridgeEditorialContext({
@@ -3977,6 +4038,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             finalGraph.nodes = [];
                             finalGraph.links = [];
                             pendingBridgeCrossSceneLinks = [];
+                            bridgeOutcomeHint =
+                                flankingBridgeContext.existingSharedArtists.length > 0 &&
+                                    bridgeOutcomeHint === 'direct_connection'
+                                    ? 'direct_connection'
+                                    : 'no_bridge';
                         }
                     }
                     // --- Step 4B: Deterministic Graph Enrichment & Pod Genre Affinity [Rule 39] ---
@@ -4574,8 +4640,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         target: bridgeRepId,
                                         value: 1,
                                         weight: 0.3,
-                                        forwardContext: "shared era and broader scene lineage with",
-                                        inverseContext: "shared era and broader scene lineage with",
+                                        forwardContext: isContextAwareBridge
+                                            ? "connects across the crossover corridor with"
+                                            : "shared era and broader scene lineage with",
+                                        inverseContext: isContextAwareBridge
+                                            ? "connects across the crossover corridor with"
+                                            : "shared era and broader scene lineage with",
                                     });
                                     console.log(`[Curation Backend] Step 4C: Stitched disconnected artist component (${comp.join(', ')}) via "${anchorSeedId}" -> "${bridgeRepId}"`);
                                 }
@@ -5256,7 +5326,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 Array.isArray(finalGraph?.nodes) &&
                                 finalGraph.nodes.length > 0
                                 ? "populated"
-                                : "direct_connection",
+                                : bridgeOutcomeHint === "direct_connection"
+                                    ? "direct_connection"
+                                    : "no_bridge",
+                            ...(!isDirectConnectionBridge && bridgeCorridorRationale
+                                ? { bridgeCorridorRationale }
+                                : {}),
                         }
                         : {}),
                     updatedAt: Date.now(),

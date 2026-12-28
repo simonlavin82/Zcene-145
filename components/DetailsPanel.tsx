@@ -7755,6 +7755,20 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 });
 
                 const nonBridgeScenes = sceneBridgeMeta.filter((m) => !m.isStructuralBridge);
+                const bridgeScenes = sceneBridgeMeta.filter((m) => m.isStructuralBridge);
+                const flankingArtistCanonicalIds = new Set<string>();
+                for (const m of nonBridgeScenes) {
+                    for (const seed of m.rawSeeds) {
+                        const sNorm = normalizeArtistId(stripCountrySlug(stripSceneNamespace(seed)));
+                        if (sNorm) flankingArtistCanonicalIds.add(sNorm);
+                    }
+                    for (const n of m.scene.graphData?.nodes || []) {
+                        if (n && String(n.type || '').toLowerCase() === 'artist') {
+                            const nNorm = normalizeArtistId(stripCountrySlug(stripSceneNamespace(n.canonicalId || n.id || '')));
+                            if (nNorm) flankingArtistCanonicalIds.add(nNorm);
+                        }
+                    }
+                }
 
                 // 1. Overarching Slot 0 (Root 1 of each non-bridge scene, then remaining non-bridge roots)
                 if (pendingSet.has('overarching')) {
@@ -7784,7 +7798,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     }
                 }
 
-                // 2. Each non-bridge main Scene chapter Slot 0 (Bridge scenes stay blank by default)
+                // 2. Each non-bridge main Scene chapter Slot 0
                 for (const m of nonBridgeScenes) {
                     if (ac.signal.aborted) return;
                     if (!pendingSet.has(m.sceneKey)) continue;
@@ -7829,6 +7843,73 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     }
 
                     await pickAndAssignForTarget(m.sceneKey, sceneCandidates);
+                }
+
+                // 3. Populated Bridge Scene Slot 0 (strictly unique non-flanking bridge artists; 0-node bridges stay blank)
+                for (const m of bridgeScenes) {
+                    if (ac.signal.aborted) return;
+                    if (!pendingSet.has(m.sceneKey)) continue;
+                    const sceneSlot0 = resolveZineImageSlot((normalizeZineImages(m.scene.zineImages) || [])[0]);
+                    if (sceneSlot0) continue;
+                    if (
+                        m.scene.bridgeOutcome === 'direct_connection' ||
+                        m.scene.bridgeOutcome === 'no_bridge' ||
+                        m.scene.bridgeOutcome === 'degraded'
+                    ) {
+                        continue;
+                    }
+                    const bridgeArtistNodes = (m.scene.graphData?.nodes || []).filter(
+                        (n) => n && String(n.type || '').toLowerCase() === 'artist'
+                    );
+                    if (bridgeArtistNodes.length === 0) continue;
+
+                    const bridgeSeedNorms = new Set<string>(
+                        m.rawSeeds
+                            .map((s) => normalizeArtistId(stripCountrySlug(stripSceneNamespace(s))))
+                            .filter(Boolean)
+                    );
+                    const isUniqueBridgeArtist = (cand: AutoSeedCandidate | null): cand is AutoSeedCandidate => {
+                        if (!cand) return false;
+                        if (flankingArtistCanonicalIds.has(cand.canonicalId)) return false;
+                        if (bridgeSeedNorms.has(cand.canonicalId)) return false;
+                        return true;
+                    };
+
+                    const bridgeCandidates: AutoSeedCandidate[] = [];
+                    const seen = new Set<string>();
+                    const nodePool = m.scene.graphData?.nodes || allZineEntityNodes;
+
+                    // Priority A: Unique bridge artists cited across editorial blocks in reading order
+                    const chapterMarkdown = sanitizeRationaleMarkdown(m.scene.synthesisRationale, m.scene.graphData?.nodes?.length);
+                    const blocks = chapterMarkdown ? splitMarkdownIntoEditorialBlocks(chapterMarkdown) : [];
+                    for (let i = 0; i < blocks.length; i++) {
+                        const chips = extractBlockArtistChips(
+                            blocks[i],
+                            nodePool,
+                            detailsCache,
+                            i === 0 ? m.seedNames : undefined
+                        );
+                        for (const chip of chips) {
+                            if (chip.entityType === 'artist') {
+                                const cand = resolveArtistCandidate(chip.canonicalId || chip.name, nodePool);
+                                if (isUniqueBridgeArtist(cand)) {
+                                    appendUniqueCandidate(bridgeCandidates, seen, cand);
+                                }
+                            }
+                        }
+                    }
+
+                    // Priority B: Remaining unique bridge artist nodes in the Bridge Scene graph
+                    for (const n of bridgeArtistNodes) {
+                        const cand = resolveArtistCandidate(n.canonicalId || n.id || n.label || '', nodePool);
+                        if (isUniqueBridgeArtist(cand)) {
+                            appendUniqueCandidate(bridgeCandidates, seen, cand);
+                        }
+                    }
+
+                    if (bridgeCandidates.length > 0) {
+                        await pickAndAssignForTarget(m.sceneKey, bridgeCandidates);
+                    }
                 }
             }
 
@@ -8930,7 +9011,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                                 data-testid={`zine-scene-bridge-outcome-${sceneKey}`}
                                                                 className="whitespace-nowrap text-zinc-300"
                                                             >
-                                                                {scene.bridgeOutcome === 'degraded' ? 'BRIDGE SKIPPED' : 'DIRECT CONNECTION'}
+                                                                {scene.bridgeOutcome === 'degraded'
+                                                                    ? 'BRIDGE SKIPPED'
+                                                                    : scene.bridgeOutcome === 'no_bridge'
+                                                                        ? 'NO DIRECT BRIDGE'
+                                                                        : 'DIRECT CONNECTION'}
                                                             </span>
                                                         ) : null,
                                                         sceneLabelsCount > 0 ? (

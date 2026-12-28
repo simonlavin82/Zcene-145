@@ -57,10 +57,32 @@ async function resolveSceneTopologyBackend(params) {
         const sanitized = (0, curatorService_1.sanitizeElasticBridgeTopology)({
             rawGraph: rawElastic.graphData,
             rawCrossSceneAnchors: rawElastic.crossSceneAnchors,
+            bridgeMode: rawElastic.bridgeMode,
             directConnection: rawElastic.directConnection,
             bridgeContext: elasticBridgeContext,
             targetSceneId: elasticBridgeContext.targetSceneId,
         });
+        const bridgeOutcomeHint = sanitized.survivingArtistCount > 0
+            ? 'populated'
+            : rawElastic.canUseDirectConnection && rawElastic.bridgeMode === 'direct_connection'
+                ? 'direct_connection'
+                : 'no_bridge';
+        console.log(`[Elastic Bridge Phase 1 Telemetry] ${JSON.stringify({
+            sceneId: elasticBridgeContext.targetSceneId,
+            canUseDirectConnection: rawElastic.canUseDirectConnection,
+            bridgeMode: rawElastic.bridgeMode,
+            bridgeOutcomeHint,
+            didRetryLazyPunt: Boolean(rawElastic.didRetryLazyPunt),
+            rawArtistCount: sanitized.rawArtistCount,
+            strippedDuplicateCount: sanitized.strippedDuplicateIds.length,
+            strippedDuplicateIds: sanitized.strippedDuplicateIds,
+            survivingArtistCount: sanitized.survivingArtistCount,
+            survivingLabelCount: sanitized.survivingLabelCount,
+            rawAnchorCount: sanitized.rawAnchorCount,
+            validAnchorCount: sanitized.bridgeCrossSceneLinks.length,
+            rejectedAnchorCount: sanitized.rejectedAnchorCount,
+            corridorRationale: rawElastic.corridorRationale || '',
+        })}`);
         return {
             finalGraph: sanitized.graphData,
             resolvedSeedArray: [],
@@ -70,6 +92,8 @@ async function resolveSceneTopologyBackend(params) {
             collectedTokens,
             bridgeCrossSceneLinks: sanitized.bridgeCrossSceneLinks,
             isDirectConnection: sanitized.isDirectConnection,
+            bridgeOutcomeHint,
+            corridorRationale: rawElastic.corridorRationale,
             directConnectionReason: rawElastic.directConnectionReason,
         };
     }

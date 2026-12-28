@@ -817,7 +817,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
         (0, vitest_1.expect)(singleLabelRes.crossSceneLinks.filter((l) => l.bridgeType === 'sonic_lineage')).toEqual([]);
         (0, vitest_1.expect)(singleLabelRes.crossSceneLinks.filter((l) => l.bridgeType === 'identity')).toHaveLength(1);
     });
-    (0, vitest_1.it)('injects full input parity via ISO-stripped artistSnippets lookup and 2400-char sceneEditorialSummary (V45.8)', async () => {
+    (0, vitest_1.it)('strips verbatim sceneEditorialSummary prose (anti-echo) while preserving ISO-stripped artistSnippets and bridgeCorridorThesis (V45.8/V50.8)', async () => {
         const longRationale = 'A'.repeat(1800) + ' DISTINCTIVE_TAIL_MARKER_1850';
         const scene1 = {
             ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'Spare Snare'),
@@ -841,6 +841,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             seedIds: ['mogwai-gb'],
             status: 'ready',
             synthesisRationale: 'Mogwai short editorial.',
+            bridgeCorridorRationale: 'Connects Scottish DIY four-track minimalism to wide-screen instrumental post-rock.',
             artistSnippets: {
                 mogwai: 'Glasgow post-rock architects of quiet-to-deafening crescendos.',
             },
@@ -861,9 +862,12 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
         await (0, curatorService_1.generateOverarchingZineBackend)([scene1, scene2], {});
         (0, vitest_1.expect)(mockGenerateContent).toHaveBeenCalledTimes(1);
         const promptArg = mockGenerateContent.mock.calls[0][0].contents;
-        // 2400-char sceneEditorialSummary preserves content well beyond the old 900-char cutoff
-        (0, vitest_1.expect)(promptArg).toContain('DISTINCTIVE_TAIL_MARKER_1850');
-        // ISO-stripped bare key ('spare-snare' -> 'spare-snare-gb', 'mogwai' -> 'mogwai-gb') and label key ('Chemikal Underground') resolve into bioSnippet
+        // Verbatim chapter prose is stripped from Step 3B inputs to eliminate opener echoing
+        (0, vitest_1.expect)(promptArg).not.toContain('sceneEditorialSummary');
+        (0, vitest_1.expect)(promptArg).not.toContain('DISTINCTIVE_TAIL_MARKER_1850');
+        // Structured bridge thesis and ISO-stripped artistSnippets (bioSnippet) are preserved cleanly
+        (0, vitest_1.expect)(promptArg).toContain('bridgeCorridorThesis');
+        (0, vitest_1.expect)(promptArg).toContain('Connects Scottish DIY four-track minimalism to wide-screen instrumental post-rock.');
         (0, vitest_1.expect)(promptArg).toContain('Dundee four-track lo-fi pioneers who rejected studio polish.');
         (0, vitest_1.expect)(promptArg).toContain('Glasgow artist-run nerve center founded by The Delgados.');
         (0, vitest_1.expect)(promptArg).toContain('Glasgow post-rock architects of quiet-to-deafening crescendos.');

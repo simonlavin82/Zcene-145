@@ -3588,7 +3588,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
               !isCurrentMapped && isBridgeCompleted
                 ? scene.bridgeOutcome === 'degraded'
                   ? 'Bridge Skipped'
-                  : 'Direct Connection'
+                  : scene.bridgeOutcome === 'no_bridge'
+                    ? 'No Direct Bridge'
+                    : 'Direct Connection'
                 : null;
             const bridgeDraftPricingLabel =
               !isBridgeCompleted && isLockedBridgeConnector

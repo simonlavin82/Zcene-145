@@ -1,7 +1,7 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
 import GraphPage from '../components/GraphPage';
@@ -444,5 +444,316 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
     const scene1Section = screen.getByTestId('zine-scene-section-scene-1');
     expect(within(scene1Section).getByText('ROOTS')).toBeInTheDocument();
     expect(within(scene1Section).getByText('Radiohead')).toBeInTheDocument();
+  });
+
+  it('renders No Direct Bridge badge distinctly from Direct Connection and Bridge Skipped across Roots and Zine masthead', () => {
+    const s1 = makeCuratedScene(0, 'Alpha', 'alpha-gb', { curatedSceneName: 'Scene A' });
+    const s3 = makeCuratedScene(2, 'Omega', 'omega-us', { curatedSceneName: 'Scene B' });
+    const noBridge = normalizeProjectScene(
+      {
+        ...createEmptyProjectScene(1, 'Alpha::Omega'),
+        seedIds: ['alpha-gb', 'omega-us'],
+        customName: 'Bridge Scene',
+        isAutoBridge: true,
+        bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+        bridgeOutcome: 'no_bridge',
+        status: 'completed',
+        synthesisRationale: 'Two distant crates sit side by side without shared bills.',
+        graphData: { nodes: [], links: [] },
+      },
+      1
+    );
+    const composite = buildCompositeCanvasGraph([s1, noBridge, s3], [], []);
+
+    const { unmount } = render(
+      <GraphPage
+        {...baseGraphProps}
+        scenes={[s1, noBridge, s3]}
+        activeSceneId="scene-1"
+        data={composite}
+      />
+    );
+    const expandRootsBtn = screen.queryByRole('button', { name: 'Expand Roots' });
+    if (expandRootsBtn) {
+      fireEvent.click(expandRootsBtn);
+    }
+    expect(screen.getByTestId('scene-bridge-outcome-scene-2')).toHaveTextContent('No Direct Bridge');
+    unmount();
+
+    const { unmount: unmountZine } = render(
+      <DetailsPanel
+        projectId="proj-no-bridge"
+        projectName="Alpha + Omega"
+        selectedNode={null}
+        activeNodes={s1.graphData.nodes}
+        detailsCache={new Map()}
+        onUpdateDetailsCache={vi.fn()}
+        loadingNodeIds={new Set()}
+        onTogglePinNode={vi.fn()}
+        pinnedNodes={new Set()}
+        error={null}
+        graphData={s1.graphData}
+        libraryArtists={[]}
+        seedArtists={['Alpha']}
+        onAddArtist={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        isSmallScreen={false}
+        onNodeClick={vi.fn()}
+        isGlobalLoading={false}
+        unreadCount={0}
+        isMagazineViewOpen={true}
+        onMagazineViewToggle={vi.fn()}
+        chatHistories={new Map()}
+        onUpdateChatHistories={vi.fn()}
+        onAddToStack={vi.fn()}
+        isGuest={false}
+        user={{ uid: 'owner-1', email: 'owner@zcene.online' } as any}
+        scenes={[s1, noBridge, s3]}
+        activeSceneId="scene-1"
+      />
+    );
+    expect(screen.getByTestId('zine-scene-bridge-outcome-scene-2')).toHaveTextContent('NO DIRECT BRIDGE');
+    unmountZine();
+
+    // Direct connection still displays DIRECT CONNECTION
+    const directBridge = normalizeProjectScene(
+      { ...noBridge, bridgeOutcome: 'direct_connection' },
+      1
+    );
+    render(
+      <DetailsPanel
+        projectId="proj-direct-bridge"
+        projectName="Alpha + Omega"
+        selectedNode={null}
+        activeNodes={s1.graphData.nodes}
+        detailsCache={new Map()}
+        onUpdateDetailsCache={vi.fn()}
+        loadingNodeIds={new Set()}
+        onTogglePinNode={vi.fn()}
+        pinnedNodes={new Set()}
+        error={null}
+        graphData={s1.graphData}
+        libraryArtists={[]}
+        seedArtists={['Alpha']}
+        onAddArtist={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        isSmallScreen={false}
+        onNodeClick={vi.fn()}
+        isGlobalLoading={false}
+        unreadCount={0}
+        isMagazineViewOpen={true}
+        onMagazineViewToggle={vi.fn()}
+        chatHistories={new Map()}
+        onUpdateChatHistories={vi.fn()}
+        onAddToStack={vi.fn()}
+        isGuest={false}
+        user={{ uid: 'owner-1', email: 'owner@zcene.online' } as any}
+        scenes={[s1, directBridge, s3]}
+        activeSceneId="scene-1"
+      />
+    );
+    expect(screen.getByTestId('zine-scene-bridge-outcome-scene-2')).toHaveTextContent('DIRECT CONNECTION');
+  });
+
+  it('auto-seeds Wikimedia Pass 3 hero for newly curated populated Bridge Scenes using unique non-flanking artists and skips 0-node or already-seeded bridges', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      const url = String(input);
+      if (url.includes('haswbstatement%3AP2850%3D')) {
+        const m = url.match(/P2850%3D(\d+)/);
+        const num = m ? m[1] : '2001';
+        return { ok: true, json: async () => ({ query: { search: [{ title: `Q${num}` }] } }) } as any;
+      }
+      if (url.includes('wbgetentities')) {
+        const idMatch = url.match(/ids=(Q\d+)/);
+        const qid = idMatch ? idMatch[1] : 'Q2001';
+        const num = qid.replace('Q', '');
+        return {
+          ok: true,
+          json: async () => ({
+            entities: {
+              [qid]: {
+                claims: {
+                  P2850: [{ rank: 'normal', mainsnak: { datavalue: { value: num } } }],
+                  P18: [{ rank: 'preferred', mainsnak: { datavalue: { value: `Act_${num}.jpg` } } }],
+                },
+              },
+            },
+          }),
+        } as any;
+      }
+      const fileMatch = url.match(/Act_(\d+)\.jpg/);
+      const num = fileMatch ? fileMatch[1] : '2001';
+      return {
+        ok: true,
+        json: async () => ({
+          query: {
+            pages: {
+              1: {
+                title: `File:Act_${num}.jpg`,
+                imageinfo: [
+                  {
+                    mime: 'image/jpeg',
+                    width: 1200,
+                    height: 800,
+                    thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/800px-Act_${num}.jpg`,
+                    extmetadata: {
+                      Artist: { value: 'Photographer' },
+                      LicenseShortName: { value: 'CC BY 2.0' },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      } as any;
+    });
+
+    const s1 = makeCuratedScene(0, 'Left Root', 'left-root-gb', {
+      curatedSceneName: 'Left Scene',
+      synthesisRationale: 'Chapter one.',
+      graphData: {
+        nodes: [
+          { id: 'scene-1::left-root-gb', canonicalId: 'left-root-gb', label: 'Left Root', type: 'artist', group: 0, isSeed: true },
+          { id: 'scene-1::left-peer-gb', canonicalId: 'left-peer-gb', label: 'Left Peer', type: 'artist', group: 1 },
+        ],
+        links: [],
+      },
+    });
+    const bridgePop = makeCuratedScene(1, 'Left Root::Right Root', 'bridge-act-us', {
+      customName: 'Bridge Scene',
+      isAutoBridge: true,
+      bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+      bridgeOutcome: 'populated',
+      synthesisRationale: '**Left Root** meets **Bridge Act** on the way across.',
+      graphData: {
+        nodes: [
+          { id: 'scene-2::left-root-gb', canonicalId: 'left-root-gb', label: 'Left Root', type: 'artist', group: 1 },
+          { id: 'scene-2::bridge-act-us', canonicalId: 'bridge-act-us', label: 'Bridge Act', type: 'artist', group: 1 },
+        ],
+        links: [],
+      },
+    });
+    const s3 = makeCuratedScene(2, 'Right Root', 'right-root-us', {
+      curatedSceneName: 'Right Scene',
+      synthesisRationale: 'Chapter three.',
+      graphData: {
+        nodes: [
+          { id: 'scene-3::right-root-us', canonicalId: 'right-root-us', label: 'Right Root', type: 'artist', group: 0, isSeed: true },
+          { id: 'scene-3::right-peer-us', canonicalId: 'right-peer-us', label: 'Right Peer', type: 'artist', group: 1 },
+        ],
+        links: [],
+      },
+    });
+
+    const detailsCache = new Map<string, any>([
+      ['left-root-gb', { itunesArtistId: 2001, details: { artist: 'Left Root' } }],
+      ['left-peer-gb', { itunesArtistId: 2002, details: { artist: 'Left Peer' } }],
+      ['right-root-us', { itunesArtistId: 2003, details: { artist: 'Right Root' } }],
+      ['right-peer-us', { itunesArtistId: 2004, details: { artist: 'Right Peer' } }],
+      ['bridge-act-us', { itunesArtistId: 2005, details: { artist: 'Bridge Act' } }],
+    ]);
+
+    const onApplyAutoSeededZineImages = vi.fn();
+    const { unmount } = render(
+      <DetailsPanel
+        projectId="proj-pass3-bridge"
+        projectName="Left Root + Right Root"
+        selectedNode={null}
+        activeNodes={[...s1.graphData.nodes, ...bridgePop.graphData.nodes, ...s3.graphData.nodes]}
+        detailsCache={detailsCache}
+        onUpdateDetailsCache={vi.fn()}
+        loadingNodeIds={new Set()}
+        onTogglePinNode={vi.fn()}
+        pinnedNodes={new Set()}
+        error={null}
+        graphData={s1.graphData}
+        libraryArtists={[]}
+        seedArtists={['Left Root', 'Right Root']}
+        onAddArtist={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        isSmallScreen={false}
+        onNodeClick={vi.fn()}
+        isGlobalLoading={false}
+        unreadCount={0}
+        isMagazineViewOpen={true}
+        onMagazineViewToggle={vi.fn()}
+        chatHistories={new Map()}
+        onUpdateChatHistories={vi.fn()}
+        onAddToStack={vi.fn()}
+        isGuest={false}
+        user={{ uid: 'owner-1', email: 'owner@zcene.online' } as any}
+        scenes={[s1, bridgePop, s3]}
+        activeSceneId="scene-1"
+        overarchingRationale="Overarching spread connecting both flanking crates."
+        onUpdateZineImages={vi.fn()}
+        onApplyAutoSeededZineImages={onApplyAutoSeededZineImages}
+      />
+    );
+
+    await waitFor(() => {
+      expect(onApplyAutoSeededZineImages).toHaveBeenCalledTimes(1);
+    });
+    const [updates] = onApplyAutoSeededZineImages.mock.calls[0];
+    const bridgeUpdate = updates.find((u: any) => u.target === 'scene-2');
+    expect(bridgeUpdate).toBeDefined();
+    expect(bridgeUpdate.entry.caption).toBe('Bridge Act');
+    expect(bridgeUpdate.entry.url).toContain('Act_2005.jpg');
+    const urls = updates.map((u: any) => u.entry.url);
+    expect(new Set(urls).size).toBe(urls.length);
+    unmount();
+
+    // 0-node no_bridge & already-seeded bridge produce zero scene-2 update
+    const onApplySecond = vi.fn();
+    const zeroBridge = normalizeProjectScene(
+      { ...bridgePop, bridgeOutcome: 'no_bridge', graphData: { nodes: [], links: [] } },
+      1
+    );
+    const { unmount: unmount2 } = render(
+      <DetailsPanel
+        projectId="proj-pass3-zero"
+        projectName="Left Root + Right Root"
+        selectedNode={null}
+        activeNodes={[...s1.graphData.nodes, ...s3.graphData.nodes]}
+        detailsCache={detailsCache}
+        onUpdateDetailsCache={vi.fn()}
+        loadingNodeIds={new Set()}
+        onTogglePinNode={vi.fn()}
+        pinnedNodes={new Set()}
+        error={null}
+        graphData={s1.graphData}
+        libraryArtists={[]}
+        seedArtists={['Left Root', 'Right Root']}
+        onAddArtist={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        isSmallScreen={false}
+        onNodeClick={vi.fn()}
+        isGlobalLoading={false}
+        unreadCount={0}
+        isMagazineViewOpen={true}
+        onMagazineViewToggle={vi.fn()}
+        chatHistories={new Map()}
+        onUpdateChatHistories={vi.fn()}
+        onAddToStack={vi.fn()}
+        isGuest={false}
+        user={{ uid: 'owner-1', email: 'owner@zcene.online' } as any}
+        scenes={[s1, zeroBridge, s3]}
+        activeSceneId="scene-1"
+        overarchingRationale="Overarching spread connecting both flanking crates."
+        onUpdateZineImages={vi.fn()}
+        onApplyAutoSeededZineImages={onApplySecond}
+      />
+    );
+    await waitFor(() => {
+      expect(onApplySecond).toHaveBeenCalledTimes(1);
+    });
+    expect(onApplySecond.mock.calls[0][0].find((u: any) => u.target === 'scene-2')).toBeUndefined();
+    unmount2();
+
+    fetchSpy.mockRestore();
   });
 });

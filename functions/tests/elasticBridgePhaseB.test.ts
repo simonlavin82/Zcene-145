@@ -32,6 +32,8 @@ import {
   ELASTIC_BRIDGE_RESPONSE_SCHEMA,
   GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE,
   GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE,
+  assessOverarchingZineQuality,
+  detectEditorialEchoOverlap,
   generateElasticBridgeGraphBackend,
   generateOverarchingZineBackend,
   generateRootsBreakdownBackend,
@@ -319,19 +321,27 @@ describe('Phase B: Context-Aware Elastic (0..8) Bridge Curation, Remapping & Lea
   });
 
   describe('Dedicated elastic Bridge prompt, Direct Connection TTS parity & 5-link cap exemption', () => {
-    it('routes generateElasticBridgeGraphBackend through ELASTIC_BRIDGE_RESPONSE_SCHEMA without em-dashes', async () => {
-      const s1 = makeScene(0, 'Miles Davis', [{ id: 'miles-davis-us', label: 'Miles Davis', origin: 'USA' }]);
+    it('allows direct_connection on Attempt 1 ONLY when flanking scenes share an artist', async () => {
+      const s1 = makeScene(0, 'Miles Davis', [
+        { id: 'miles-davis-us', label: 'Miles Davis', origin: 'USA' },
+        { id: 'shared-act-us', label: 'Shared Act', origin: 'USA' },
+      ]);
       const b1 = normalizeProjectScene(
         { ...createEmptyProjectScene(1, 'Miles Davis::Willie Nelson'), isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], status: 'idle' },
         1
       );
-      const s3 = makeScene(2, 'Willie Nelson', [{ id: 'willie-nelson-us', label: 'Willie Nelson', origin: 'USA' }]);
+      const s3 = makeScene(2, 'Willie Nelson', [
+        { id: 'willie-nelson-us', label: 'Willie Nelson', origin: 'USA' },
+        { id: 'shared-act-us', label: 'Shared Act', origin: 'USA' },
+      ]);
       const ctx = buildFlankingBridgeRosterContext('scene-2', [s1, b1, s3])!;
+      expect(ctx.existingSharedArtists).toContain('Shared Act');
 
       mockGenerateContent.mockResolvedValueOnce({
         text: JSON.stringify({
-          directConnection: true,
-          directConnectionReason: 'Both catalogs already connect directly through late-60s studio circles.',
+          corridorRationale: 'Shared roster entities already connect both flanking scenes directly.',
+          bridgeMode: 'direct_connection',
+          directConnectionReason: 'Both catalogs already connect directly through Shared Act.',
           nodes: [],
           links: [],
           crossSceneAnchors: [],
@@ -340,13 +350,280 @@ describe('Phase B: Context-Aware Elastic (0..8) Bridge Curation, Remapping & Lea
       });
 
       const out = await generateElasticBridgeGraphBackend(ctx);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
       const callArgs = mockGenerateContent.mock.calls[0][0];
       expect(callArgs.config.systemInstruction).toBe(GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE);
       expect(callArgs.config.systemInstruction).not.toBe(GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE);
       expect(callArgs.config.responseSchema).toBe(ELASTIC_BRIDGE_RESPONSE_SCHEMA);
-      expect(callArgs.config.systemInstruction).not.toContain('\u2014');
+      expect(callArgs.config.thinkingConfig.thinkingLevel).toBe('MEDIUM');
+      expect(callArgs.config.maxOutputTokens).toBe(8192);
+      expect(out.canUseDirectConnection).toBe(true);
+      expect(out.didRetryLazyPunt).toBe(false);
+      expect(out.bridgeMode).toBe('direct_connection');
       expect(out.directConnection).toBe(true);
       expect(out.graphData.nodes).toEqual([]);
+    });
+
+    it('rejects lazy direct_connection on non-overlapping scenes (even with shared label/producer receipt) and triggers corrective retry', async () => {
+      const s1 = makeScene(
+        0,
+        'Artist Alpha',
+        [{ id: 'artist-alpha-gb', label: 'Artist Alpha', origin: 'UK' }],
+        [{ id: 'shared-label', label: 'Shared Label' }]
+      );
+      const b1 = normalizeProjectScene(
+        { ...createEmptyProjectScene(1, 'Artist Alpha::Artist Omega'), isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], status: 'idle' },
+        1
+      );
+      const s3 = makeScene(
+        2,
+        'Artist Omega',
+        [{ id: 'artist-omega-us', label: 'Artist Omega', origin: 'USA' }],
+        [{ id: 'shared-label', label: 'Shared Label' }]
+      );
+      const detailsMap = new Map<string, any>([
+        ['artist-alpha-gb', { producers: ['Rich Vance'], details: { origin: 'UK', genre: 'Art Rock' } }],
+        ['artist-omega-us', { producers: ['Rich Vance'], details: { origin: 'USA', genre: 'Hardcore' } }],
+      ]);
+      const ctx = buildFlankingBridgeRosterContext('scene-2', [s1, b1, s3], detailsMap)!;
+      expect(ctx.existingSharedArtists).toEqual([]);
+      expect(ctx.existingSharedLabels).toContain('Shared Label');
+      expect(ctx.leftScene.artists[0].producers).toEqual(['Rich Vance']);
+      expect(ctx.flankingOntologyReceipts?.some((r) => r.includes('Rich Vance'))).toBe(true);
+
+      // Attempt 1 lazily punts with direct_connection
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'Too far apart.',
+          bridgeMode: 'direct_connection',
+          directConnectionReason: 'Unrelated styles.',
+          nodes: [],
+          links: [],
+          crossSceneAnchors: [],
+        }),
+        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 30, totalTokenCount: 130 },
+      });
+      // Attempt 2 recovers stepping stones
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'Connected via Studio Engineer X production pivot and two intermediary acts.',
+          bridgeMode: 'stepping_stones',
+          nodes: [
+            { id: 'bridge-one-us', type: 'artist', group: 1, label: 'Bridge One', origin: 'USA' },
+            { id: 'bridge-two-us', type: 'artist', group: 1, label: 'Bridge Two', origin: 'USA' },
+          ],
+          links: [
+            { source: 'bridge-one-us', target: 'bridge-two-us', value: 1, forwardContext: 'shaped rhythmic direction of', inverseContext: 'absorbed textures from' },
+          ],
+          crossSceneAnchors: [
+            { bridgeEntityId: 'bridge-one-us', targetSceneId: 'scene-1', targetCanonicalId: 'artist-alpha-gb', forwardContext: 'worked with same engineer as', inverseContext: 'shared studio sessions with', weight: 0.78 },
+            { bridgeEntityId: 'bridge-two-us', targetSceneId: 'scene-3', targetCanonicalId: 'artist-omega-us', forwardContext: 'shared regional bills with', inverseContext: 'toured regional clubs with', weight: 0.8 },
+          ],
+        }),
+        usageMetadata: { promptTokenCount: 150, candidatesTokenCount: 120, totalTokenCount: 270 },
+      });
+
+      const out = await generateElasticBridgeGraphBackend(ctx);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+      expect(out.canUseDirectConnection).toBe(false);
+      expect(out.didRetryLazyPunt).toBe(true);
+      expect(out.bridgeMode).toBe('stepping_stones');
+      expect(out.directConnection).toBe(false);
+      expect(out.graphData.nodes.filter((n) => n.type === 'artist')).toHaveLength(2);
+      const retryUserPrompt = mockGenerateContent.mock.calls[1][0].contents as string;
+      expect(retryUserPrompt).toContain('CORRECTION REQUIRED (Attempt 2)');
+      expect(retryUserPrompt).not.toContain('\u2014');
+    });
+
+    it('triggers Attempt 2 with stripped duplicate list when Attempt 1 returns only excluded duplicate artists', async () => {
+      const s1 = makeScene(0, 'Left Root', [{ id: 'left-root-gb', label: 'Left Root', origin: 'UK' }]);
+      const b1 = normalizeProjectScene(
+        { ...createEmptyProjectScene(1, 'Left Root::Right Root'), isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], status: 'idle' },
+        1
+      );
+      const s3 = makeScene(2, 'Right Root', [{ id: 'right-root-us', label: 'Right Root', origin: 'USA' }]);
+      const ctx = buildFlankingBridgeRosterContext('scene-2', [s1, b1, s3])!;
+
+      // Attempt 1 claims stepping_stones, but emits ONLY excluded duplicates -> 0 surviving post-dedup
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'Tries excluded acts.',
+          bridgeMode: 'stepping_stones',
+          nodes: [
+            { id: 'left-root-gb', type: 'artist', group: 1, label: 'Left Root', origin: 'UK' },
+            { id: 'right-root-us', type: 'artist', group: 1, label: 'Right Root', origin: 'USA' },
+          ],
+          links: [],
+          crossSceneAnchors: [],
+        }),
+        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 40, totalTokenCount: 140 },
+      });
+      // Attempt 2 emits net-new artist
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'True net-new stepping-stone relay.',
+          bridgeMode: 'stepping_stones',
+          nodes: [
+            { id: 'net-new-act-us', type: 'artist', group: 1, label: 'Net New Act', origin: 'USA' },
+          ],
+          links: [],
+          crossSceneAnchors: [
+            { bridgeEntityId: 'net-new-act-us', targetSceneId: 'scene-1', targetCanonicalId: 'left-root-gb', forwardContext: 'shared studio lineage with', inverseContext: 'influenced arrangements of', weight: 0.76 },
+          ],
+        }),
+        usageMetadata: { promptTokenCount: 140, candidatesTokenCount: 70, totalTokenCount: 210 },
+      });
+
+      const out = await generateElasticBridgeGraphBackend(ctx);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+      expect(out.didRetryLazyPunt).toBe(true);
+      const retryPrompt = mockGenerateContent.mock.calls[1][0].contents as string;
+      expect(retryPrompt).toContain('already exist in EXCLUDED ROSTERS');
+      expect(retryPrompt).toContain('left-root-gb');
+      expect(retryPrompt).toContain('right-root-us');
+      expect(out.graphData.nodes.map((n) => n.id)).toEqual(['net-new-act-us']);
+    });
+
+    it('preserves multi-hop internal relay artists that lack direct crossSceneAnchors (S1 <-> A <-> B <-> C <-> S3)', () => {
+      const s1 = makeScene(0, 'Left Root', [{ id: 'left-root-gb', label: 'Left Root', origin: 'UK' }]);
+      const b1 = normalizeProjectScene(
+        { ...createEmptyProjectScene(1, 'Left Root::Right Root'), isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], status: 'idle' },
+        1
+      );
+      const s3 = makeScene(2, 'Right Root', [{ id: 'right-root-us', label: 'Right Root', origin: 'USA' }]);
+      const ctx = buildFlankingBridgeRosterContext('scene-2', [s1, b1, s3])!;
+
+      const sanitized = sanitizeElasticBridgeTopology({
+        targetSceneId: 'scene-2',
+        bridgeContext: ctx,
+        bridgeMode: 'stepping_stones',
+        rawGraph: {
+          nodes: [
+            { id: 'relay-a-gb', type: 'artist', group: 1, label: 'Relay A', origin: 'UK' },
+            { id: 'relay-b-us', type: 'artist', group: 1, label: 'Relay B', origin: 'USA' },
+            { id: 'relay-c-us', type: 'artist', group: 1, label: 'Relay C', origin: 'USA' },
+          ],
+          links: [
+            { source: 'relay-a-gb', target: 'relay-b-us', value: 1, forwardContext: 'shared studio rhythm with', inverseContext: 'borrowed production techniques from' },
+            { source: 'relay-b-us', target: 'relay-c-us', value: 1, forwardContext: 'toured regional clubs with', inverseContext: 'opened club shows for' },
+          ],
+        },
+        rawCrossSceneAnchors: [
+          { bridgeEntityId: 'relay-a-gb', targetSceneId: 'scene-1', targetCanonicalId: 'left-root-gb', forwardContext: 'shared festival circuit with', inverseContext: 'appeared on bills with', weight: 0.8 },
+          { bridgeEntityId: 'relay-c-us', targetSceneId: 'scene-3', targetCanonicalId: 'right-root-us', forwardContext: 'shared underground scene with', inverseContext: 'recorded split releases with', weight: 0.82 },
+        ],
+      });
+
+      expect(sanitized.survivingArtistCount).toBe(3);
+      expect(sanitized.graphData.nodes.map((n) => n.id).sort()).toEqual(['relay-a-gb', 'relay-b-us', 'relay-c-us']);
+      expect(sanitized.graphData.links).toHaveLength(2);
+      expect(sanitized.bridgeCrossSceneLinks).toHaveLength(2);
+      expect(sanitized.isDirectConnection).toBe(false);
+    });
+
+    it('keeps Elastic Bridge prompt & schema strictly free of em-dashes and hardcoded benchmark bands', () => {
+      const schemaStr = JSON.stringify(ELASTIC_BRIDGE_RESPONSE_SCHEMA);
+      const bannedTokens = [
+        '\u2014',
+        'Deftones',
+        'Quicksand',
+        'Cave In',
+        'Refused',
+        'Glassjaw',
+        'Radiohead',
+        'Madball',
+        'Fela Kuti',
+        'Bad Brains',
+        'Beethoven',
+        'Prodigy',
+        'Antibalas',
+        'Talking Heads',
+        'Fishbone',
+        'Living Colour',
+      ];
+      for (const token of bannedTokens) {
+        expect(GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE).not.toContain(token);
+        expect(schemaStr).not.toContain(token);
+      }
+    });
+
+    it('injects NO DIRECT BRIDGE editorial focus forbidding pipeline jargon and zero em-dashes', async () => {
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          sceneName: 'Wide Contrast',
+          editorialMarkdown: 'Two wildly distant crates sit side by side across decades and hemispheres, trading shared bills for pure sonic contrast.',
+          artistSnippets: [],
+        }),
+      });
+
+      await generateRootsBreakdownBackend('Alpha::Omega', [], undefined, {}, [], [], {
+        siblingSceneDescriptions: ['Crate A (Alpha)', 'Crate B (Omega)'],
+        crossoverArtists: [],
+        crossoverLabels: [],
+        duplicatedArtists: [],
+        bridgeOutcome: 'no_bridge',
+        isZeroDuplicateBridge: true,
+      });
+
+      const promptSent = mockGenerateContent.mock.calls[0][0].contents as string;
+      expect(promptSent).toContain('NO DIRECT BRIDGE EDITORIAL FOCUS');
+      expect(promptSent).toContain('NEVER mention technical or pipeline terms');
+      expect(promptSent).not.toContain('DIRECT CONNECTION EDITORIAL FOCUS');
+      expect(promptSent).not.toContain('\u2014');
+    });
+
+    it('enforces dual-threshold Step 3B anti-echo (strict 7-gram on opener/corridor, 10-gram on body) without false positives', () => {
+      const s1 = makeScene(0, 'Alpha', [{ id: 'alpha-us', label: 'Alpha' }], [], {
+        synthesisRationale:
+          'Sometimes the strangest records in a late night crate refuse to sit politely beside each other. Every shelf tells its own story through dust and vinyl weight. Meanwhile deep inside the catalog history there was a classic late nineties independent studio sound that shaped many subsequent regional underground bands.',
+      });
+      const b1 = makeScene(1, 'Alpha::Omega', [{ id: 'mid-us', label: 'Mid' }], [], {
+        isAutoBridge: true,
+        bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+        bridgeCorridorRationale: 'Connects acoustic minimalism through modular tape loops into aggressive percussion.',
+        synthesisRationale: 'Short bridge chapter body without repeating anything else.',
+      });
+
+      // 1. 7-gram overlap with opener MUST be flagged
+      const openerEcho = detectEditorialEchoOverlap(
+        'Sometimes the strangest records in a late night crate spark fresh discovery across eras.',
+        [s1, b1]
+      );
+      expect(openerEcho.length).toBeGreaterThan(0);
+
+      // 2. 7-gram overlap with bridgeCorridorRationale MUST be flagged
+      const corridorEcho = detectEditorialEchoOverlap(
+        'This arc connects acoustic minimalism through modular tape loops into something louder.',
+        [s1, b1]
+      );
+      expect(corridorEcho.length).toBeGreaterThan(0);
+
+      // 3. Benign 7-gram phrase appearing ONLY deep in the chapter body must NOT false-positive
+      const benignBodyOverlap = detectEditorialEchoOverlap(
+        'Critics later heard a classic late nineties independent studio sound echoing across continents.',
+        [s1, b1]
+      );
+      expect(benignBodyOverlap).toEqual([]);
+
+      // 4. Verbatim 10-gram phrase from chapter body MUST be flagged
+      const body10GramEcho = detectEditorialEchoOverlap(
+        'Listeners discovered a classic late nineties independent studio sound that shaped many different albums.',
+        [s1, b1]
+      );
+      expect(body10GramEcho.length).toBeGreaterThan(0);
+
+      // 5. assessOverarchingZineQuality integrates echoOverlapCount into reasons
+      const richEnough = Array(300).fill('word').join(' ') + '\n* **Alpha** and **Omega**.\n* **Mid** bridged it.\n* **Label** pressed it.';
+      const failingAssessment = assessOverarchingZineQuality(
+        'Sometimes the strangest records in a late night crate ' + richEnough,
+        [],
+        0,
+        2,
+        [s1, b1]
+      );
+      expect(failingAssessment.passed).toBe(false);
+      expect(failingAssessment.echoOverlapCount).toBeGreaterThan(0);
+      expect(failingAssessment.reasons.some((r) => r.startsWith('editorialEchoOverlap='))).toBe(true);
     });
 
     it('passes TTS narration parity for a 0-node Direct Connection Step 3A editorial', async () => {

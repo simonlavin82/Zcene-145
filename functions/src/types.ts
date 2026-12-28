@@ -199,7 +199,8 @@ export interface ProjectScene {
   generationType?: string;
   isAutoBridge?: boolean;
   bridgeSourceSceneIds?: [string, string];
-  bridgeOutcome?: 'populated' | 'direct_connection' | 'degraded';
+  bridgeOutcome?: 'populated' | 'direct_connection' | 'no_bridge' | 'degraded';
+  bridgeCorridorRationale?: string;
   bridgeCrossSceneLinks?: CrossSceneLink[];
   updatedAt: number;
 }

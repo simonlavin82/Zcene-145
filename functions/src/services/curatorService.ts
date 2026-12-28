@@ -726,20 +726,26 @@ export const GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = `I have an existing m
 export const ELASTIC_BRIDGE_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
-    directConnection: {
-      type: Type.BOOLEAN,
+    corridorRationale: {
+      type: Type.STRING,
       description:
-        "True when the two flanking scenes already interlock directly or lack an authentic connective corridor. When true, emit empty nodes, links, and crossSceneAnchors arrays with zero filler.",
+        "Concise 1 to 2 sentence US English factual thesis tracing the stepping-stone route from the left flanking scene to the right flanking scene (zero em-dashes).",
+    },
+    bridgeMode: {
+      type: Type.STRING,
+      enum: ["stepping_stones", "direct_connection"],
+      description:
+        "Use 'stepping_stones' for all non-overlapping pairs to curate 3 to 6 net-new stepping-stone artists. Use 'direct_connection' ONLY when DIRECT CONNECTION ELIGIBILITY is ELIGIBLE and the two flanking scenes already directly interlock without needing connective intermediaries.",
     },
     directConnectionReason: {
       type: Type.STRING,
       description:
-        "Concise 1-2 sentence US English factual explanation when directConnection is true (zero em-dashes).",
+        "Concise 1 to 2 sentence US English factual explanation populated ONLY when bridgeMode is 'direct_connection' (zero em-dashes).",
     },
     nodes: {
       type: Type.ARRAY,
       description:
-        "Elastic 0 to 8 net-new connective artists plus their authentic organic labels and atomic metadata nodes (genre, country, founded). NEVER repeat any entity from the excluded flanking/prior-bridge rosters.",
+        "Net-new connective stepping-stone artists (3 to 6 typical, up to 8 max) plus their authentic organic labels and atomic metadata nodes (genre, country, founded). Empty [] only when bridgeMode is 'direct_connection'. NEVER repeat any entity from the excluded rosters.",
       items: {
         type: Type.OBJECT,
         properties: {
@@ -754,7 +760,8 @@ export const ELASTIC_BRIDGE_RESPONSE_SCHEMA = {
     },
     links: {
       type: Type.ARRAY,
-      description: "Intra-bridge links connecting net-new bridge artists to each other and their metadata.",
+      description:
+        "Intra-bridge links connecting net-new stepping-stone artists into one cohesive chain or web and linking them to their metadata.",
       items: {
         type: Type.OBJECT,
         properties: {
@@ -763,11 +770,11 @@ export const ELASTIC_BRIDGE_RESPONSE_SCHEMA = {
           value: { type: Type.NUMBER },
           forwardContext: {
             type: Type.STRING,
-            description: "Concise 3-7 word US English directional predicate omitting both endpoint names (zero em-dashes).",
+            description: "Concise 3 to 7 word US English directional predicate omitting both endpoint names (zero em-dashes).",
           },
           inverseContext: {
             type: Type.STRING,
-            description: "Concise 3-7 word US English inverse predicate omitting both endpoint names (zero em-dashes).",
+            description: "Concise 3 to 7 word US English inverse predicate omitting both endpoint names (zero em-dashes).",
           },
         },
         required: ["source", "target", "value", "forwardContext", "inverseContext"],
@@ -776,7 +783,7 @@ export const ELASTIC_BRIDGE_RESPONSE_SCHEMA = {
     crossSceneAnchors: {
       type: Type.ARRAY,
       description:
-        "Validated cross-scene anchor edges wiring each net-new bridge artist or label back to real canonical node IDs inside the left or right flanking scene.",
+        "Validated cross-scene anchor edges wiring the left-facing and right-facing bridge endpoint artists or labels to real canonical node IDs inside the left or right flanking scene. Internal middle relay artists do not need direct cross-scene anchors if linked through intra-bridge links.",
       items: {
         type: Type.OBJECT,
         properties: {
@@ -794,11 +801,11 @@ export const ELASTIC_BRIDGE_RESPONSE_SCHEMA = {
           },
           forwardContext: {
             type: Type.STRING,
-            description: "Concise 3-8 word US English predicate from bridgeEntityId to targetCanonicalId omitting both names (zero em-dashes).",
+            description: "Concise 3 to 8 word US English predicate from bridgeEntityId to targetCanonicalId omitting both names (zero em-dashes).",
           },
           inverseContext: {
             type: Type.STRING,
-            description: "Concise 3-8 word US English inverse predicate from targetCanonicalId to bridgeEntityId omitting both names (zero em-dashes).",
+            description: "Concise 3 to 8 word US English inverse predicate from targetCanonicalId to bridgeEntityId omitting both names (zero em-dashes).",
           },
           weight: {
             type: Type.NUMBER,
@@ -816,17 +823,40 @@ export const ELASTIC_BRIDGE_RESPONSE_SCHEMA = {
       },
     },
   },
-  required: ["directConnection", "nodes", "links", "crossSceneAnchors"],
+  required: ["corridorRationale", "bridgeMode", "nodes", "links", "crossSceneAnchors"],
 };
 
-export const GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE = `You are Zcene's late-night music archivist curating a context-aware, zero-duplicate Bridge Scene connecting two already-mapped flanking scenes.
+export const GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE = `You are Zcene's late-night record-store obsessive and music archivist curating a context-aware, zero-duplicate Bridge Scene connecting two already-mapped flanking scenes.
+
+YOUR MISSION: ACCEPT THE DIG AND BUILD A REAL STEPPING-STONE CORRIDOR
+When a listener places two flanking scenes on the same turntable, dig deep into music history and trace the most credible, surprising, historically grounded connective chain between them using 3 to 6 net-new stepping-stone artists (up to 8 max) plus their authentic record labels and atomic metadata.
 
 STRICT RULES:
-1. ELASTIC 0 TO 8 NET-NEW ARTISTS (NO MINIMUM QUOTA, NO FILLER): Curate ONLY genuine connective artists (0 to 8 max) and their authentic organic record labels/metadata that form a real historical, touring, personnel, studio, label, or sonic-lineage bridge between the two flanking scenes. If the two flanking scenes already interlock directly or have NO authentic bridging corridor, set "directConnection": true, write a concise factual "directConnectionReason", and return empty "nodes": [], "links": [], and "crossSceneAnchors": [].
-2. ZERO DUPLICATES MANDATE: You MUST NEVER include any artist or label listed in the EXCLUDED ROSTERS below (including all flanking roots, flanking scene artists/labels, and any prior Bridge Scene entities on the same board). Every artist and label emitted in "nodes" must be strictly net-new.
-3. CROSS-SCENE ANCHOR WIRING: For every net-new bridge artist or label you emit, provide at least one grounded "crossSceneAnchors" edge connecting it to a real canonicalId inside the left or right flanking scene (ideally wiring each bridge corridor to BOTH flanking scenes). NEVER fabricate targetCanonicalId values, and NEVER invent contrast, opposite, foil, or polarity bridges.
-4. CANONICAL NAMING, ATOMIC GENRES & ORIGIN STAMPING: Use official industry capitalization for all names. Stamp "origin" (country name) on every artist and label node. Emit strictly ONE atomic genre per genre node (never slash-compounds).
-5. US ENGLISH & ZERO EM-DASHES: All forwardContext, inverseContext, and directConnectionReason strings must be concise US English with zero em-dashes and must omit both endpoint names in predicates. Never emit generic "is connected to" or "released albums by".`;
+1. BRIDGE MODE SELECTION (STEPPING STONES FIRST; DIRECT CONNECTION ONLY FOR TRUE ARTIST OVERLAP):
+   - Set "bridgeMode": "direct_connection" ONLY when DIRECT CONNECTION ELIGIBILITY in the user prompt is marked ELIGIBLE (meaning the two flanking scenes ALREADY share overlapping artists) AND the two flanking ecosystems genuinely interlock directly without needing connective intermediaries. When "bridgeMode" is "direct_connection", write a concise factual "directConnectionReason" and return empty "nodes": [], "links": [], and "crossSceneAnchors": [].
+   - NEVER set "bridgeMode": "direct_connection" when DIRECT CONNECTION ELIGIBILITY is marked NOT ELIGIBLE, and NEVER use it as an escape hatch because two scenes are stylistically, geographically, or historically far apart.
+   - For ALL non-overlapping pairs, including wide leaps across eras, regions, or sonic traditions, set "bridgeMode": "stepping_stones" and excavate a real, defensible 3 to 6 artist stepping-stone chain (aiming for 4 to 6 artists on wide leaps, and 3 to 5 on closer gaps).
+   - Before emitting nodes, write a concise 1 to 2 sentence factual "corridorRationale" tracing the actual stepping-stone route from the left flanking scene to the right flanking scene (for example, shared studio/producer circuits, genre-crossover pioneers, instrumentation or sampling lineage, regional venue hubs, label rosters, or rhythmic/structural evolution).
+
+2. MULTI-HOP RELAY TOPOLOGY (BRIDGING WIDE GAPS HONESTLY):
+   - Distant musical worlds rarely connect in a single jump. Build a connected 2-to-4-hop stepping-stone relay inside "links" (Left Scene <-> Bridge Artist A <-> Bridge Artist B <-> Bridge Artist C <-> Right Scene) where every consecutive hop is real and historically defensible.
+   - Keep all net-new bridge artists connected to one another as one cohesive stepping-stone chain or web in "links" (avoid floating nodes or disconnected islands).
+   - Favor real, commercially published artists with active catalog releases so every stepping stone can be verified cleanly (avoid unreleased bedroom projects or obscure bootleg-only acts).
+
+3. ZERO DUPLICATES MANDATE:
+   - NEVER include any artist or label listed in EXCLUDED ROSTERS below (including all flanking roots, flanking scene artists and labels, and any prior Bridge Scene entities on the same board). Every artist and label emitted in "nodes" must be strictly net-new.
+
+4. CROSS-SCENE ANCHOR WIRING (CORRIDOR ENDPOINTS, NOT EVERY RELAY NODE):
+   - Wire the left-facing bridge artist(s) or label(s) to real canonicalId(s) in the LEFT flanking scene and the right-facing bridge artist(s) or label(s) to real canonicalId(s) in the RIGHT flanking scene using "crossSceneAnchors".
+   - Internal middle relay artists do NOT need a direct crossSceneAnchor if they connect cleanly to both sides through intra-bridge "links" (though direct anchors are welcome whenever genuinely factual, such as a shared producer, member, or imprint).
+   - NEVER fabricate targetCanonicalId values: copy exact canonicalId strings from LEFT FLANKING SCENE or RIGHT FLANKING SCENE.
+   - NEVER invent contrast, opposite, foil, or polarity predicates in "crossSceneAnchors" or "links". Every edge must state real musical, production, sampling, label, personnel, touring, or stylistic-bridge lineage.
+
+5. CANONICAL NAMING, ATOMIC GENRES, AND ORIGIN STAMPING:
+   - Use official music-industry capitalization for all names. Stamp "origin" (country name) on every artist and label node. Emit strictly ONE atomic genre per genre node (never slash-compounds), plus country and 4-digit founded year (YYYY) metadata nodes linked to their artists.
+
+6. US ENGLISH AND ZERO EM-DASHES:
+   - All corridorRationale, directConnectionReason, forwardContext, and inverseContext strings must be concise US English with zero em-dashes and must omit both endpoint names in link predicates. Never emit generic "is connected to", "releases music on", or "released albums by".`;
 
 export interface FlankingSceneRosterEntity {
   canonicalId: string;
@@ -834,6 +864,7 @@ export interface FlankingSceneRosterEntity {
   origin?: string;
   genre?: string;
   founded?: string;
+  producers?: string[];
 }
 
 export interface FlankingSceneRosterSummary {
@@ -854,6 +885,9 @@ export interface FlankingBridgeRosterContext {
   excludedCanonicalIds: string[];
   excludedDisplayNames: string[];
   existingSharedEntities: string[];
+  existingSharedArtists: string[];
+  existingSharedLabels?: string[];
+  flankingOntologyReceipts?: string[];
 }
 
 export interface RawElasticBridgeCrossSceneAnchor {
@@ -871,6 +905,10 @@ export interface ElasticBridgeSanitizeResult {
   isDirectConnection: boolean;
   strippedDuplicateIds: string[];
   rejectedAnchorCount: number;
+  rawArtistCount: number;
+  rawAnchorCount: number;
+  survivingArtistCount: number;
+  survivingLabelCount: number;
 }
 
 /**
@@ -882,11 +920,14 @@ export interface ElasticBridgeSanitizeResult {
 export function sanitizeElasticBridgeTopology(params: {
   rawGraph: { nodes?: any[]; links?: any[] } | null | undefined;
   rawCrossSceneAnchors?: RawElasticBridgeCrossSceneAnchor[] | null;
+  bridgeMode?: "stepping_stones" | "direct_connection";
   directConnection?: boolean;
   bridgeContext: FlankingBridgeRosterContext;
   targetSceneId: string;
 }): ElasticBridgeSanitizeResult {
-  const { rawGraph, rawCrossSceneAnchors, directConnection, bridgeContext, targetSceneId } = params;
+  const { rawGraph, rawCrossSceneAnchors, bridgeMode, directConnection, bridgeContext, targetSceneId } = params;
+  const isRequestedDirect =
+    bridgeMode === "direct_connection" || (bridgeMode === undefined && Boolean(directConnection));
   const excludedSet = new Set(
     (bridgeContext.excludedCanonicalIds || []).map((id) => normalizeCanonicalEntityId(id)).filter(Boolean)
   );
@@ -919,14 +960,22 @@ export function sanitizeElasticBridgeTopology(params: {
   const strippedDuplicateIds: string[] = [];
   const rawNodes = Array.isArray(rawGraph?.nodes) ? rawGraph!.nodes : [];
   const rawLinks = Array.isArray(rawGraph?.links) ? rawGraph!.links : [];
+  const rawArtistCount = rawNodes.filter(
+    (n) => n && n.id && String(n.type || "artist").toLowerCase() === "artist"
+  ).length;
+  const rawAnchorCount = Array.isArray(rawCrossSceneAnchors) ? rawCrossSceneAnchors.length : 0;
 
-  if (directConnection) {
+  if (isRequestedDirect) {
     return {
       graphData: { nodes: [], links: [] },
       bridgeCrossSceneLinks: [],
       isDirectConnection: true,
       strippedDuplicateIds: [],
-      rejectedAnchorCount: Array.isArray(rawCrossSceneAnchors) ? rawCrossSceneAnchors.length : 0,
+      rejectedAnchorCount: rawAnchorCount,
+      rawArtistCount,
+      rawAnchorCount,
+      survivingArtistCount: 0,
+      survivingLabelCount: 0,
     };
   }
 
@@ -1147,6 +1196,10 @@ export function sanitizeElasticBridgeTopology(params: {
     isDirectConnection: cappedArtists.length === 0,
     strippedDuplicateIds,
     rejectedAnchorCount,
+    rawArtistCount,
+    rawAnchorCount,
+    survivingArtistCount: cappedArtists.length,
+    survivingLabelCount: finalLabels.length,
   };
 }
 
@@ -1154,10 +1207,14 @@ export const generateElasticBridgeGraphBackend = async (
   bridgeContext: FlankingBridgeRosterContext,
   usageCollector?: UsageCollector
 ): Promise<{
+  bridgeMode: "stepping_stones" | "direct_connection";
   directConnection: boolean;
   directConnectionReason?: string;
+  corridorRationale?: string;
   graphData: GraphData;
   crossSceneAnchors: RawElasticBridgeCrossSceneAnchor[];
+  didRetryLazyPunt: boolean;
+  canUseDirectConnection: boolean;
   apiUsage?: any;
 }> => {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -1181,6 +1238,7 @@ export const generateElasticBridgeGraphBackend = async (
       origin: a.origin || "",
       genre: a.genre || "",
       founded: a.founded || "",
+      producers: Array.isArray(a.producers) ? a.producers.slice(0, 3) : [],
     })),
     labels: s.labels.map((l) => ({
       canonicalId: l.canonicalId,
@@ -1189,7 +1247,22 @@ export const generateElasticBridgeGraphBackend = async (
     })),
   });
 
-  const userPrompt = `Curate a context-aware, zero-duplicate Bridge Scene (0 to 8 net-new artists) connecting these two flanking scenes:
+  const sharedArtists = Array.isArray(bridgeContext.existingSharedArtists)
+    ? bridgeContext.existingSharedArtists
+    : [];
+  const sharedLabels = Array.isArray(bridgeContext.existingSharedLabels)
+    ? bridgeContext.existingSharedLabels
+    : [];
+  const canUseDirectConnection = sharedArtists.length > 0;
+
+  const userPrompt = `Curate a context-aware, zero-duplicate Bridge Scene connecting these two flanking scenes:
+
+DIRECT CONNECTION ELIGIBILITY:
+${
+  canUseDirectConnection
+    ? `ELIGIBLE (${sharedArtists.length} shared artist(s) already overlap across the two flanking scenes). Use "direct_connection" only if they already directly interlock without needing connective intermediaries; otherwise use "stepping_stones".`
+    : `NOT ELIGIBLE (0 shared artists across flanking scenes). You MUST set "bridgeMode": "stepping_stones" and curate 3 to 6 net-new stepping-stone artists (aiming for 4 to 6 on wide era, regional, or genre leaps).`
+}
 
 LEFT FLANKING SCENE:
 ${JSON.stringify(formatRosterForPrompt(bridgeContext.leftScene), null, 2)}
@@ -1197,47 +1270,151 @@ ${JSON.stringify(formatRosterForPrompt(bridgeContext.leftScene), null, 2)}
 RIGHT FLANKING SCENE:
 ${JSON.stringify(formatRosterForPrompt(bridgeContext.rightScene), null, 2)}
 
-EXISTING SHARED ENTITIES BETWEEN FLANKING SCENES:
-${JSON.stringify(bridgeContext.existingSharedEntities)}
+EXISTING SHARED ARTISTS BETWEEN FLANKING SCENES:
+${JSON.stringify(sharedArtists)}
+
+EXISTING SHARED LABELS BETWEEN FLANKING SCENES:
+${JSON.stringify(sharedLabels)}
+
+VERIFIED CROSS-SCENE ONTOLOGY RECEIPTS (factual shared-person, producer, or label-family breadcrumbs across the flanking scenes; use as stepping-stone leads where relevant, never as a reason to skip stepping stones):
+${JSON.stringify(bridgeContext.flankingOntologyReceipts || [])}
 
 EXCLUDED ROSTERS (DO NOT INCLUDE ANY OF THESE ARTISTS OR LABELS IN nodes):
 ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
 
-  const response = await ai.models.generateContent({
-    model: currentModel,
-    contents: userPrompt,
-    config: {
-      systemInstruction: GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE,
-      responseMimeType: "application/json",
-      responseSchema: ELASTIC_BRIDGE_RESPONSE_SCHEMA,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-    },
+  let totalPromptTokens = 0;
+  let totalCandidatesTokens = 0;
+  let totalTokenCount = 0;
+
+  const callAndParseElasticBridge = async (
+    contents: string
+  ): Promise<{
+    bridgeMode: "stepping_stones" | "direct_connection";
+    directConnectionReason?: string;
+    corridorRationale?: string;
+    graphData: GraphData;
+    crossSceneAnchors: RawElasticBridgeCrossSceneAnchor[];
+  }> => {
+    const MAX_PARSE_ATTEMPTS = 2;
+    let lastError: any = null;
+    for (let attempt = 1; attempt <= MAX_PARSE_ATTEMPTS; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model: currentModel,
+          contents,
+          config: {
+            systemInstruction: GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE,
+            responseMimeType: "application/json",
+            responseSchema: ELASTIC_BRIDGE_RESPONSE_SCHEMA,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+            maxOutputTokens: 8192,
+          },
+        });
+        if (response.usageMetadata) {
+          const callUsage = {
+            promptTokenCount: response.usageMetadata.promptTokenCount || 0,
+            candidatesTokenCount: response.usageMetadata.candidatesTokenCount || 0,
+            totalTokenCount: response.usageMetadata.totalTokenCount || 0,
+          };
+          totalPromptTokens += callUsage.promptTokenCount;
+          totalCandidatesTokens += callUsage.candidatesTokenCount;
+          totalTokenCount += callUsage.totalTokenCount;
+          if (usageCollector) {
+            usageCollector.push(currentModel, callUsage);
+          }
+        }
+        const cleaned = extractCleanJsonString(response.text || "{}");
+        let parsed: any;
+        try {
+          parsed = JSON.parse(cleaned);
+        } catch {
+          parsed = JSON.parse(repairJson(cleaned));
+        }
+        const parsedMode: "stepping_stones" | "direct_connection" =
+          parsed?.bridgeMode === "direct_connection" ||
+          (parsed?.bridgeMode === undefined && Boolean(parsed?.directConnection))
+            ? "direct_connection"
+            : "stepping_stones";
+        return {
+          bridgeMode: parsedMode,
+          directConnectionReason:
+            typeof parsed?.directConnectionReason === "string"
+              ? stripEmDashes(parsed.directConnectionReason).trim()
+              : undefined,
+          corridorRationale:
+            typeof parsed?.corridorRationale === "string"
+              ? stripEmDashes(parsed.corridorRationale).trim()
+              : undefined,
+          graphData: {
+            nodes: Array.isArray(parsed?.nodes) ? parsed.nodes : [],
+            links: Array.isArray(parsed?.links) ? parsed.links : [],
+          },
+          crossSceneAnchors: Array.isArray(parsed?.crossSceneAnchors) ? parsed.crossSceneAnchors : [],
+        };
+      } catch (err) {
+        lastError = err;
+        if (attempt >= MAX_PARSE_ATTEMPTS) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+    }
+    throw lastError;
+  };
+
+  let activeResult = await callAndParseElasticBridge(userPrompt);
+  const attempt1Sanitized = sanitizeElasticBridgeTopology({
+    rawGraph: activeResult.graphData,
+    rawCrossSceneAnchors: activeResult.crossSceneAnchors,
+    bridgeMode: activeResult.bridgeMode,
+    bridgeContext,
+    targetSceneId: bridgeContext.targetSceneId,
   });
 
-  const apiUsage = response.usageMetadata
-    ? {
-        model: currentModel,
-        promptTokenCount: response.usageMetadata.promptTokenCount || 0,
-        candidatesTokenCount: response.usageMetadata.candidatesTokenCount || 0,
-        totalTokenCount: response.usageMetadata.totalTokenCount || 0,
-      }
-    : undefined;
-  if (usageCollector && apiUsage) {
-    usageCollector.push(currentModel, apiUsage);
+  let didRetryLazyPunt = false;
+  if (
+    !canUseDirectConnection &&
+    (activeResult.bridgeMode === "direct_connection" ||
+      attempt1Sanitized.survivingArtistCount === 0)
+  ) {
+    didRetryLazyPunt = true;
+    const strippedNote =
+      attempt1Sanitized.strippedDuplicateIds.length > 0
+        ? `\nYour previous response only emitted artists that already exist in EXCLUDED ROSTERS (${attempt1Sanitized.strippedDuplicateIds.join(", ")}), leaving zero net-new artists after deduplication. Choose completely different, net-new stepping-stone artists not present in EXCLUDED ROSTERS.`
+        : "";
+    const retryPrompt = `${userPrompt}
+
+CORRECTION REQUIRED (Attempt 2):
+Your previous response returned "direct_connection" or zero net-new artists, which is NOT permitted here because the two flanking scenes share zero overlapping artists.${strippedNote}
+You MUST set "bridgeMode": "stepping_stones" and curate 4 to 6 real, commercially published, net-new stepping-stone artists (plus their authentic labels and metadata) that form a connected multi-hop relay from LEFT FLANKING SCENE to RIGHT FLANKING SCENE.
+- Trace a real sequence of 2 to 4 consecutive musical hops in "links" (Left Scene <-> Bridge Artist A <-> Bridge Artist B <-> Bridge Artist C <-> Right Scene) via genuine stylistic evolution, instrumentation or sampling lineage, studio/producer circuits, regional hubs, or crossover pioneers.
+- Wire the left-facing bridge endpoint(s) to real canonicalId(s) in LEFT FLANKING SCENE and the right-facing bridge endpoint(s) to real canonicalId(s) in RIGHT FLANKING SCENE via "crossSceneAnchors" (internal relay artists do not need direct cross-scene anchors).
+- Do NOT repeat any entity from EXCLUDED ROSTERS, and do NOT emit contrast or polarity link predicates.`;
+
+    activeResult = await callAndParseElasticBridge(retryPrompt);
   }
 
-  const parsed = JSON.parse(response.text || "{}");
+  const resolvedBridgeMode: "stepping_stones" | "direct_connection" = canUseDirectConnection
+    ? activeResult.bridgeMode
+    : "stepping_stones";
+
+  const apiUsage =
+    totalTokenCount > 0 || totalPromptTokens > 0 || totalCandidatesTokens > 0
+      ? {
+          model: currentModel,
+          promptTokenCount: totalPromptTokens,
+          candidatesTokenCount: totalCandidatesTokens,
+          totalTokenCount,
+        }
+      : undefined;
+
   return {
-    directConnection: Boolean(parsed.directConnection),
-    directConnectionReason:
-      typeof parsed.directConnectionReason === "string"
-        ? stripEmDashes(parsed.directConnectionReason).trim()
-        : undefined,
-    graphData: {
-      nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
-      links: Array.isArray(parsed.links) ? parsed.links : [],
-    },
-    crossSceneAnchors: Array.isArray(parsed.crossSceneAnchors) ? parsed.crossSceneAnchors : [],
+    bridgeMode: resolvedBridgeMode,
+    directConnection: canUseDirectConnection && resolvedBridgeMode === "direct_connection",
+    directConnectionReason: activeResult.directConnectionReason,
+    corridorRationale: activeResult.corridorRationale,
+    graphData: activeResult.graphData,
+    crossSceneAnchors: activeResult.crossSceneAnchors,
+    didRetryLazyPunt,
+    canUseDirectConnection,
     apiUsage,
   };
 };
@@ -1615,6 +1792,8 @@ export interface BridgeEditorialContext {
   crossoverLabels: string[];
   duplicatedArtists: string[];
   isDirectConnection?: boolean;
+  bridgeOutcome?: 'populated' | 'direct_connection' | 'no_bridge';
+  corridorRationale?: string;
   directConnectionReason?: string;
   sharedFlankingEntities?: string[];
   isZeroDuplicateBridge?: boolean;
@@ -1673,13 +1852,21 @@ NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or 
      seedAnchorInstruction = `\n\nSEED ANCHOR CONSTRAINT (MANDATORY, 3-TIER ANCHOR SYSTEM): This ecosystem was generated with active 3-Tier Anchors: [${filterDesc}]. Your narrative MUST explicitly frame these spatial/temporal guardrails and scene gravity pulls as the defining thematic lens of the ecosystem (including cross-era or cross-border lineage if the seed artist predates or originates outside the target window). Reference this era, origin, genre, or label constraint as an organizing principle in your opening paragraph. Do NOT write as if this were an unconstrained generation, because the filter is a core architectural requirement, not optional context. Failure to acknowledge the filter constraint is a violation of the generation contract.`;
   }
 
-  const coAnchorMandate = bridgeEditorialContext?.isDirectConnection
-    ? `\n\nDIRECT CONNECTION EDITORIAL MANDATE (ZERO-NODE BRIDGE CHAPTER):`
-    : bridgeEditorialContext?.isZeroDuplicateBridge
-      ? `\n\nZERO-DUPLICATE BRIDGE MANDATE:${seedAnchorInstruction}`
-      : isMultiSeed
-        ? `\n\nCRITICAL CO-ANCHOR MANDATE (Rule 27): This is a multi-seed generation for the following equal anchors: ${artists.replace(/::/g, ', ')}. You MUST treat EVERY seed artist as a co-equal foundational anchor. Do not relegate any seed to a "satellite" status or focus the narrative on just one artist due to their fame. The resulting breakdown must weave them together as co-equal pillars of the ecosystem.${seedAnchorInstruction}`
-        : `\n\nCRITICAL ANCHOR MANDATE (Rule 27):${seedAnchorInstruction}`;
+  const isBridgeNoBridge = bridgeEditorialContext?.bridgeOutcome === 'no_bridge';
+  const isBridgeDirectOverlap =
+    !isBridgeNoBridge &&
+    (bridgeEditorialContext?.bridgeOutcome === 'direct_connection' ||
+      Boolean(bridgeEditorialContext?.isDirectConnection));
+
+  const coAnchorMandate = isBridgeNoBridge
+    ? `\n\nNO DIRECT BRIDGE EDITORIAL MANDATE (ZERO-NODE CONTRAST CHAPTER):`
+    : isBridgeDirectOverlap
+      ? `\n\nDIRECT CONNECTION EDITORIAL MANDATE (ZERO-NODE BRIDGE CHAPTER):`
+      : bridgeEditorialContext?.isZeroDuplicateBridge
+        ? `\n\nZERO-DUPLICATE BRIDGE MANDATE:${seedAnchorInstruction}`
+        : isMultiSeed
+          ? `\n\nCRITICAL CO-ANCHOR MANDATE (Rule 27): This is a multi-seed generation for the following equal anchors: ${artists.replace(/::/g, ', ')}. You MUST treat EVERY seed artist as a co-equal foundational anchor. Do not relegate any seed to a "satellite" status or focus the narrative on just one artist due to their fame. The resulting breakdown must weave them together as co-equal pillars of the ecosystem.${seedAnchorInstruction}`
+          : `\n\nCRITICAL ANCHOR MANDATE (Rule 27):${seedAnchorInstruction}`;
 
   const labelRosterSection = Array.isArray(labelRosterLines) && labelRosterLines.length > 0
     ? `\n\nSCENE LABEL ROSTER (MANDATORY: generate a scene-contextual artistSnippets entry for EVERY label listed here, explaining its specific role for these connected artists in this scene):\n${labelRosterLines.join('\n')}`
@@ -1695,41 +1882,57 @@ NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or 
   const hasBridgeContext = Boolean(
     bridgeEditorialContext &&
     (
-      bridgeEditorialContext.isDirectConnection ||
+      isBridgeNoBridge ||
+      isBridgeDirectOverlap ||
       bridgeEditorialContext.siblingSceneDescriptions.length > 0 ||
       bridgeEditorialContext.crossoverArtists.length > 0 ||
       bridgeEditorialContext.duplicatedArtists.length > 0
     )
   );
   const bridgeEditorialDirective = hasBridgeContext && bridgeEditorialContext
-    ? bridgeEditorialContext.isDirectConnection
+    ? isBridgeNoBridge
       ? (() => {
           const siblingList = bridgeEditorialContext.siblingSceneDescriptions.filter(Boolean).join('; ');
-          const sharedList = (bridgeEditorialContext.sharedFlankingEntities || []).filter(Boolean).join(', ');
           const reasonLine = bridgeEditorialContext.directConnectionReason
             ? `\nContext: ${bridgeEditorialContext.directConnectionReason}`
             : '';
-          const sharedClause = sharedList
-            ? `\nShared entities already linking the two flanking scenes directly: [${sharedList}].`
-            : '';
-          return `\n\nDIRECT CONNECTION EDITORIAL FOCUS (0-NODE BRIDGE CHAPTER):\nThis Bridge Scene intentionally carries zero net-new nodes between these flanking scenes: [${siblingList || 'flanking scenes'}].${sharedClause}${reasonLine}\n- Write a concise, honest 2 AM curator chapter (80 to 160 words, 2 to 3 short paragraphs separated by blank lines, **bold** on first mention, zero em-dashes).\n- Explain honestly how the two flanking scenes already interlock directly through their shared artists/labels/ethos, OR articulate their genuine musical distance and contrast without inventing filler bridge acts.\n- Do NOT fabricate collaborations, tours, or unverified bridge artists.\n- Return an empty artistSnippets array ([]).`;
+          return `\n\nNO DIRECT BRIDGE EDITORIAL FOCUS (0-NODE CONTRAST CHAPTER):\nNo verified stepping-stone corridor connects these two flanking scenes: [${siblingList || 'flanking scenes'}].${reasonLine}\n- Write a candid, slightly playful 2 AM curator chapter (80 to 150 words, 2 to 3 short paragraphs separated by blank lines, **bold** on first mention, zero em-dashes).\n- Own the sheer musical distance between these two crates honestly without inventing fake collaborations or filler acts, highlighting what placing these two records side by side reveals about rhythm, texture, or cultural urgency.\n- NEVER mention technical or pipeline terms such as "catalog verification", "pruning", "hydration", "sanitization", "database", or "algorithm" in the reader-facing copy.\n- Return an empty artistSnippets array ([]).`;
         })()
-      : (() => {
-          const siblingList = bridgeEditorialContext.siblingSceneDescriptions.filter(Boolean).join('; ');
-          const siblingLine = siblingList
-            ? `This board already includes dedicated chapters for these sibling scenes: [${siblingList}], and a separate Overarching Zine covers the macro two-world framing.`
-            : `This board already includes dedicated chapters for its sibling scenes, and a separate Overarching Zine covers the macro two-world framing.`;
-          const dupList = bridgeEditorialContext.duplicatedArtists.filter(Boolean).join(', ');
-          const dupClause = dupList ? ` ([${dupList}])` : '';
-          const crossoverArtistsList = bridgeEditorialContext.crossoverArtists.filter(Boolean).join(', ');
-          const crossoverArtistsClause = crossoverArtistsList ? ` ([${crossoverArtistsList}])` : '';
-          const crossoverLabelsList = bridgeEditorialContext.crossoverLabels.filter(Boolean).join(', ');
-          const crossoverLabelsClause = crossoverLabelsList ? ` ([${crossoverLabelsList}])` : '';
-          const tooltipMandate = bridgeEditorialContext.isZeroDuplicateBridge
-            ? `- FULL TOOLTIP COVERAGE STILL MANDATORY: Keep your artistSnippets array complete for EVERY surviving net-new artist and record label in this Bridge Scene.`
-            : `- FULL TOOLTIP COVERAGE STILL MANDATORY: Keep your artistSnippets array complete for EVERY seed artist, EVERY satellite artist (including duplicated acts), and EVERY record label in this scene so map tooltips remain whole whenever a listener reveals duplicates.`;
-          return `\n\nBRIDGE SCENE EDITORIAL FOCUS (THIS CHAPTER IS A CROSSOVER SCENE ON A MULTI-SCENE BOARD):\n${siblingLine}\n- KEEP THE EXACT SAME 2 AM CURATOR VOICE, RHYTHM, AND PROSE FLOW as a standalone Roots Breakdown (short punchy paragraphs, **bold** on first mention, bulleted cross-referencing where natural, zero em-dashes). Do NOT write a clipped or robotic summary.\n- SKIP THE MACRO PREAMBLE: Do NOT open with a "two separate worlds" introduction, and do NOT recap the standalone careers, home scenes, or core circles of already-covered acts${dupClause}. Let this chapter be naturally tighter and more focused purely because it stays in the overlap.\n- STAY LASER-FOCUSED ON THE CROSSOVER MIDDLE GROUND: Open directly inside the hybrid territory where these worlds collide. Center your narrative on the net-new crossover artists${crossoverArtistsClause} and crossover or shared labels${crossoverLabelsClause}, tracing how their riffs, production, tempo, atmosphere, personnel, or label/touring circuits physically fuse the two aesthetics.\n${tooltipMandate}`;
-        })()
+      : isBridgeDirectOverlap
+        ? (() => {
+            const siblingList = bridgeEditorialContext.siblingSceneDescriptions.filter(Boolean).join('; ');
+            const sharedList = (bridgeEditorialContext.sharedFlankingEntities || []).filter(Boolean).join(', ');
+            const reasonLine = bridgeEditorialContext.directConnectionReason
+              ? `\nContext: ${bridgeEditorialContext.directConnectionReason}`
+              : '';
+            const sharedClause = sharedList
+              ? `\nShared artists already linking the two flanking scenes directly: [${sharedList}].`
+              : '';
+            return `\n\nDIRECT CONNECTION EDITORIAL FOCUS (0-NODE OVERLAPPING BRIDGE CHAPTER):\nThese two flanking scenes ([${siblingList || 'flanking scenes'}]) ALREADY directly interlock through shared artists without needing extra stepping-stone acts.${sharedClause}${reasonLine}\n- Write a crisp, vivid 2 AM curator chapter (80 to 160 words, 2 to 3 short paragraphs separated by blank lines, **bold** on first mention, zero em-dashes).\n- Trace the real direct overlap already binding these two crates (shared artists, band members, studios, record labels, or lived scene proximity) and explain why no middleman act is required.\n- Do NOT claim there is no bridge or no shared DNA, and do NOT fabricate unverified acts.\n- Return an empty artistSnippets array ([]).`;
+          })()
+        : bridgeEditorialContext.isZeroDuplicateBridge
+          ? (() => {
+              const siblingList = bridgeEditorialContext.siblingSceneDescriptions.filter(Boolean).join('; ');
+              const crossoverArtistsList = bridgeEditorialContext.crossoverArtists.filter(Boolean).join(', ');
+              const crossoverLabelsList = bridgeEditorialContext.crossoverLabels.filter(Boolean).join(', ');
+              const corridorLine = bridgeEditorialContext.corridorRationale
+                ? `\nPhase 1 Stepping-Stone Route: ${stripEmDashes(bridgeEditorialContext.corridorRationale).trim()}`
+                : '';
+              return `\n\nBRIDGE SCENE EDITORIAL FOCUS (ZERO-DUPLICATE STEPPING-STONE CHAPTER):\nThis board already includes dedicated chapters for these flanking scenes: [${siblingList || 'flanking scenes'}], and a separate Overarching Zine covers the macro board arc.${corridorLine}\n- KEEP THE 2 AM RECORD-STORE CURATOR VOICE: Authoritative, atmospheric, slightly playful, and deeply knowledgeable (short punchy paragraphs, **bold** on first mention, bulleted cross-referencing where natural, zero em-dashes).\n- SKIP THE STANDALONE RECAPS: Do NOT recap the biographies or home circles of the flanking scenes. Open directly inside the connective corridor.\n- TRACE THE STEPPING-STONE CHAIN HONESTLY: Center your narrative on the net-new bridge artists ([${crossoverArtistsList}]) and bridge labels ([${crossoverLabelsList}]), plus any verified studio, producer, sampling, or label receipts, showing step by step how the listener travels from one flanking world to the other. Expand the bridge thesis in fresh prose rather than repeating any structural summary verbatim.\n- BE CANDID AND WITTY ON WIDE LEAPS: If the two flanking scenes span distant eras, regions, or sonic traditions, acknowledge the stretch with dry record-crate wit instead of pretending the outer roots shared a venue or touring circuit, and show why these specific stepping-stone artists form a real, historically grounded relay connecting them. NEVER fabricate tours, collaborations, or personal ties that never happened.\n- FULL TOOLTIP COVERAGE MANDATORY: Generate a dedicated 1-sentence scene-contextual hook in artistSnippets for EVERY net-new artist and record label in this Bridge Scene explaining its specific stepping-stone role on this bridge.`;
+            })()
+          : (() => {
+              const siblingList = bridgeEditorialContext.siblingSceneDescriptions.filter(Boolean).join('; ');
+              const siblingLine = siblingList
+                ? `This board already includes dedicated chapters for these sibling scenes: [${siblingList}], and a separate Overarching Zine covers the macro two-world framing.`
+                : `This board already includes dedicated chapters for its sibling scenes, and a separate Overarching Zine covers the macro two-world framing.`;
+              const dupList = bridgeEditorialContext.duplicatedArtists.filter(Boolean).join(', ');
+              const dupClause = dupList ? ` ([${dupList}])` : '';
+              const crossoverArtistsList = bridgeEditorialContext.crossoverArtists.filter(Boolean).join(', ');
+              const crossoverArtistsClause = crossoverArtistsList ? ` ([${crossoverArtistsList}])` : '';
+              const crossoverLabelsList = bridgeEditorialContext.crossoverLabels.filter(Boolean).join(', ');
+              const crossoverLabelsClause = crossoverLabelsList ? ` ([${crossoverLabelsList}])` : '';
+              return `\n\nBRIDGE SCENE EDITORIAL FOCUS (THIS CHAPTER IS A CROSSOVER SCENE ON A MULTI-SCENE BOARD):\n${siblingLine}\n- KEEP THE EXACT SAME 2 AM CURATOR VOICE, RHYTHM, AND PROSE FLOW as a standalone Roots Breakdown (short punchy paragraphs, **bold** on first mention, bulleted cross-referencing where natural, zero em-dashes). Do NOT write a clipped or robotic summary.\n- SKIP THE MACRO PREAMBLE: Do NOT open with a "two separate worlds" introduction, and do NOT recap the standalone careers, home scenes, or core circles of already-covered acts${dupClause}. Let this chapter be naturally tighter and more focused purely because it stays in the overlap.\n- STAY LASER-FOCUSED ON THE CROSSOVER MIDDLE GROUND: Open directly inside the hybrid territory where these worlds collide. Center your narrative on the net-new crossover artists${crossoverArtistsClause} and crossover or shared labels${crossoverLabelsClause}, tracing how their riffs, production, tempo, atmosphere, personnel, or label/touring circuits physically fuse the two aesthetics.\n- FULL TOOLTIP COVERAGE STILL MANDATORY: Keep your artistSnippets array complete for EVERY seed artist, EVERY satellite artist (including duplicated acts), and EVERY record label in this scene so map tooltips remain whole whenever a listener reveals duplicates.`;
+            })()
     : '';
 
   const stripMachineOntologySlugs = (entry: any): any => {
@@ -2018,14 +2221,96 @@ export interface OverarchingQualityAssessment {
   bulletCount: number;
   boldEntityCount: number;
   sonicLineageBridgeCount: number;
+  echoOverlapCount?: number;
   reasons: string[];
+}
+
+function tokenizeEditorialForOverlap(raw: string): string[] {
+  return String(raw || "")
+    .replace(/\*\*/g, "")
+    .replace(/[*_`#[\]()]/g, " ")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function extractOpeningSentences(raw: string, sentenceCount: number = 2): string {
+  const clean = String(raw || "")
+    .replace(/\*\*/g, "")
+    .replace(/\n+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "";
+  const sentences = clean.match(/[^.!?]+(?:[.!?]+|$)/g) || [clean];
+  return sentences.slice(0, sentenceCount).join(" ").trim();
+}
+
+function collectNgrams(tokens: string[], n: number): Set<string> {
+  const set = new Set<string>();
+  if (tokens.length < n) return set;
+  for (let i = 0; i <= tokens.length - n; i++) {
+    set.add(tokens.slice(i, i + n).join(" "));
+  }
+  return set;
+}
+
+/**
+ * Dual-threshold prose echo detector for Step 3B Overarching Zine:
+ * - Strict 7-gram check against each scene's opening 2 sentences and bridgeCorridorRationale.
+ * - Looser 10-gram check against each scene's full synthesisRationale body.
+ */
+export function detectEditorialEchoOverlap(
+  overarchingRationale: string,
+  scenes: ProjectScene[]
+): string[] {
+  if (!overarchingRationale || !Array.isArray(scenes) || scenes.length === 0) return [];
+  const overTokens = tokenizeEditorialForOverlap(overarchingRationale);
+  if (overTokens.length < 7) return [];
+  const over7 = collectNgrams(overTokens, 7);
+  const over10 = collectNgrams(overTokens, 10);
+  const echoed = new Set<string>();
+
+  for (const scene of scenes) {
+    if (!scene) continue;
+    const rationale = typeof scene.synthesisRationale === "string" ? scene.synthesisRationale : "";
+    if (rationale.trim()) {
+      const openerTokens = tokenizeEditorialForOverlap(extractOpeningSentences(rationale, 2));
+      for (const gram of collectNgrams(openerTokens, 7)) {
+        if (over7.has(gram)) {
+          echoed.add(gram);
+          break;
+        }
+      }
+      const bodyTokens = tokenizeEditorialForOverlap(rationale);
+      for (const gram of collectNgrams(bodyTokens, 10)) {
+        if (over10.has(gram)) {
+          echoed.add(gram);
+          break;
+        }
+      }
+    }
+    const corridor = typeof scene.bridgeCorridorRationale === "string" ? scene.bridgeCorridorRationale : "";
+    if (corridor.trim()) {
+      const corridorTokens = tokenizeEditorialForOverlap(corridor);
+      for (const gram of collectNgrams(corridorTokens, 7)) {
+        if (over7.has(gram)) {
+          echoed.add(gram);
+          break;
+        }
+      }
+    }
+  }
+
+  return Array.from(echoed);
 }
 
 export function assessOverarchingZineQuality(
   rationale: string,
   validAiBridges: CrossSceneLink[],
   minSonicLineageBridges: number = 2,
-  minBoldEntities: number = 10
+  minBoldEntities: number = 10,
+  scenes?: ProjectScene[]
 ): OverarchingQualityAssessment {
   const clean = (rationale || "").trim();
   const wordCount = clean ? clean.split(/\s+/).filter(Boolean).length : 0;
@@ -2046,6 +2331,11 @@ export function assessOverarchingZineQuality(
     return true;
   }).length;
 
+  const echoedPhrases =
+    Array.isArray(scenes) && scenes.length > 0
+      ? detectEditorialEchoOverlap(clean, scenes)
+      : [];
+
   const reasons: string[] = [];
   if (wordCount < 280) reasons.push(`wordCount=${wordCount} (<280)`);
   if (bulletCount < 3) reasons.push(`bulletCount=${bulletCount} (<3)`);
@@ -2055,6 +2345,9 @@ export function assessOverarchingZineQuality(
   if (minSonicLineageBridges > 0 && sonicLineageBridgeCount < minSonicLineageBridges) {
     reasons.push(`sonicLineageBridgeCount=${sonicLineageBridgeCount} (<${minSonicLineageBridges})`);
   }
+  if (echoedPhrases.length > 0) {
+    reasons.push(`editorialEchoOverlap="${echoedPhrases[0]}"`);
+  }
 
   return {
     passed: reasons.length === 0,
@@ -2062,6 +2355,7 @@ export function assessOverarchingZineQuality(
     bulletCount,
     boldEntityCount,
     sonicLineageBridgeCount,
+    echoOverlapCount: echoedPhrases.length,
     reasons,
   };
 }
@@ -2091,42 +2385,65 @@ export const generateOverarchingZineBackend = async (
     const nodeMap = new Map<string, { canonicalId: string; label: string; type: string }>();
     const validEntities: Array<{ canonicalId: string; label: string; type: string; isSeed: boolean; bioSnippet?: string }> = [];
 
+    const genreSet = new Set<string>();
+    const years: number[] = [];
     for (const n of scene.graphData?.nodes || []) {
-      if (n.type !== "artist" && n.type !== "label") continue;
-      const canonId = stripSceneNamespace(n.canonicalId || n.id);
-      const normId = normalizeCanonicalEntityId(canonId);
-      const bareId = stripCountrySlug(normId);
-      const label = n.label || titleCaseArtistId(stripCountrySlug(canonId));
-      nodeMap.set(canonId, { canonicalId: canonId, label, type: n.type });
-      nodeMap.set(normId, { canonicalId: canonId, label, type: n.type });
+      if (n.type === "genre") {
+        const gLabel = String(n.label || n.id || "").trim();
+        if (gLabel) genreSet.add(gLabel);
+      } else if (n.type === "founded") {
+        const yr = parseInt(String(n.label || n.id || ""), 10);
+        if (Number.isFinite(yr) && yr >= 1500 && yr <= 2030) years.push(yr);
+      } else if (n.type === "artist" || n.type === "label") {
+        const canonId = stripSceneNamespace(n.canonicalId || n.id);
+        const normId = normalizeCanonicalEntityId(canonId);
+        const bareId = stripCountrySlug(normId);
+        const label = n.label || titleCaseArtistId(stripCountrySlug(canonId));
+        nodeMap.set(canonId, { canonicalId: canonId, label, type: n.type });
+        nodeMap.set(normId, { canonicalId: canonId, label, type: n.type });
 
-      const cachedEntry = detailsCache?.[canonId] || detailsCache?.[normId] || (bareId ? detailsCache?.[bareId] : undefined);
-      const sceneSnippet =
-        scene.artistSnippets?.[canonId] ||
-        scene.artistSnippets?.[normId] ||
-        (bareId ? scene.artistSnippets?.[bareId] : undefined) ||
-        scene.artistSnippets?.[label];
-      validEntities.push({
-        canonicalId: canonId,
-        label,
-        type: n.type,
-        isSeed: Boolean(n.isSceneSeed || n.isSeed),
-        bioSnippet:
-          sceneSnippet ||
-          n.narrativeSnippet ||
-          cachedEntry?.recommendationReason ||
-          (typeof cachedEntry?.summary === "string" ? cachedEntry.summary.slice(0, 180) : undefined),
-      });
+        const cachedEntry = detailsCache?.[canonId] || detailsCache?.[normId] || (bareId ? detailsCache?.[bareId] : undefined);
+        const sceneSnippet =
+          scene.artistSnippets?.[canonId] ||
+          scene.artistSnippets?.[normId] ||
+          (bareId ? scene.artistSnippets?.[bareId] : undefined) ||
+          scene.artistSnippets?.[label];
+        validEntities.push({
+          canonicalId: canonId,
+          label,
+          type: n.type,
+          isSeed: Boolean(n.isSceneSeed || n.isSeed),
+          bioSnippet:
+            sceneSnippet ||
+            n.narrativeSnippet ||
+            cachedEntry?.recommendationReason ||
+            (typeof cachedEntry?.summary === "string" ? cachedEntry.summary.slice(0, 180) : undefined),
+        });
+      }
     }
     sceneNodeLookup.set(sceneId, nodeMap);
+    const minYear = years.length > 0 ? Math.min(...years) : undefined;
+    const maxYear = years.length > 0 ? Math.max(...years) : undefined;
 
     return {
       sceneId,
       sceneNumber: idx + 1,
       title: scene.title || scene.seedArtists?.replace(/::/g, " + ") || `Scene ${idx + 1}`,
+      ...(scene.curatedSceneName ? { curatedSceneName: scene.curatedSceneName } : {}),
       seedArtists: (scene.seedArtists || "").split("::").filter(Boolean),
+      genres: Array.from(genreSet).slice(0, 10),
+      ...(minYear && maxYear ? { eraRange: `${minYear}-${maxYear}` } : {}),
       discoveryFilters: scene.discoveryFilters || {},
-      sceneEditorialSummary: (scene.synthesisRationale || "").slice(0, 2400),
+      ...(scene.isAutoBridge
+        ? {
+            isBridgeScene: true,
+            bridgeOutcome:
+              scene.bridgeOutcome || (validEntities.length > 0 ? "populated" : "direct_connection"),
+          }
+        : {}),
+      ...(scene.bridgeCorridorRationale
+        ? { bridgeCorridorThesis: scene.bridgeCorridorRationale }
+        : {}),
       validArtistAndLabelNodes: validEntities,
     };
   });
@@ -2401,7 +2718,8 @@ ${JSON.stringify(
       cleanRationale,
       validAiBridges,
       effectiveMinSonicBridges,
-      effectiveMinBoldEntities
+      effectiveMinBoldEntities,
+      scenes
     );
     if (!attempt1Assessment.passed) {
       console.warn(
@@ -2411,6 +2729,10 @@ ${JSON.stringify(
         effectiveMinSonicBridges > 0
           ? `- Return ${effectiveMinSonicBridges} to 5 NEW strictly grounded 'sonic_lineage' bridges ONLY across scene pairs that genuinely connect via musical, touring, record label, personnel, regional-scene, or direct influence lineage (sourceCanonicalId !== targetCanonicalId; do NOT repeat already-detected identity bridges; NEVER output contrast, opposite, foil, or counterweight bridges; leave unrelated scene pairs unbridged).`
           : `- Keep 'crossSceneBridges' strictly grounded in real musical, touring, label, personnel, regional-scene, or direct influence lineage (NEVER contrast, opposite, foil, or counterweight bridges; leave unrelated scene pairs unbridged or return []).`;
+      const echoRepairLine =
+        (attempt1Assessment.echoOverlapCount || 0) > 0
+          ? `\n- ANTI-ECHO RULE: Write completely original macro framing and phrasing without reusing or closely paraphrasing sentences from any individual chapter opener or bridgeCorridorThesis.`
+          : "";
       const repairPrompt = `${prompt}
 
 QUALITY GATE CORRECTION REQUIRED (Attempt 2):
@@ -2418,7 +2740,7 @@ Your previous draft did not meet Zcene's editorial parity floor because: ${attem
 Please produce a complete, upgraded replacement that fixes the failed structural/parity criteria WITHOUT inventing facts:
 - Ensure 'overarchingRationale' is ${wordTargetRange} words (strictly >= 280 words) with ${blockStructureGuidance}, ending with a 1-sentence colon lead-in followed immediately by 3 Markdown bullets ('* ...').
 - Bold at least ${boldTargetCount} distinct artists, record labels, genres, and movements drawn strictly from the provided rosters across ALL scenes.
-${bridgeRepairLine}
+${bridgeRepairLine}${echoRepairLine}
 - ANTI-FABRICATION RULE: NEVER invent collaborations, tours, shared members, label ties, or historical influence. If scenes are historically unrelated, expand the Overarching Zine prose through rich comparative contrast of their real rosters, eras, and sonic ethos while leaving unrelated scene pairs unbridged in 'crossSceneBridges'.`;
 
       try {
@@ -2435,11 +2757,12 @@ ${bridgeRepairLine}
             retryRationale,
             retryBridges,
             effectiveMinSonicBridges,
-            effectiveMinBoldEntities
+            effectiveMinBoldEntities,
+            scenes
           );
 
           const scoreCandidate = (a: OverarchingQualityAssessment): [number, number, number] => [
-            4 - a.reasons.length,
+            5 - a.reasons.length,
             effectiveMinSonicBridges > 0 ? a.sonicLineageBridgeCount : 0,
             a.wordCount,
           ];
