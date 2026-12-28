@@ -8,6 +8,7 @@ exports.buildDegradedBridgeScene = buildDegradedBridgeScene;
 exports.resolveBundledBridgeDegradationPlan = resolveBundledBridgeDegradationPlan;
 exports.stripHeavyScenePayloadsForChainedJob = stripHeavyScenePayloadsForChainedJob;
 exports.buildFlankingBridgeRosterContext = buildFlankingBridgeRosterContext;
+exports.resolveStep4BGenreTarget = resolveStep4BGenreTarget;
 exports.remapAndPruneBridgeAfterStep2 = remapAndPruneBridgeAfterStep2;
 exports.buildBridgeEditorialContext = buildBridgeEditorialContext;
 exports.resolveCompletedActiveSceneId = resolveCompletedActiveSceneId;
@@ -436,6 +437,52 @@ function buildFlankingBridgeRosterContext(targetSceneId, allScenes, detailsMap) 
         existingSharedArtists,
         existingSharedLabels,
         flankingOntologyReceipts,
+    };
+}
+/**
+ * Resolves the Step 4B target genre node for an artist lacking a genre edge.
+ * - Always reuses an exact canonical ID match inside `podGenreNodes`.
+ * - On standard single-movement scenes, falls back to Tier 1 fuzzy Pod Genre Affinity.
+ * - On multi-genre context-aware Bridge Scenes, skips fuzzy token-substring snapping so
+ *   distinct hydrated atomic genres remain intact (e.g. Hardcore Punk vs. Post-Hardcore).
+ */
+function resolveStep4BGenreTarget(params) {
+    const { rawGenreStr, podGenreNodes, isContextAwareBridge } = params;
+    const rawGenres = String(rawGenreStr)
+        .split(/[\/,]/)
+        .map((g) => g.trim())
+        .filter(Boolean);
+    const candidateGenre = rawGenres[0] || 'Alternative';
+    const canonicalGenreId = (0, genreNormalization_1.normalizeGenreId)(candidateGenre) || (0, curatorService_1.normalizeArtistId)(candidateGenre);
+    const formattedGenreLabel = (0, genreNormalization_1.formatGenreDisplayLabel)(candidateGenre, canonicalGenreId);
+    const exactMatch = podGenreNodes.find((pgn) => pgn.id === canonicalGenreId ||
+        (0, genreNormalization_1.normalizeGenreId)(pgn.label || pgn.id) === canonicalGenreId);
+    if (exactMatch) {
+        return {
+            matchedExistingNode: exactMatch,
+            canonicalGenreId,
+            formattedGenreLabel,
+        };
+    }
+    if (!isContextAwareBridge) {
+        const candidateTokens = rawGenres.flatMap((g) => g.toLowerCase().split(/\s+/).filter((w) => w.length > 2));
+        for (const pgn of podGenreNodes) {
+            const pgnLabel = (pgn.label || pgn.id).toLowerCase();
+            const pgnTokens = pgnLabel.split(/\s+/).filter((w) => w.length > 2);
+            const sharesToken = candidateTokens.some((ct) => pgnTokens.some((pt) => ct.includes(pt) || pt.includes(ct)));
+            if (sharesToken) {
+                return {
+                    matchedExistingNode: pgn,
+                    canonicalGenreId,
+                    formattedGenreLabel,
+                };
+            }
+        }
+    }
+    return {
+        matchedExistingNode: null,
+        canonicalGenreId,
+        formattedGenreLabel,
     };
 }
 /**
@@ -4195,23 +4242,13 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 return otherNode?.type === 'genre';
                             });
                             if (!hasGenreLink && meta.genre) {
-                                // Split candidate genres by slash or comma
-                                const rawGenres = String(meta.genre).split(/[\/,]/).map((g) => g.trim()).filter(Boolean);
-                                const candidateGenre = rawGenres[0] || 'Alternative';
                                 // Find existing genre nodes belonging to the same pod group
                                 const podGenreNodes = Array.from(existingNodeMap.values()).filter((n) => n.type === 'genre' && (node.group === undefined || n.group === node.group));
-                                // Tier 1: Pod Scene Affinity - find existing pod genre sharing root stem/token
-                                let targetGenreNode = null;
-                                const candidateTokens = rawGenres.flatMap((g) => g.toLowerCase().split(/\s+/).filter((w) => w.length > 2));
-                                for (const pgn of podGenreNodes) {
-                                    const pgnLabel = (pgn.label || pgn.id).toLowerCase();
-                                    const pgnTokens = pgnLabel.split(/\s+/).filter((w) => w.length > 2);
-                                    const sharesToken = candidateTokens.some(ct => pgnTokens.some((pt) => ct.includes(pt) || pt.includes(ct)));
-                                    if (sharesToken) {
-                                        targetGenreNode = pgn;
-                                        break;
-                                    }
-                                }
+                                const { matchedExistingNode: targetGenreNode, canonicalGenreId: newGenreId, formattedGenreLabel, } = resolveStep4BGenreTarget({
+                                    rawGenreStr: String(meta.genre),
+                                    podGenreNodes,
+                                    isContextAwareBridge,
+                                });
                                 if (targetGenreNode) {
                                     // Wire to existing pod genre
                                     finalGraph.links.push({
@@ -4228,8 +4265,6 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 }
                                 else {
                                     // Tier 2: Scene Divergence - mint new canonical genre node for this pod ([Law 49])
-                                    const newGenreId = (0, genreNormalization_1.normalizeGenreId)(candidateGenre) || (0, curatorService_1.normalizeArtistId)(candidateGenre);
-                                    const formattedGenreLabel = (0, genreNormalization_1.formatGenreDisplayLabel)(candidateGenre, newGenreId);
                                     if (!existingNodeMap.has(newGenreId)) {
                                         const newGenreNode = {
                                             id: newGenreId,

@@ -26,6 +26,7 @@ vi.mock('@google/genai', () => ({
 import {
   buildFlankingBridgeRosterContext,
   remapAndPruneBridgeAfterStep2,
+  resolveStep4BGenreTarget,
   stripHeavyScenePayloadsForChainedJob,
 } from '../src/processCurationJob';
 import {
@@ -356,7 +357,7 @@ describe('Phase B: Context-Aware Elastic (0..8) Bridge Curation, Remapping & Lea
       expect(callArgs.config.systemInstruction).not.toBe(GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE);
       expect(callArgs.config.responseSchema).toBe(ELASTIC_BRIDGE_RESPONSE_SCHEMA);
       expect(callArgs.config.thinkingConfig.thinkingLevel).toBe('MEDIUM');
-      expect(callArgs.config.maxOutputTokens).toBe(8192);
+      expect(callArgs.config.maxOutputTokens).toBe(24576);
       expect(out.canUseDirectConnection).toBe(true);
       expect(out.didRetryLazyPunt).toBe(false);
       expect(out.bridgeMode).toBe('direct_connection');
@@ -515,10 +516,173 @@ describe('Phase B: Context-Aware Elastic (0..8) Bridge Curation, Remapping & Lea
       });
 
       expect(sanitized.survivingArtistCount).toBe(3);
+      expect(sanitized.rawNodeCount).toBe(3);
+      expect(sanitized.rawLabelCount).toBe(0);
+      expect(sanitized.rawLinkCount).toBe(2);
+      expect(sanitized.survivingLinkCount).toBe(2);
+      expect(sanitized.survivingArtistLinkCount).toBe(2);
+      expect(sanitized.anchoredFlankSceneIds.sort()).toEqual(['scene-1', 'scene-3']);
       expect(sanitized.graphData.nodes.map((n) => n.id).sort()).toEqual(['relay-a-gb', 'relay-b-us', 'relay-c-us']);
       expect(sanitized.graphData.links).toHaveLength(2);
       expect(sanitized.bridgeCrossSceneLinks).toHaveLength(2);
       expect(sanitized.isDirectConnection).toBe(false);
+    });
+
+    it('rejects MAX_TOKENS / repairJson truncated Phase 1 JSON (4 artists, 0 labels/links/anchors) and recovers on Attempt 2', async () => {
+      const s1 = makeScene(0, 'Left Root', [{ id: 'left-root-gb', label: 'Left Root', origin: 'UK' }]);
+      const b1 = normalizeProjectScene(
+        { ...createEmptyProjectScene(1, 'Left Root::Right Root'), isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], status: 'idle' },
+        1
+      );
+      const s3 = makeScene(2, 'Right Root', [{ id: 'right-root-us', label: 'Right Root', origin: 'USA' }]);
+      const ctx = buildFlankingBridgeRosterContext('scene-2', [s1, b1, s3])!;
+
+      // Attempt 1: truncated mid-JSON after 4 artists (mirrors live 1ejYk6tUmwYoiy6lPjA1 failure)
+      const truncatedJson =
+        '{"corridorRationale":"Rhythmic bridge across eras.","bridgeMode":"stepping_stones","nodes":[' +
+        '{"id":"act-one-us","type":"artist","group":1,"label":"Act One","origin":"USA"},' +
+        '{"id":"act-two-us","type":"artist","group":1,"label":"Act Two","origin":"USA"},' +
+        '{"id":"act-three-us","type":"artist","group":1,"label":"Act Three","origin":"USA"},' +
+        '{"id":"act-four-us","type":"artist","group":1,"label":"Act Four","origin":"USA"}';
+      mockGenerateContent.mockResolvedValueOnce({
+        text: truncatedJson,
+        candidates: [{ finishReason: 'MAX_TOKENS' }],
+        usageMetadata: { promptTokenCount: 1500, candidatesTokenCount: 400, thoughtsTokenCount: 7792, totalTokenCount: 9692 },
+      });
+
+      // Attempt 2: complete, valid graph with label + intra-bridge links + dual-flank anchors
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'Rhythmic bridge across eras via studio relay.',
+          bridgeMode: 'stepping_stones',
+          nodes: [
+            { id: 'act-one-us', type: 'artist', group: 1, label: 'Act One', origin: 'USA' },
+            { id: 'act-two-us', type: 'artist', group: 1, label: 'Act Two', origin: 'USA' },
+            { id: 'act-three-us', type: 'artist', group: 1, label: 'Act Three', origin: 'USA' },
+            { id: 'bridge-imprint', type: 'label', group: 1, label: 'Bridge Imprint', origin: 'USA' },
+          ],
+          links: [
+            { source: 'act-one-us', target: 'act-two-us', value: 1, forwardContext: 'shared studio rhythm with', inverseContext: 'borrowed groove patterns from' },
+            { source: 'act-two-us', target: 'act-three-us', value: 1, forwardContext: 'passed underground torch to', inverseContext: 'absorbed rhythmic tension from' },
+            { source: 'act-two-us', target: 'bridge-imprint', value: 1, forwardContext: 'issued pivotal early LP on', inverseContext: 'championed debut pressing by' },
+          ],
+          crossSceneAnchors: [
+            { bridgeEntityId: 'act-one-us', targetSceneId: 'scene-1', targetCanonicalId: 'left-root-gb', forwardContext: 'shared studio aesthetics with', inverseContext: 'echoed atmospheric weight of', weight: 0.78 },
+            { bridgeEntityId: 'act-three-us', targetSceneId: 'scene-3', targetCanonicalId: 'right-root-us', forwardContext: 'shared regional club bills with', inverseContext: 'helped launch early shows for', weight: 0.82 },
+          ],
+        }),
+        candidates: [{ finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 1800, candidatesTokenCount: 650, thoughtsTokenCount: 2100, totalTokenCount: 4550 },
+      });
+
+      const out = await generateElasticBridgeGraphBackend(ctx);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+      expect(out.didRetryLazyPunt).toBe(true);
+      expect(out.retryReason).toContain('max_tokens_truncation');
+      expect(out.retryReason).toContain('repaired_truncated_json');
+      expect(out.retryReason).toContain('zero_intra_bridge_links');
+      expect(out.retryReason).toContain('zero_valid_cross_scene_anchors');
+      expect(out.finishReason).toBe('STOP');
+      expect(out.usedRepairJson).toBe(false);
+      expect(out.phase1Usage?.thoughts).toBe(9892);
+      expect(out.graphData.nodes.filter((n) => n.type === 'label')).toHaveLength(1);
+      expect(out.graphData.links).toHaveLength(3);
+      expect(out.crossSceneAnchors).toHaveLength(2);
+
+      const retryPrompt = mockGenerateContent.mock.calls[1][0].contents as string;
+      expect(retryPrompt).toContain('truncated before finishing');
+      expect(retryPrompt).not.toContain('\u2014');
+      for (const banned of ['Deftones', 'Quicksand', 'Cave In', 'Refused', 'Glassjaw', 'Radiohead', 'Madball', 'Fela Kuti']) {
+        expect(retryPrompt).not.toContain(banned);
+      }
+    });
+
+    it('rejects skeletal STOP response missing intra-bridge links or one flanking anchor and recovers on Attempt 2', async () => {
+      const s1 = makeScene(0, 'Left Root', [{ id: 'left-root-gb', label: 'Left Root', origin: 'UK' }]);
+      const b1 = normalizeProjectScene(
+        { ...createEmptyProjectScene(1, 'Left Root::Right Root'), isAutoBridge: true, bridgeSourceSceneIds: ['scene-1', 'scene-3'], status: 'idle' },
+        1
+      );
+      const s3 = makeScene(2, 'Right Root', [{ id: 'right-root-us', label: 'Right Root', origin: 'USA' }]);
+      const ctx = buildFlankingBridgeRosterContext('scene-2', [s1, b1, s3])!;
+
+      // Attempt 1: STOP, valid JSON, 2 artists, 1 link, ONLY scene-3 anchored (missing scene-1!)
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'Connects across scenes.',
+          bridgeMode: 'stepping_stones',
+          nodes: [
+            { id: 'act-a-us', type: 'artist', group: 1, label: 'Act A', origin: 'USA' },
+            { id: 'act-b-us', type: 'artist', group: 1, label: 'Act B', origin: 'USA' },
+          ],
+          links: [
+            { source: 'act-a-us', target: 'act-b-us', value: 1, forwardContext: 'shared studio sessions with', inverseContext: 'recorded early demos with' },
+          ],
+          crossSceneAnchors: [
+            { bridgeEntityId: 'act-b-us', targetSceneId: 'scene-3', targetCanonicalId: 'right-root-us', forwardContext: 'shared touring circuit with', inverseContext: 'opened regional shows for', weight: 0.8 },
+          ],
+        }),
+        candidates: [{ finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 200, totalTokenCount: 700 },
+      });
+
+      // Attempt 2: anchors BOTH scene-1 and scene-3
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          corridorRationale: 'Connects both flanking scenes cleanly.',
+          bridgeMode: 'stepping_stones',
+          nodes: [
+            { id: 'act-a-us', type: 'artist', group: 1, label: 'Act A', origin: 'USA' },
+            { id: 'act-b-us', type: 'artist', group: 1, label: 'Act B', origin: 'USA' },
+          ],
+          links: [
+            { source: 'act-a-us', target: 'act-b-us', value: 1, forwardContext: 'shared studio sessions with', inverseContext: 'recorded early demos with' },
+          ],
+          crossSceneAnchors: [
+            { bridgeEntityId: 'act-a-us', targetSceneId: 'scene-1', targetCanonicalId: 'left-root-gb', forwardContext: 'shared sonic sensibilities with', inverseContext: 'shaped atmospheric approach of', weight: 0.77 },
+            { bridgeEntityId: 'act-b-us', targetSceneId: 'scene-3', targetCanonicalId: 'right-root-us', forwardContext: 'shared touring circuit with', inverseContext: 'opened regional shows for', weight: 0.8 },
+          ],
+        }),
+        candidates: [{ finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 600, candidatesTokenCount: 260, totalTokenCount: 860 },
+      });
+
+      const out = await generateElasticBridgeGraphBackend(ctx);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+      expect(out.retryReason).toBe('single_flank_anchor_only');
+      expect(mockGenerateContent.mock.calls[1][0].contents as string).toContain('scene-1');
+      expect(mockGenerateContent.mock.calls[1][0].contents as string).not.toContain('\u2014');
+      expect(out.crossSceneAnchors).toHaveLength(2);
+    });
+
+    it('preserves distinct hydrated atomic genres in Step 4B for multi-genre Bridge Scenes while keeping fuzzy pod affinity for standard scenes', () => {
+      const podGenreNodes = [{ id: 'post-hardcore', label: 'Post-Hardcore' }];
+
+      // Bridge Scene: Hardcore Punk MUST NOT snap onto Post-Hardcore
+      const bridgeResult = resolveStep4BGenreTarget({
+        rawGenreStr: 'Hardcore Punk',
+        podGenreNodes,
+        isContextAwareBridge: true,
+      });
+      expect(bridgeResult.matchedExistingNode).toBeNull();
+      expect(bridgeResult.canonicalGenreId).toBe('hardcore-punk');
+      expect(bridgeResult.formattedGenreLabel).toBe('Hardcore Punk');
+
+      // Bridge Scene exact match: Post-Hardcore reuses existing node cleanly
+      const bridgeExact = resolveStep4BGenreTarget({
+        rawGenreStr: 'Post-Hardcore',
+        podGenreNodes,
+        isContextAwareBridge: true,
+      });
+      expect(bridgeExact.matchedExistingNode?.id).toBe('post-hardcore');
+
+      // Standard single-movement scene: preserves fuzzy pod affinity snapping
+      const standardResult = resolveStep4BGenreTarget({
+        rawGenreStr: 'Hardcore Punk',
+        podGenreNodes,
+        isContextAwareBridge: false,
+      });
+      expect(standardResult.matchedExistingNode?.id).toBe('post-hardcore');
     });
 
     it('keeps Elastic Bridge prompt & schema strictly free of em-dashes and hardcoded benchmark bands', () => {

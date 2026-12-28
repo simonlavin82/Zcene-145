@@ -818,7 +818,10 @@ function sanitizeElasticBridgeTopology(params) {
     const strippedDuplicateIds = [];
     const rawNodes = Array.isArray(rawGraph?.nodes) ? rawGraph.nodes : [];
     const rawLinks = Array.isArray(rawGraph?.links) ? rawGraph.links : [];
+    const rawNodeCount = rawNodes.length;
     const rawArtistCount = rawNodes.filter((n) => n && n.id && String(n.type || "artist").toLowerCase() === "artist").length;
+    const rawLabelCount = rawNodes.filter((n) => n && n.id && String(n.type || "").toLowerCase() === "label").length;
+    const rawLinkCount = rawLinks.length;
     const rawAnchorCount = Array.isArray(rawCrossSceneAnchors) ? rawCrossSceneAnchors.length : 0;
     if (isRequestedDirect) {
         return {
@@ -827,10 +830,16 @@ function sanitizeElasticBridgeTopology(params) {
             isDirectConnection: true,
             strippedDuplicateIds: [],
             rejectedAnchorCount: rawAnchorCount,
+            rawNodeCount,
             rawArtistCount,
+            rawLabelCount,
+            rawLinkCount,
             rawAnchorCount,
             survivingArtistCount: 0,
             survivingLabelCount: 0,
+            survivingLinkCount: 0,
+            survivingArtistLinkCount: 0,
+            anchoredFlankSceneIds: [],
         };
     }
     // Partition nodes, dropping excluded duplicates first
@@ -1023,16 +1032,29 @@ function sanitizeElasticBridgeTopology(params) {
     else {
         rejectedAnchorCount += rawAnchors.length;
     }
+    const survivingArtistIdSet = new Set(cappedArtists.map((n) => String(n.id)));
+    const survivingArtistLinkCount = finalLinks.filter((l) => {
+        const s = typeof l.source === "string" ? l.source : String(l.source?.id || "");
+        const t = typeof l.target === "string" ? l.target : String(l.target?.id || "");
+        return survivingArtistIdSet.has(s) && survivingArtistIdSet.has(t);
+    }).length;
+    const anchoredFlankSceneIds = Array.from(new Set(bridgeCrossSceneLinks.map((l) => l.targetSceneId).filter(Boolean)));
     return {
         graphData: { nodes: finalNodes, links: finalLinks },
         bridgeCrossSceneLinks,
         isDirectConnection: cappedArtists.length === 0,
         strippedDuplicateIds,
         rejectedAnchorCount,
+        rawNodeCount,
         rawArtistCount,
+        rawLabelCount,
+        rawLinkCount,
         rawAnchorCount,
         survivingArtistCount: cappedArtists.length,
         survivingLabelCount: finalLabels.length,
+        survivingLinkCount: finalLinks.length,
+        survivingArtistLinkCount,
+        anchoredFlankSceneIds,
     };
 }
 const generateElasticBridgeGraphBackend = async (bridgeContext, usageCollector) => {
@@ -1098,6 +1120,7 @@ EXCLUDED ROSTERS (DO NOT INCLUDE ANY OF THESE ARTISTS OR LABELS IN nodes):
 ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
     let totalPromptTokens = 0;
     let totalCandidatesTokens = 0;
+    let totalThoughtsTokens = 0;
     let totalTokenCount = 0;
     const callAndParseElasticBridge = async (contents) => {
         const MAX_PARSE_ATTEMPTS = 2;
@@ -1112,10 +1135,11 @@ ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
                         responseMimeType: "application/json",
                         responseSchema: exports.ELASTIC_BRIDGE_RESPONSE_SCHEMA,
                         thinkingConfig: { thinkingLevel: genai_1.ThinkingLevel.MEDIUM },
-                        maxOutputTokens: 8192,
+                        maxOutputTokens: 24576,
                     },
                 });
                 if (response.usageMetadata) {
+                    const thoughts = Number(response.usageMetadata?.thoughtsTokenCount || 0);
                     const callUsage = {
                         promptTokenCount: response.usageMetadata.promptTokenCount || 0,
                         candidatesTokenCount: response.usageMetadata.candidatesTokenCount || 0,
@@ -1123,17 +1147,21 @@ ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
                     };
                     totalPromptTokens += callUsage.promptTokenCount;
                     totalCandidatesTokens += callUsage.candidatesTokenCount;
+                    totalThoughtsTokens += thoughts;
                     totalTokenCount += callUsage.totalTokenCount;
                     if (usageCollector) {
                         usageCollector.push(currentModel, callUsage);
                     }
                 }
+                const finishReason = String(response?.candidates?.[0]?.finishReason || "STOP");
                 const cleaned = (0, exports.extractCleanJsonString)(response.text || "{}");
                 let parsed;
+                let usedRepairJson = false;
                 try {
                     parsed = JSON.parse(cleaned);
                 }
                 catch {
+                    usedRepairJson = true;
                     parsed = JSON.parse(repairJson(cleaned));
                 }
                 const parsedMode = parsed?.bridgeMode === "direct_connection" ||
@@ -1153,6 +1181,8 @@ ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
                         links: Array.isArray(parsed?.links) ? parsed.links : [],
                     },
                     crossSceneAnchors: Array.isArray(parsed?.crossSceneAnchors) ? parsed.crossSceneAnchors : [],
+                    finishReason,
+                    usedRepairJson,
                 };
             }
             catch (err) {
@@ -1172,33 +1202,130 @@ ${JSON.stringify(bridgeContext.excludedDisplayNames)}`;
         bridgeContext,
         targetSceneId: bridgeContext.targetSceneId,
     });
-    let didRetryLazyPunt = false;
-    if (!canUseDirectConnection &&
+    const retryReasons = [];
+    const isLazyOrEmpty = !canUseDirectConnection &&
         (activeResult.bridgeMode === "direct_connection" ||
-            attempt1Sanitized.survivingArtistCount === 0)) {
+            attempt1Sanitized.survivingArtistCount === 0);
+    if (isLazyOrEmpty) {
+        retryReasons.push(attempt1Sanitized.strippedDuplicateIds.length > 0
+            ? "all_duplicates_stripped"
+            : "lazy_direct_connection_punt");
+    }
+    else if (activeResult.bridgeMode === "stepping_stones") {
+        if (activeResult.finishReason === "MAX_TOKENS") {
+            retryReasons.push("max_tokens_truncation");
+        }
+        if (activeResult.usedRepairJson) {
+            retryReasons.push("repaired_truncated_json");
+        }
+        if (attempt1Sanitized.survivingArtistCount >= 2 &&
+            (attempt1Sanitized.survivingLinkCount === 0 ||
+                attempt1Sanitized.survivingArtistLinkCount === 0)) {
+            retryReasons.push("zero_intra_bridge_links");
+        }
+        if (attempt1Sanitized.survivingArtistCount > 0 &&
+            attempt1Sanitized.bridgeCrossSceneLinks.length === 0) {
+            retryReasons.push("zero_valid_cross_scene_anchors");
+        }
+        else if (attempt1Sanitized.survivingArtistCount >= 2 &&
+            attempt1Sanitized.anchoredFlankSceneIds.length < 2) {
+            retryReasons.push("single_flank_anchor_only");
+        }
+    }
+    let didRetryLazyPunt = false;
+    let retryReason = undefined;
+    if (retryReasons.length > 0) {
         didRetryLazyPunt = true;
-        const strippedNote = attempt1Sanitized.strippedDuplicateIds.length > 0
-            ? `\nYour previous response only emitted artists that already exist in EXCLUDED ROSTERS (${attempt1Sanitized.strippedDuplicateIds.join(", ")}), leaving zero net-new artists after deduplication. Choose completely different, net-new stepping-stone artists not present in EXCLUDED ROSTERS.`
-            : "";
+        retryReason = retryReasons.join(",");
+        console.warn(`[Elastic Bridge Phase 1] Attempt 1 rejected (${retryReason}; finishReason=${activeResult.finishReason}, usedRepairJson=${activeResult.usedRepairJson}, artists=${attempt1Sanitized.survivingArtistCount}, links=${attempt1Sanitized.survivingLinkCount}, anchors=${attempt1Sanitized.bridgeCrossSceneLinks.length}). Triggering Attempt 2 corrective retry...`);
+        const correctionBullets = [];
+        if (retryReasons.includes("all_duplicates_stripped")) {
+            correctionBullets.push(`- Your previous response only emitted artists that already exist in EXCLUDED ROSTERS (${attempt1Sanitized.strippedDuplicateIds.join(", ")}), leaving zero net-new artists after deduplication. Choose completely different, net-new stepping-stone artists not present in EXCLUDED ROSTERS.`);
+        }
+        if (retryReasons.includes("lazy_direct_connection_punt")) {
+            correctionBullets.push(`- Your previous response returned "direct_connection" or zero net-new artists, which is NOT permitted because the two flanking scenes share zero overlapping artists. Set "bridgeMode": "stepping_stones" and curate 4 to 6 real, commercially published, net-new stepping-stone artists.`);
+        }
+        if (retryReasons.includes("max_tokens_truncation") ||
+            retryReasons.includes("repaired_truncated_json")) {
+            correctionBullets.push(`- Your previous JSON response was truncated before finishing. Keep this response concise (3 to 5 net-new stepping-stone artists with compact 3 to 6 word link predicates) and ensure the complete JSON closes cleanly with populated "nodes", "links", and "crossSceneAnchors" arrays.`);
+        }
+        if (retryReasons.includes("zero_intra_bridge_links")) {
+            correctionBullets.push(`- Your previous response omitted intra-bridge "links" connecting the stepping-stone artists. Populate "links" so all net-new artists form one cohesive connected chain or web, and include their authentic organic record labels and atomic metadata nodes (genre, country, founded).`);
+        }
+        if (retryReasons.includes("zero_valid_cross_scene_anchors") ||
+            retryReasons.includes("single_flank_anchor_only")) {
+            const missingFlanks = [];
+            if (!attempt1Sanitized.anchoredFlankSceneIds.includes(bridgeContext.leftScene.sceneId)) {
+                missingFlanks.push(bridgeContext.leftScene.sceneId);
+            }
+            if (!attempt1Sanitized.anchoredFlankSceneIds.includes(bridgeContext.rightScene.sceneId)) {
+                missingFlanks.push(bridgeContext.rightScene.sceneId);
+            }
+            const rejectedNote = attempt1Sanitized.rejectedAnchorCount > 0
+                ? ` (${attempt1Sanitized.rejectedAnchorCount} invalid anchor(s) were rejected)`
+                : "";
+            correctionBullets.push(`- Your previous response lacked valid "crossSceneAnchors" reaching flanking scene(s): [${missingFlanks.join(", ")}]${rejectedNote}. Copy exact canonicalId strings from both LEFT FLANKING SCENE (${bridgeContext.leftScene.sceneId}) and RIGHT FLANKING SCENE (${bridgeContext.rightScene.sceneId}) to wire the corridor endpoints.`);
+        }
         const retryPrompt = `${userPrompt}
 
 CORRECTION REQUIRED (Attempt 2):
-Your previous response returned "direct_connection" or zero net-new artists, which is NOT permitted here because the two flanking scenes share zero overlapping artists.${strippedNote}
-You MUST set "bridgeMode": "stepping_stones" and curate 4 to 6 real, commercially published, net-new stepping-stone artists (plus their authentic labels and metadata) that form a connected multi-hop relay from LEFT FLANKING SCENE to RIGHT FLANKING SCENE.
+${correctionBullets.join("\n")}
 - Trace a real sequence of 2 to 4 consecutive musical hops in "links" (Left Scene <-> Bridge Artist A <-> Bridge Artist B <-> Bridge Artist C <-> Right Scene) via genuine stylistic evolution, instrumentation or sampling lineage, studio/producer circuits, regional hubs, or crossover pioneers.
 - Wire the left-facing bridge endpoint(s) to real canonicalId(s) in LEFT FLANKING SCENE and the right-facing bridge endpoint(s) to real canonicalId(s) in RIGHT FLANKING SCENE via "crossSceneAnchors" (internal relay artists do not need direct cross-scene anchors).
 - Do NOT repeat any entity from EXCLUDED ROSTERS, and do NOT emit contrast or polarity link predicates.`;
-        activeResult = await callAndParseElasticBridge(retryPrompt);
+        const retryResult = await callAndParseElasticBridge(retryPrompt);
+        const attempt2Sanitized = sanitizeElasticBridgeTopology({
+            rawGraph: retryResult.graphData,
+            rawCrossSceneAnchors: retryResult.crossSceneAnchors,
+            bridgeMode: retryResult.bridgeMode,
+            bridgeContext,
+            targetSceneId: bridgeContext.targetSceneId,
+        });
+        const scoreAttempt = (res, san) => [
+            san.survivingArtistCount > 0 ? 1 : 0,
+            res.finishReason !== "MAX_TOKENS" && !res.usedRepairJson ? 1 : 0,
+            san.anchoredFlankSceneIds.length,
+            san.survivingArtistLinkCount > 0 ? 1 : 0,
+            san.survivingLabelCount > 0 ? 1 : 0,
+            san.bridgeCrossSceneLinks.length + san.survivingLinkCount,
+        ];
+        const compareScores = (a, b) => {
+            for (let i = 0; i < a.length; i++) {
+                if (a[i] !== b[i])
+                    return a[i] - b[i];
+            }
+            return 0;
+        };
+        const score1 = scoreAttempt(activeResult, attempt1Sanitized);
+        const score2 = scoreAttempt(retryResult, attempt2Sanitized);
+        if (isLazyOrEmpty || compareScores(score2, score1) >= 0) {
+            activeResult = retryResult;
+        }
+        else {
+            console.warn(`[Elastic Bridge Phase 1] Attempt 2 did not beat Attempt 1 (score1=${JSON.stringify(score1)}, score2=${JSON.stringify(score2)}); retaining Attempt 1.`);
+        }
     }
     const resolvedBridgeMode = canUseDirectConnection
         ? activeResult.bridgeMode
         : "stepping_stones";
-    const apiUsage = totalTokenCount > 0 || totalPromptTokens > 0 || totalCandidatesTokens > 0
+    const hasUsage = totalTokenCount > 0 ||
+        totalPromptTokens > 0 ||
+        totalCandidatesTokens > 0 ||
+        totalThoughtsTokens > 0;
+    const apiUsage = hasUsage
         ? {
             model: currentModel,
             promptTokenCount: totalPromptTokens,
             candidatesTokenCount: totalCandidatesTokens,
             totalTokenCount,
+        }
+        : undefined;
+    const phase1Usage = hasUsage
+        ? {
+            prompt: totalPromptTokens,
+            candidates: totalCandidatesTokens,
+            thoughts: totalThoughtsTokens,
+            total: totalTokenCount,
         }
         : undefined;
     return {
@@ -1209,6 +1336,10 @@ You MUST set "bridgeMode": "stepping_stones" and curate 4 to 6 real, commerciall
         graphData: activeResult.graphData,
         crossSceneAnchors: activeResult.crossSceneAnchors,
         didRetryLazyPunt,
+        retryReason,
+        finishReason: activeResult.finishReason,
+        usedRepairJson: activeResult.usedRepairJson,
+        phase1Usage,
         canUseDirectConnection,
         apiUsage,
     };

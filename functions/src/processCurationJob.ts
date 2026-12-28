@@ -574,6 +574,71 @@ export function buildFlankingBridgeRosterContext(
 }
 
 /**
+ * Resolves the Step 4B target genre node for an artist lacking a genre edge.
+ * - Always reuses an exact canonical ID match inside `podGenreNodes`.
+ * - On standard single-movement scenes, falls back to Tier 1 fuzzy Pod Genre Affinity.
+ * - On multi-genre context-aware Bridge Scenes, skips fuzzy token-substring snapping so
+ *   distinct hydrated atomic genres remain intact (e.g. Hardcore Punk vs. Post-Hardcore).
+ */
+export function resolveStep4BGenreTarget(params: {
+  rawGenreStr: string;
+  podGenreNodes: Array<{ id: string; label?: string }>;
+  isContextAwareBridge: boolean;
+}): {
+  matchedExistingNode: { id: string; label?: string } | null;
+  canonicalGenreId: string;
+  formattedGenreLabel: string;
+} {
+  const { rawGenreStr, podGenreNodes, isContextAwareBridge } = params;
+  const rawGenres = String(rawGenreStr)
+    .split(/[\/,]/)
+    .map((g: string) => g.trim())
+    .filter(Boolean);
+  const candidateGenre = rawGenres[0] || 'Alternative';
+  const canonicalGenreId = normalizeGenreId(candidateGenre) || normalizeArtistId(candidateGenre);
+  const formattedGenreLabel = formatGenreDisplayLabel(candidateGenre, canonicalGenreId);
+
+  const exactMatch = podGenreNodes.find(
+    (pgn) =>
+      pgn.id === canonicalGenreId ||
+      normalizeGenreId(pgn.label || pgn.id) === canonicalGenreId
+  );
+  if (exactMatch) {
+    return {
+      matchedExistingNode: exactMatch,
+      canonicalGenreId,
+      formattedGenreLabel,
+    };
+  }
+
+  if (!isContextAwareBridge) {
+    const candidateTokens = rawGenres.flatMap((g: string) =>
+      g.toLowerCase().split(/\s+/).filter((w: string) => w.length > 2)
+    );
+    for (const pgn of podGenreNodes) {
+      const pgnLabel = (pgn.label || pgn.id).toLowerCase();
+      const pgnTokens = pgnLabel.split(/\s+/).filter((w: string) => w.length > 2);
+      const sharesToken = candidateTokens.some((ct) =>
+        pgnTokens.some((pt: string) => ct.includes(pt) || pt.includes(ct))
+      );
+      if (sharesToken) {
+        return {
+          matchedExistingNode: pgn,
+          canonicalGenreId,
+          formattedGenreLabel,
+        };
+      }
+    }
+  }
+
+  return {
+    matchedExistingNode: null,
+    canonicalGenreId,
+    formattedGenreLabel,
+  };
+}
+
+/**
  * Post-Step-2 canonical ID remapping and duplicate alias re-check for elastic Bridge Scenes.
  * 1. Re-checks post-Step-2 canonicalized artist/label node IDs against excludedCanonicalIds,
  *    stripping any alias that resolved to an already-mapped flanking or prior-bridge entity.
@@ -4810,32 +4875,20 @@ export const processCurationJob = onDocumentCreated({
               });
 
               if (!hasGenreLink && meta.genre) {
-                // Split candidate genres by slash or comma
-                const rawGenres = String(meta.genre).split(/[\/,]/).map((g: string) => g.trim()).filter(Boolean);
-                const candidateGenre = rawGenres[0] || 'Alternative';
-
                 // Find existing genre nodes belonging to the same pod group
                 const podGenreNodes = Array.from(existingNodeMap.values()).filter(
                   (n: any) => n.type === 'genre' && (node.group === undefined || n.group === node.group)
                 );
 
-                // Tier 1: Pod Scene Affinity - find existing pod genre sharing root stem/token
-                let targetGenreNode: any = null;
-                const candidateTokens = rawGenres.flatMap((g: string) =>
-                  g.toLowerCase().split(/\s+/).filter((w: string) => w.length > 2)
-                );
-
-                for (const pgn of podGenreNodes) {
-                  const pgnLabel = (pgn.label || pgn.id).toLowerCase();
-                  const pgnTokens = pgnLabel.split(/\s+/).filter((w: string) => w.length > 2);
-                  const sharesToken = candidateTokens.some(ct =>
-                    pgnTokens.some((pt: string) => ct.includes(pt) || pt.includes(ct))
-                  );
-                  if (sharesToken) {
-                    targetGenreNode = pgn;
-                    break;
-                  }
-                }
+                const {
+                  matchedExistingNode: targetGenreNode,
+                  canonicalGenreId: newGenreId,
+                  formattedGenreLabel,
+                } = resolveStep4BGenreTarget({
+                  rawGenreStr: String(meta.genre),
+                  podGenreNodes,
+                  isContextAwareBridge,
+                });
 
                 if (targetGenreNode) {
                   // Wire to existing pod genre
@@ -4852,8 +4905,6 @@ export const processCurationJob = onDocumentCreated({
                   console.log(`[Curation Backend] Step 4B: Pod Genre Affinity wired "${node.id}" to existing genre "${targetGenreNode.id}" (weight: 0.8)`);
                 } else {
                   // Tier 2: Scene Divergence - mint new canonical genre node for this pod ([Law 49])
-                  const newGenreId = normalizeGenreId(candidateGenre) || normalizeArtistId(candidateGenre);
-                  const formattedGenreLabel = formatGenreDisplayLabel(candidateGenre, newGenreId);
                   if (!existingNodeMap.has(newGenreId)) {
                     const newGenreNode = {
                       id: newGenreId,
