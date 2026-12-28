@@ -392,6 +392,8 @@
       text-shadow: none !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+      animation: none !important;
+      transition: none !important;
     }
 
     .zine-print-root h1,
@@ -415,6 +417,10 @@
       page-break-inside: avoid;
       break-after: avoid;
       page-break-after: avoid;
+    }
+
+    .zine-print-root .zine-print-section-header > div {
+      display: block !important;
     }
 
     .zine-print-root p,
@@ -494,17 +500,39 @@
 
     /* Collapse multi-column editorial prose & cards grid into clean single-column print flow */
     .zine-print-root .markdown-bio {
-      columns: 1 !important;
-      column-count: 1 !important;
+      columns: auto !important;
+      column-count: auto !important;
+      column-width: auto !important;
+      column-gap: 0 !important;
     }
 
+    .zine-print-root [data-testid^="zine-editorial-grid-"],
     .zine-print-root [data-testid^="zine-editorial-grid-"] > div,
+    .zine-print-root [data-testid^="zine-editorial-block-"],
     .zine-print-root [data-testid^="zine-editorial-tablet-columns-"],
     .zine-print-root [data-testid="deep-cut-cards-container"] {
       display: block !important;
       grid-template-columns: 1fr !important;
       max-width: 100% !important;
       padding-bottom: 0 !important;
+    }
+
+    /* Tighten Page 1 editorial heading & hero figure print budget without touching .zine-print-card-title */
+    .zine-print-root h1[data-testid^="zine-heading-"] {
+      font-size: 24pt !important;
+      line-height: 1.12 !important;
+      margin-bottom: 10pt !important;
+    }
+
+    .zine-print-root h2[data-testid^="zine-heading-"] {
+      font-size: 17pt !important;
+      line-height: 1.16 !important;
+      margin-bottom: 8pt !important;
+    }
+
+    .zine-print-root figure[data-testid^="zine-image-figure-"] {
+      max-width: 115mm !important;
+      margin: 0 0 12pt 0 !important;
     }
 
     /* Card sticky headers become static so they never overlap across page breaks */
@@ -623,7 +651,8 @@
       border-color: #a1a1aa !important;
     }
 
-    .zine-print-root img {
+    .zine-print-root img,
+    .zine-print-root img[data-zine-hero-img="true"] {
       opacity: 1 !important;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;

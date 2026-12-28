@@ -1837,4 +1837,349 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       }
     });
   });
+
+  describe('7. Eligible-Only Slot 0 Shimmer Loader & Safe Cached Hero Fade-In', () => {
+    it('renders Slot 0 shimmer across desktop, tablet, and mobile while auto-seed is in flight and collapses to zero dead space on no-match', async () => {
+      const originalInnerWidth = window.innerWidth;
+      let resolvePendingFetch!: () => void;
+      const pendingFetchGate = new Promise<void>((resolve) => {
+        resolvePendingFetch = resolve;
+      });
+
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        await pendingFetchGate;
+        return { ok: true, json: async () => ({ query: { search: [] } }) } as any;
+      });
+
+      const radiohead = makeArtistNode('radiohead-gb', 'Radiohead', 0);
+      const singleScene: ProjectScene = {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'Oxford Alt Rock',
+        seedArtists: 'Radiohead',
+        seedIds: ['radiohead-gb'],
+        discoveryFilters: {},
+        graphData: { nodes: [radiohead], links: [] },
+        synthesisRationale: [
+          'First paragraph introducing Radiohead.',
+          'Second paragraph on guitars and tape loops.',
+          'Third paragraph on orchestral arrangements.',
+          'Fourth paragraph on lasting influence.',
+        ].join('\n\n'),
+        artistSnippets: {},
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'completed',
+        updatedAt: 1,
+      };
+      const detailsCache = new Map<string, NodeDetails>([
+        ['radiohead-gb', makeArtistDetails('Radiohead', 657515)],
+      ]);
+
+      try {
+        // Desktop (1280px)
+        Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+        const { rerender } = render(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              projectId: 'proj-shimmer-test',
+              scenes: [singleScene],
+              activeNodes: [radiohead],
+              selectedNode: radiohead,
+              seedArtists: ['Radiohead'],
+              graphData: { nodes: [radiohead], links: [] },
+              detailsCache,
+            })}
+          />
+        );
+
+        const shimmer = await screen.findByTestId('zine-image-shimmer-scene-1-0');
+        expect(shimmer).toHaveAttribute('aria-busy', 'true');
+        expect(shimmer.className).toContain('print:hidden');
+        expect(shimmer.className).toContain('aspect-[16/10]');
+        expect(screen.getByTestId('zine-editorial-grid-scene-1')).toBeInTheDocument();
+
+        // Tablet (820px)
+        act(() => {
+          Object.defineProperty(window, 'innerWidth', { value: 820, configurable: true });
+          window.dispatchEvent(new Event('resize'));
+        });
+        expect(screen.getByTestId('zine-image-shimmer-scene-1-0')).toBeInTheDocument();
+        expect(screen.getByTestId('zine-editorial-tablet-columns-scene-1')).toBeInTheDocument();
+
+        // Mobile (isSmallScreen=true)
+        rerender(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              projectId: 'proj-shimmer-test',
+              scenes: [singleScene],
+              activeNodes: [radiohead],
+              selectedNode: radiohead,
+              seedArtists: ['Radiohead'],
+              graphData: { nodes: [radiohead], links: [] },
+              detailsCache,
+              isSmallScreen: true,
+            })}
+          />
+        );
+        expect(screen.getByTestId('zine-image-shimmer-scene-1-0')).toBeInTheDocument();
+
+        // Resolve lookup with no matching photo -> shimmer collapses cleanly to zero dead space
+        await act(async () => {
+          resolvePendingFetch();
+          await Promise.resolve();
+        });
+
+        await waitFor(() => {
+          expect(screen.queryByTestId('zine-image-shimmer-scene-1-0')).toBeNull();
+        });
+        expect(screen.queryByTestId('zine-image-figure-scene-1-0')).toBeNull();
+        expect(screen.queryByTestId('zine-editorial-grid-scene-1')).toBeNull();
+      } finally {
+        Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true });
+      }
+    });
+
+    it('never renders shimmer on 0-node DIRECT CONNECTION bridge interludes or candidate-less classical scenes', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        () => new Promise(() => {}) // Keep any network call pending forever to prove ineligible targets stay shimmer-free
+      );
+
+      // 1. Candidate-less classical composer (no itunesArtistId)
+      const bach = makeArtistNode('johann-sebastian-bach-de', 'Johann Sebastian Bach', 0);
+      const classicalScene: ProjectScene = {
+        sceneId: 'scene-classical',
+        sceneIndex: 0,
+        title: 'Baroque Counterpoint',
+        seedArtists: 'Johann Sebastian Bach',
+        seedIds: ['johann-sebastian-bach-de'],
+        discoveryFilters: {},
+        graphData: { nodes: [bach], links: [] },
+        synthesisRationale: 'Polyphonic fugues built mathematical architecture for Western music.',
+        artistSnippets: {},
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'completed',
+        updatedAt: 1,
+      };
+      const classicalDetails = new Map<string, NodeDetails>([
+        [
+          'johann-sebastian-bach-de',
+          {
+            summary: 'Baroque composer.',
+            imageUrl: '',
+            details: { artist: 'Johann Sebastian Bach', genre: 'Baroque Classical', origin: 'Germany', founded: '1685' },
+            members: [],
+            links: [],
+            discography: [],
+          },
+        ],
+      ]);
+
+      const { unmount } = render(
+        <DetailsPanel
+          {...makeDetailsPanelProps({
+            projectId: 'proj-classical-no-shimmer',
+            scenes: [classicalScene],
+            activeNodes: [bach],
+            selectedNode: bach,
+            seedArtists: ['Johann Sebastian Bach'],
+            graphData: { nodes: [bach], links: [] },
+            detailsCache: classicalDetails,
+          })}
+        />
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByTestId('zine-image-shimmer-scene-classical-0')).toBeNull();
+      unmount();
+
+      // 2. Multi-scene with 0-node DIRECT CONNECTION bridge interlude
+      const s1Node = makeArtistNode('radiohead-gb', 'Radiohead', 0);
+      const s2Node = makeArtistNode('the-smile-gb', 'The Smile', 0);
+      const bridgeScenes: ProjectScene[] = [
+        {
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'Radiohead',
+          seedArtists: 'Radiohead',
+          seedIds: ['radiohead-gb'],
+          discoveryFilters: {},
+          graphData: { nodes: [s1Node], links: [] },
+          synthesisRationale: 'Scene one essay.',
+          artistSnippets: {},
+          centerOffset: { x: 1000, y: 1000 },
+          status: 'completed',
+          updatedAt: 1,
+        },
+        {
+          sceneId: 'bridge-1',
+          sceneIndex: 1,
+          title: 'Bridge Scene',
+          seedArtists: 'Radiohead::The Smile',
+          seedIds: ['radiohead-gb', 'the-smile-gb'],
+          isAutoBridge: true,
+          bridgeOutcome: 'direct_connection',
+          bridgeSourceSceneIds: ['scene-1', 'scene-2'],
+          discoveryFilters: {},
+          graphData: { nodes: [], links: [] },
+          synthesisRationale: 'Direct lineage connecting Radiohead and The Smile.',
+          artistSnippets: {},
+          centerOffset: { x: 2050, y: 1000 },
+          status: 'completed',
+          updatedAt: 1,
+        },
+        {
+          sceneId: 'scene-2',
+          sceneIndex: 2,
+          title: 'The Smile',
+          seedArtists: 'The Smile',
+          seedIds: ['the-smile-gb'],
+          discoveryFilters: {},
+          graphData: { nodes: [s2Node], links: [] },
+          synthesisRationale: 'Scene two essay.',
+          artistSnippets: {},
+          centerOffset: { x: 3100, y: 1000 },
+          status: 'completed',
+          updatedAt: 1,
+        },
+      ];
+      const bridgeDetails = new Map<string, NodeDetails>([
+        ['radiohead-gb', makeArtistDetails('Radiohead', 657515)],
+        ['the-smile-gb', makeArtistDetails('The Smile', 1599999)],
+      ]);
+
+      render(
+        <DetailsPanel
+          {...makeDetailsPanelProps({
+            projectId: 'proj-bridge-no-shimmer',
+            scenes: bridgeScenes,
+            activeNodes: [s1Node, s2Node],
+            selectedNode: s1Node,
+            seedArtists: ['Radiohead', 'The Smile'],
+            graphData: { nodes: [s1Node, s2Node], links: [] },
+            detailsCache: bridgeDetails,
+            overarchingRationale: 'Two chapters connected directly.',
+          })}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('zine-image-shimmer-overarching-0')).toBeInTheDocument();
+      });
+      // Eligible chapters shimmer, 0-node bridge interlude NEVER shimmers
+      expect(screen.getByTestId('zine-image-shimmer-scene-1-0')).toBeInTheDocument();
+      expect(screen.getByTestId('zine-image-shimmer-scene-2-0')).toBeInTheDocument();
+      expect(screen.queryByTestId('zine-image-shimmer-bridge-1-0')).toBeNull();
+    });
+
+    it('shows uncached hero image loading overlay until onLoad, and displays already-cached hero images at opacity-100 immediately', () => {
+      const node = makeArtistNode('radiohead-gb', 'Radiohead', 0);
+      const cachedUrl = 'https://upload.wikimedia.org/wikipedia/commons/thumb/r/800px-Cached.jpg';
+      const uncachedUrl = 'https://upload.wikimedia.org/wikipedia/commons/thumb/r/800px-Uncached.jpg';
+
+      // Save original HTMLImageElement property descriptors
+      const origComplete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
+      const origNaturalWidth = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
+
+      try {
+        // First mount with uncached image (complete: false, naturalWidth: 0)
+        Object.defineProperty(HTMLImageElement.prototype, 'complete', { get: () => false, configurable: true });
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { get: () => 0, configurable: true });
+
+        const { unmount } = render(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              projectId: 'proj-img-fade',
+              scenes: [
+                {
+                  sceneId: 'scene-1',
+                  sceneIndex: 0,
+                  title: 'Oxford Alt Rock',
+                  seedArtists: 'Radiohead',
+                  seedIds: ['radiohead-gb'],
+                  discoveryFilters: {},
+                  graphData: { nodes: [node], links: [] },
+                  synthesisRationale: 'Chapter essay.',
+                  zineImages: [{ url: uncachedUrl, caption: 'Radiohead' }],
+                  zineAutoImagesSeeded: true,
+                  artistSnippets: {},
+                  centerOffset: { x: 1000, y: 1000 },
+                  status: 'completed',
+                  updatedAt: 1,
+                },
+              ],
+              activeNodes: [node],
+              selectedNode: node,
+              seedArtists: ['Radiohead'],
+              graphData: { nodes: [node], links: [] },
+              detailsCache: new Map([['radiohead-gb', makeArtistDetails('Radiohead', 657515)]]),
+              zineAutoImagesSeeded: true,
+            })}
+          />
+        );
+
+        const uncachedImg = document.querySelector('img[data-zine-hero-img="true"]') as HTMLImageElement;
+        expect(uncachedImg.className).toContain('opacity-0');
+        const loadingOverlay = screen.getByTestId('zine-image-loading-overlay-scene-1-0');
+        expect(loadingOverlay.className).toContain('print:hidden');
+
+        fireEvent.load(uncachedImg);
+        expect(uncachedImg.className).toContain('opacity-100');
+        expect(screen.queryByTestId('zine-image-loading-overlay-scene-1-0')).toBeNull();
+        unmount();
+
+        // Mount with already-cached image (complete: true, naturalWidth: 800) -> opacity-100 immediately
+        Object.defineProperty(HTMLImageElement.prototype, 'complete', { get: () => true, configurable: true });
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { get: () => 800, configurable: true });
+
+        render(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              projectId: 'proj-img-cached',
+              scenes: [
+                {
+                  sceneId: 'scene-1',
+                  sceneIndex: 0,
+                  title: 'Oxford Alt Rock',
+                  seedArtists: 'Radiohead',
+                  seedIds: ['radiohead-gb'],
+                  discoveryFilters: {},
+                  graphData: { nodes: [node], links: [] },
+                  synthesisRationale: 'Chapter essay.',
+                  zineImages: [{ url: cachedUrl, caption: 'Radiohead' }],
+                  zineAutoImagesSeeded: true,
+                  artistSnippets: {},
+                  centerOffset: { x: 1000, y: 1000 },
+                  status: 'completed',
+                  updatedAt: 1,
+                },
+              ],
+              activeNodes: [node],
+              selectedNode: node,
+              seedArtists: ['Radiohead'],
+              graphData: { nodes: [node], links: [] },
+              detailsCache: new Map([['radiohead-gb', makeArtistDetails('Radiohead', 657515)]]),
+              zineAutoImagesSeeded: true,
+            })}
+          />
+        );
+
+        const cachedImg = document.querySelector('img[data-zine-hero-img="true"]') as HTMLImageElement;
+        expect(cachedImg.className).toContain('opacity-100');
+        expect(screen.queryByTestId('zine-image-loading-overlay-scene-1-0')).toBeNull();
+      } finally {
+        if (origComplete) {
+          Object.defineProperty(HTMLImageElement.prototype, 'complete', origComplete);
+        } else {
+          delete (HTMLImageElement.prototype as any).complete;
+        }
+        if (origNaturalWidth) {
+          Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', origNaturalWidth);
+        } else {
+          delete (HTMLImageElement.prototype as any).naturalWidth;
+        }
+      }
+    });
+  });
 });

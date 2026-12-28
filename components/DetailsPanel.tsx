@@ -4140,6 +4140,88 @@ export function formatZinePrintDocumentTitle(rawTitle?: string | null): string {
     return `Zcene - ${cleaned}`;
 }
 
+export function prepareZineHeroImagesForPrint(
+    container: HTMLElement | null,
+    timeoutMs = 2500
+): Promise<void> | null {
+    if (!container) return null;
+    const heroImgs = Array.from(
+        container.querySelectorAll<HTMLImageElement>('img[data-zine-hero-img="true"]')
+    );
+    const unloadedImgs: HTMLImageElement[] = [];
+
+    for (const img of heroImgs) {
+        img.loading = 'eager';
+        img.setAttribute('loading', 'eager');
+        img.decoding = 'sync';
+        // Never attach load/error listeners to an image where complete === true
+        // (avoids stalling print for 2.5s on already-complete broken images or jsdom).
+        if (!img.complete) {
+            unloadedImgs.push(img);
+        }
+    }
+
+    if (unloadedImgs.length === 0) {
+        return null;
+    }
+
+    return new Promise<void>((resolve) => {
+        let settled = false;
+        const cleanups: Array<() => void> = [];
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            if (timeoutId !== null) {
+                clearTimeout(timeoutId);
+                timeoutId = null;
+            }
+            for (const cleanup of cleanups) {
+                cleanup();
+            }
+            resolve();
+        };
+
+        const waiters = unloadedImgs.map(
+            (img) =>
+                new Promise<void>((resolveImg) => {
+                    let done = false;
+                    const cleanup = () => {
+                        img.removeEventListener('load', onLoad);
+                        img.removeEventListener('error', onError);
+                    };
+                    cleanups.push(cleanup);
+
+                    const settleImg = () => {
+                        if (done) return;
+                        done = true;
+                        cleanup();
+                        resolveImg();
+                    };
+
+                    const onLoad = () => {
+                        if (img.naturalWidth > 0 && typeof img.decode === 'function') {
+                            img.decode().catch(() => {}).finally(settleImg);
+                        } else {
+                            settleImg();
+                        }
+                    };
+
+                    const onError = () => {
+                        settleImg();
+                    };
+
+                    img.addEventListener('load', onLoad, { once: true });
+                    img.addEventListener('error', onError, { once: true });
+                })
+        );
+
+        timeoutId = setTimeout(finish, timeoutMs);
+        Promise.allSettled(waiters).then(finish);
+    });
+}
+
 interface ZineEditorialHeadingProps {
     level: 'h1' | 'h2';
     sectionKey: 'overarching' | string;
@@ -4706,6 +4788,7 @@ interface ZineColumnImageSlotProps {
     slot: ZineImageSlot | null;
     isEditingZine: boolean;
     hasFailed: boolean;
+    isAutoSeedingSlot?: boolean;
     isAutoSeededFadeIn?: boolean;
     isRecentlyMoved?: boolean;
     blockChips?: BlockArtistChip[];
@@ -4722,6 +4805,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     slot,
     isEditingZine,
     hasFailed,
+    isAutoSeedingSlot = false,
     isAutoSeededFadeIn = false,
     isRecentlyMoved = false,
     blockChips,
@@ -4741,8 +4825,23 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     const [wikimediaResults, setWikimediaResults] = useState<WikimediaPhotoCandidate[]>([]);
     const [isLoadingWikimedia, setIsLoadingWikimedia] = useState(false);
     const [failedCandidateUrls, setFailedCandidateUrls] = useState<Set<string>>(() => new Set());
+    const [isImgLoaded, setIsImgLoaded] = useState(false);
+    const heroImgRef = useRef<HTMLImageElement | null>(null);
     const urlInputRef = useRef<HTMLInputElement | null>(null);
     const wikimediaAbortRef = useRef<AbortController | null>(null);
+
+    useLayoutEffect(() => {
+        if (!url || isEditingZine || hasFailed) {
+            setIsImgLoaded(false);
+            return;
+        }
+        const el = heroImgRef.current;
+        if (el && el.complete && el.naturalWidth > 0) {
+            setIsImgLoaded(true);
+        } else {
+            setIsImgLoaded(false);
+        }
+    }, [url, isEditingZine, hasFailed]);
 
     const chips = blockChips || [];
     const isTouchViewport =
@@ -4894,22 +4993,50 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     };
 
     if (!isEditingZine) {
-        if (!slot || hasFailed) return null;
+        if (!slot || hasFailed) {
+            if (!slot && !hasFailed && isAutoSeedingSlot) {
+                return (
+                    <div
+                        data-testid={`zine-image-shimmer-${sectionKey}-${slotIndex}`}
+                        role="status"
+                        aria-busy="true"
+                        aria-label="Loading archival photo"
+                        className="mb-6 aspect-[16/10] w-full rounded-xl border border-zinc-800/70 bg-zinc-900/50 overflow-hidden relative print:hidden"
+                    >
+                        <div className="absolute inset-0 bg-gradient-to-br from-zinc-800/50 via-zinc-900/70 to-zinc-800/40 animate-pulse" />
+                    </div>
+                );
+            }
+            return null;
+        }
         return (
             <figure
                 data-testid={`zine-image-figure-${sectionKey}-${slotIndex}`}
                 data-zine-anchor={`figure:${sectionKey}:${slotIndex}`}
                 className={`mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50${isAutoSeededFadeIn ? ' animate-in fade-in duration-500' : ''}`}
             >
-                <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
+                    {!isImgLoaded && (
+                        <div
+                            aria-hidden="true"
+                            data-testid={`zine-image-loading-overlay-${sectionKey}-${slotIndex}`}
+                            className="absolute inset-0 bg-gradient-to-br from-zinc-800/45 via-zinc-900/65 to-zinc-800/35 animate-pulse pointer-events-none print:hidden"
+                        />
+                    )}
                     <img
+                        ref={heroImgRef}
+                        data-zine-hero-img="true"
                         src={slot.url}
                         alt={slot.caption || `Block ${slotIndex + 1} editorial photo`}
                         referrerPolicy="no-referrer"
                         loading="lazy"
                         decoding="async"
-                        onError={() => onMarkFailed(slot.url)}
-                        className="w-full h-full object-cover block"
+                        onLoad={() => setIsImgLoaded(true)}
+                        onError={() => {
+                            setIsImgLoaded(false);
+                            onMarkFailed(slot.url);
+                        }}
+                        className={`w-full h-full object-cover block transition-opacity duration-300 ${isImgLoaded ? 'opacity-100' : 'opacity-0'}`}
                     />
                 </div>
                 {(slot.caption || slot.credit) && (
@@ -5424,6 +5551,7 @@ interface ZineEditorialColumnsProps {
     isEditingZine: boolean;
     isSmallScreen?: boolean;
     failedUrls: Set<string>;
+    isAutoSeedingSlot0?: boolean;
     autoSeededSlotKeys?: Set<string>;
     artistNodes?: Node[];
     detailsCache?: Map<string, NodeDetails>;
@@ -5445,6 +5573,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     isEditingZine,
     isSmallScreen = false,
     failedUrls,
+    isAutoSeedingSlot0 = false,
     autoSeededSlotKeys,
     artistNodes,
     detailsCache,
@@ -5536,8 +5665,9 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
         (_, idx) => resolveZineImageSlot(normalizedImages?.[idx])
     );
     const hasAnyValidImages = resolvedSlots.some((slot) => slot !== null);
+    const hasActiveSlot0Shimmer = !isEditingZine && Boolean(isAutoSeedingSlot0) && !resolvedSlots[0];
 
-    if (!isEditingZine && !hasAnyValidImages) {
+    if (!isEditingZine && !hasAnyValidImages && !hasActiveSlot0Shimmer) {
         return (
             <div
                 data-zine-section-body={sectionKey}
@@ -5577,6 +5707,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
                         isEditingZine={isEditingZine}
                         isSmallScreen={isSmallScreen}
                         hasFailed={Boolean(slot && failedUrls.has(slot.url))}
+                        isAutoSeedingSlot={blockIdx === 0 && hasActiveSlot0Shimmer}
                         isAutoSeededFadeIn={Boolean(autoSeededSlotKeys?.has(`${sectionKey}:${blockIdx}`))}
                         isRecentlyMoved={recentlyMovedSlot?.slotIndex === blockIdx}
                         blockChips={blockChips}
@@ -5629,13 +5760,17 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
         );
     }
 
-    const effectiveImagesForBalance = isEditingZine
-        ? images
+    const effectiveImagesForBalance: (ZineEditorialImageEntry | null | undefined)[] = isEditingZine
+        ? (images || [])
         : (normalizedImages || []).map((entry) => {
               const s = resolveZineImageSlot(entry);
               return s && !failedUrls.has(s.url) ? entry : null;
           });
-    const colIndexBuckets = partitionBlockIndicesIntoThreeColumns(blocks, effectiveImagesForBalance);
+    const balanceImages: (ZineEditorialImageEntry | null | undefined)[] =
+        hasActiveSlot0Shimmer && !resolveZineImageSlot(effectiveImagesForBalance[0])
+            ? [{ url: 'https://placeholder.zcene.invalid/shimmer.jpg' }, ...effectiveImagesForBalance.slice(1)]
+            : effectiveImagesForBalance;
+    const colIndexBuckets = partitionBlockIndicesIntoThreeColumns(blocks, balanceImages);
 
     return (
         <div
@@ -5787,7 +5922,20 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [isEditingZine, setIsEditingZine] = useState(false);
     const [failedZineImageUrls, setFailedZineImageUrls] = useState<Set<string>>(new Set());
     const [autoSeededSlotKeys, setAutoSeededSlotKeys] = useState<Set<string>>(() => new Set());
+    const [autoSeedingTargets, setAutoSeedingTargets] = useState<Set<string>>(() => new Set());
+    const [isPreparingPdf, setIsPreparingPdf] = useState(false);
+    const isPreparingPdfRef = useRef(false);
+    const isMountedRef = useRef(true);
+    const isMagazineViewOpenRef = useRef(isMagazineViewOpen);
+    isMagazineViewOpenRef.current = isMagazineViewOpen;
     const inFlightAutoSeedKeyRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
     const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
     const [zineHoveredSpotlightMarkerId, setZineHoveredSpotlightMarkerId] = useState<string | null>(null);
     const [zinePinnedSpotlight, setZinePinnedSpotlight] = useState<{ markerId: string; sourceNodeId: string } | null>(null);
@@ -7572,6 +7720,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     // Reset per-project fade-in markers and in-flight lock when switching projects
     useEffect(() => {
         setAutoSeededSlotKeys((prev) => (prev.size === 0 ? prev : new Set()));
+        setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
         inFlightAutoSeedKeyRef.current = null;
     }, [projectId]);
 
@@ -7587,9 +7736,13 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             !onApplyAutoSeededZineImages ||
             isGlobalLoading
         ) {
+            setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
             return;
         }
-        if (populatedZineScenes.length === 0) return;
+        if (populatedZineScenes.length === 0) {
+            setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
+            return;
+        }
 
         const isMultiScene = populatedZineScenes.length >= 2;
         const pendingTargets: Array<'overarching' | string> = [];
@@ -7610,7 +7763,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             }
         }
 
-        if (pendingTargets.length === 0) return;
+        if (pendingTargets.length === 0) {
+            setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
+            return;
+        }
 
         const runKey = `${projectId}::${pendingTargets.join(',')}`;
         if (inFlightAutoSeedKeyRef.current === runKey) return;
@@ -7777,10 +7933,215 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         };
 
         const MAX_AUTO_SEED_ATTEMPTS_PER_TARGET = 5;
+        const pendingSet = new Set(pendingTargets);
+
+        // Pre-compute candidate lists synchronously before launching network I/O so Slot 0 shimmer
+        // renders strictly for eligible targets (never 0-node bridges or candidate-less classical scenes).
+        const precomputedTasks: Array<{ target: 'overarching' | string; candidates: AutoSeedCandidate[] }> = [];
+        const eligibleShimmerTargets = new Set<string>();
+
+        if (!isMultiScene) {
+            const singleEntry = populatedZineScenes[0];
+            const slot0Existing = resolveZineImageSlot((normalizeZineImages(singleEntry.scene.zineImages) || [])[0]);
+            if (!slot0Existing) {
+                const candidates = buildSingleSceneCandidates(singleEntry.scene, sanitizedRationaleText);
+                precomputedTasks.push({ target: singleEntry.sceneKey, candidates });
+                if (candidates.some((cand) => !usedArtistIds.has(cand.canonicalId))) {
+                    eligibleShimmerTargets.add(singleEntry.sceneKey);
+                }
+            }
+        } else {
+            const sceneBridgeMeta = populatedZineScenes.map((entry) => {
+                const rawSeeds = resolveSceneSeedList(entry.scene);
+                const seedNames = rawSeeds.map((seed) =>
+                    cleanArtistDisplayName(seed, entry.scene.graphData?.nodes) ||
+                    detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
+                    titleCaseArtistId(stripCountrySlug(seed))
+                );
+                const counts = computeBridgeSceneArtistCounts({
+                    scene: entry.scene,
+                    sceneKey: entry.sceneKey,
+                    scenes,
+                    sceneDuplicateMap: zineSceneDuplicateMap,
+                    extraSeedCandidates: seedNames,
+                });
+                return { ...entry, rawSeeds, seedNames, isStructuralBridge: counts.isStructuralBridge };
+            });
+
+            const nonBridgeScenes = sceneBridgeMeta.filter((m) => !m.isStructuralBridge);
+            const bridgeScenes = sceneBridgeMeta.filter((m) => m.isStructuralBridge);
+            const flankingArtistCanonicalIds = new Set<string>();
+            for (const m of nonBridgeScenes) {
+                for (const seed of m.rawSeeds) {
+                    const sNorm = normalizeArtistId(stripCountrySlug(stripSceneNamespace(seed)));
+                    if (sNorm) flankingArtistCanonicalIds.add(sNorm);
+                }
+                for (const n of m.scene.graphData?.nodes || []) {
+                    if (n && String(n.type || '').toLowerCase() === 'artist') {
+                        const nNorm = normalizeArtistId(stripCountrySlug(stripSceneNamespace(n.canonicalId || n.id || '')));
+                        if (nNorm) flankingArtistCanonicalIds.add(nNorm);
+                    }
+                }
+            }
+
+            // 1. Overarching Slot 0 (Root 1 of each non-bridge scene, then remaining non-bridge roots)
+            if (pendingSet.has('overarching')) {
+                const overarchingSlot0 = resolveZineImageSlot((normalizeZineImages(overarchingZineImages) || [])[0]);
+                if (!overarchingSlot0) {
+                    const overarchingCandidates: AutoSeedCandidate[] = [];
+                    const seen = new Set<string>();
+                    for (const m of nonBridgeScenes) {
+                        if (m.rawSeeds[0]) {
+                            appendUniqueCandidate(
+                                overarchingCandidates,
+                                seen,
+                                resolveArtistCandidate(m.rawSeeds[0], m.scene.graphData?.nodes)
+                            );
+                        }
+                    }
+                    for (const m of nonBridgeScenes) {
+                        for (const seed of m.rawSeeds.slice(1)) {
+                            appendUniqueCandidate(
+                                overarchingCandidates,
+                                seen,
+                                resolveArtistCandidate(seed, m.scene.graphData?.nodes)
+                            );
+                        }
+                    }
+                    precomputedTasks.push({ target: 'overarching', candidates: overarchingCandidates });
+                    if (overarchingCandidates.some((cand) => !usedArtistIds.has(cand.canonicalId))) {
+                        eligibleShimmerTargets.add('overarching');
+                    }
+                }
+            }
+
+            // 2. Each non-bridge main Scene chapter Slot 0
+            for (const m of nonBridgeScenes) {
+                if (!pendingSet.has(m.sceneKey)) continue;
+                const sceneSlot0 = resolveZineImageSlot((normalizeZineImages(m.scene.zineImages) || [])[0]);
+                if (sceneSlot0) continue;
+
+                const sceneCandidates: AutoSeedCandidate[] = [];
+                const seen = new Set<string>();
+                const nodePool = m.scene.graphData?.nodes || allZineEntityNodes;
+
+                // Priority A: Chapter's own Root Artist(s) not already used
+                for (const seed of m.rawSeeds) {
+                    appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(seed, nodePool));
+                }
+
+                // Priority B: Unique featured non-root artists across all editorial blocks
+                const chapterMarkdown = sanitizeRationaleMarkdown(m.scene.synthesisRationale, m.scene.graphData?.nodes?.length);
+                const blocks = chapterMarkdown ? splitMarkdownIntoEditorialBlocks(chapterMarkdown) : [];
+                for (let i = 0; i < blocks.length; i++) {
+                    const chips = extractBlockArtistChips(
+                        blocks[i],
+                        allZineEntityNodes,
+                        detailsCache,
+                        i === 0 ? m.seedNames : undefined
+                    );
+                    for (const chip of chips) {
+                        if (chip.entityType === 'artist') {
+                            appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(chip.canonicalId || chip.name, nodePool));
+                        }
+                    }
+                }
+
+                // Priority C: Other artist nodes in this chapter
+                for (const n of m.scene.graphData?.nodes || []) {
+                    if (n && String(n.type || '').toLowerCase() === 'artist') {
+                        appendUniqueCandidate(
+                            sceneCandidates,
+                            seen,
+                            resolveArtistCandidate(n.canonicalId || n.id || n.label || '', nodePool)
+                        );
+                    }
+                }
+
+                precomputedTasks.push({ target: m.sceneKey, candidates: sceneCandidates });
+                if (sceneCandidates.some((cand) => !usedArtistIds.has(cand.canonicalId))) {
+                    eligibleShimmerTargets.add(m.sceneKey);
+                }
+            }
+
+            // 3. Populated Bridge Scene Slot 0 (strictly unique non-flanking bridge artists; 0-node bridges stay blank)
+            for (const m of bridgeScenes) {
+                if (!pendingSet.has(m.sceneKey)) continue;
+                const sceneSlot0 = resolveZineImageSlot((normalizeZineImages(m.scene.zineImages) || [])[0]);
+                if (sceneSlot0) continue;
+                if (
+                    m.scene.bridgeOutcome === 'direct_connection' ||
+                    m.scene.bridgeOutcome === 'no_bridge' ||
+                    m.scene.bridgeOutcome === 'degraded'
+                ) {
+                    continue;
+                }
+                const bridgeArtistNodes = (m.scene.graphData?.nodes || []).filter(
+                    (n) => n && String(n.type || '').toLowerCase() === 'artist'
+                );
+                if (bridgeArtistNodes.length === 0) continue;
+
+                const bridgeSeedNorms = new Set<string>(
+                    m.rawSeeds
+                        .map((s) => normalizeArtistId(stripCountrySlug(stripSceneNamespace(s))))
+                        .filter(Boolean)
+                );
+                const isUniqueBridgeArtist = (cand: AutoSeedCandidate | null): cand is AutoSeedCandidate => {
+                    if (!cand) return false;
+                    if (flankingArtistCanonicalIds.has(cand.canonicalId)) return false;
+                    if (bridgeSeedNorms.has(cand.canonicalId)) return false;
+                    return true;
+                };
+
+                const bridgeCandidates: AutoSeedCandidate[] = [];
+                const seen = new Set<string>();
+                const nodePool = m.scene.graphData?.nodes || allZineEntityNodes;
+
+                // Priority A: Unique bridge artists cited across editorial blocks in reading order
+                const chapterMarkdown = sanitizeRationaleMarkdown(m.scene.synthesisRationale, m.scene.graphData?.nodes?.length);
+                const blocks = chapterMarkdown ? splitMarkdownIntoEditorialBlocks(chapterMarkdown) : [];
+                for (let i = 0; i < blocks.length; i++) {
+                    const chips = extractBlockArtistChips(
+                        blocks[i],
+                        nodePool,
+                        detailsCache,
+                        i === 0 ? m.seedNames : undefined
+                    );
+                    for (const chip of chips) {
+                        if (chip.entityType === 'artist') {
+                            const cand = resolveArtistCandidate(chip.canonicalId || chip.name, nodePool);
+                            if (isUniqueBridgeArtist(cand)) {
+                                appendUniqueCandidate(bridgeCandidates, seen, cand);
+                            }
+                        }
+                    }
+                }
+
+                // Priority B: Remaining unique bridge artist nodes in the Bridge Scene graph
+                for (const n of bridgeArtistNodes) {
+                    const cand = resolveArtistCandidate(n.canonicalId || n.id || n.label || '', nodePool);
+                    if (isUniqueBridgeArtist(cand)) {
+                        appendUniqueCandidate(bridgeCandidates, seen, cand);
+                    }
+                }
+
+                if (bridgeCandidates.length > 0) {
+                    precomputedTasks.push({ target: m.sceneKey, candidates: bridgeCandidates });
+                    if (bridgeCandidates.some((cand) => !usedArtistIds.has(cand.canonicalId))) {
+                        eligibleShimmerTargets.add(m.sceneKey);
+                    }
+                }
+            }
+        }
+
+        if (eligibleShimmerTargets.size > 0) {
+            setAutoSeedingTargets(eligibleShimmerTargets);
+        } else {
+            setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
+        }
 
         const runAutoSeed = async () => {
             const updates: Array<{ target: 'overarching' | string; entry: ZineEditorialImageEntry }> = [];
-            const pendingSet = new Set(pendingTargets);
             const transientFailedTargets = new Set<'overarching' | string>();
 
             const pickAndAssignForTarget = async (
@@ -7819,196 +8180,26 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     assigned = true;
                     break;
                 }
-                if (!ac.signal.aborted && !assigned && targetHadTransientError) {
-                    transientFailedTargets.add(target);
+                if (!ac.signal.aborted && !assigned) {
+                    setAutoSeedingTargets((prev) => {
+                        if (!prev.has(target)) return prev;
+                        const next = new Set(prev);
+                        next.delete(target);
+                        return next;
+                    });
+                    if (targetHadTransientError) {
+                        transientFailedTargets.add(target);
+                    }
                 }
             };
 
-            if (!isMultiScene) {
-                const singleEntry = populatedZineScenes[0];
-                const slot0Existing = resolveZineImageSlot((normalizeZineImages(singleEntry.scene.zineImages) || [])[0]);
-                if (!slot0Existing) {
-                    const candidates = buildSingleSceneCandidates(singleEntry.scene, sanitizedRationaleText);
-                    await pickAndAssignForTarget(singleEntry.sceneKey, candidates);
-                }
-            } else {
-                const sceneBridgeMeta = populatedZineScenes.map((entry) => {
-                    const rawSeeds = resolveSceneSeedList(entry.scene);
-                    const seedNames = rawSeeds.map((seed) =>
-                        cleanArtistDisplayName(seed, entry.scene.graphData?.nodes) ||
-                        detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
-                        titleCaseArtistId(stripCountrySlug(seed))
-                    );
-                    const counts = computeBridgeSceneArtistCounts({
-                        scene: entry.scene,
-                        sceneKey: entry.sceneKey,
-                        scenes,
-                        sceneDuplicateMap: zineSceneDuplicateMap,
-                        extraSeedCandidates: seedNames,
-                    });
-                    return { ...entry, rawSeeds, seedNames, isStructuralBridge: counts.isStructuralBridge };
-                });
-
-                const nonBridgeScenes = sceneBridgeMeta.filter((m) => !m.isStructuralBridge);
-                const bridgeScenes = sceneBridgeMeta.filter((m) => m.isStructuralBridge);
-                const flankingArtistCanonicalIds = new Set<string>();
-                for (const m of nonBridgeScenes) {
-                    for (const seed of m.rawSeeds) {
-                        const sNorm = normalizeArtistId(stripCountrySlug(stripSceneNamespace(seed)));
-                        if (sNorm) flankingArtistCanonicalIds.add(sNorm);
-                    }
-                    for (const n of m.scene.graphData?.nodes || []) {
-                        if (n && String(n.type || '').toLowerCase() === 'artist') {
-                            const nNorm = normalizeArtistId(stripCountrySlug(stripSceneNamespace(n.canonicalId || n.id || '')));
-                            if (nNorm) flankingArtistCanonicalIds.add(nNorm);
-                        }
-                    }
-                }
-
-                // 1. Overarching Slot 0 (Root 1 of each non-bridge scene, then remaining non-bridge roots)
-                if (pendingSet.has('overarching')) {
-                    const overarchingSlot0 = resolveZineImageSlot((normalizeZineImages(overarchingZineImages) || [])[0]);
-                    if (!overarchingSlot0) {
-                        const overarchingCandidates: AutoSeedCandidate[] = [];
-                        const seen = new Set<string>();
-                        for (const m of nonBridgeScenes) {
-                            if (m.rawSeeds[0]) {
-                                appendUniqueCandidate(
-                                    overarchingCandidates,
-                                    seen,
-                                    resolveArtistCandidate(m.rawSeeds[0], m.scene.graphData?.nodes)
-                                );
-                            }
-                        }
-                        for (const m of nonBridgeScenes) {
-                            for (const seed of m.rawSeeds.slice(1)) {
-                                appendUniqueCandidate(
-                                    overarchingCandidates,
-                                    seen,
-                                    resolveArtistCandidate(seed, m.scene.graphData?.nodes)
-                                );
-                            }
-                        }
-                        await pickAndAssignForTarget('overarching', overarchingCandidates);
-                    }
-                }
-
-                // 2. Each non-bridge main Scene chapter Slot 0
-                for (const m of nonBridgeScenes) {
-                    if (ac.signal.aborted) return;
-                    if (!pendingSet.has(m.sceneKey)) continue;
-                    const sceneSlot0 = resolveZineImageSlot((normalizeZineImages(m.scene.zineImages) || [])[0]);
-                    if (sceneSlot0) continue;
-
-                    const sceneCandidates: AutoSeedCandidate[] = [];
-                    const seen = new Set<string>();
-                    const nodePool = m.scene.graphData?.nodes || allZineEntityNodes;
-
-                    // Priority A: Chapter's own Root Artist(s) not already used
-                    for (const seed of m.rawSeeds) {
-                        appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(seed, nodePool));
-                    }
-
-                    // Priority B: Unique featured non-root artists across all editorial blocks
-                    const chapterMarkdown = sanitizeRationaleMarkdown(m.scene.synthesisRationale, m.scene.graphData?.nodes?.length);
-                    const blocks = chapterMarkdown ? splitMarkdownIntoEditorialBlocks(chapterMarkdown) : [];
-                    for (let i = 0; i < blocks.length; i++) {
-                        const chips = extractBlockArtistChips(
-                            blocks[i],
-                            allZineEntityNodes,
-                            detailsCache,
-                            i === 0 ? m.seedNames : undefined
-                        );
-                        for (const chip of chips) {
-                            if (chip.entityType === 'artist') {
-                                appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(chip.canonicalId || chip.name, nodePool));
-                            }
-                        }
-                    }
-
-                    // Priority C: Other artist nodes in this chapter
-                    for (const n of m.scene.graphData?.nodes || []) {
-                        if (n && String(n.type || '').toLowerCase() === 'artist') {
-                            appendUniqueCandidate(
-                                sceneCandidates,
-                                seen,
-                                resolveArtistCandidate(n.canonicalId || n.id || n.label || '', nodePool)
-                            );
-                        }
-                    }
-
-                    await pickAndAssignForTarget(m.sceneKey, sceneCandidates);
-                }
-
-                // 3. Populated Bridge Scene Slot 0 (strictly unique non-flanking bridge artists; 0-node bridges stay blank)
-                for (const m of bridgeScenes) {
-                    if (ac.signal.aborted) return;
-                    if (!pendingSet.has(m.sceneKey)) continue;
-                    const sceneSlot0 = resolveZineImageSlot((normalizeZineImages(m.scene.zineImages) || [])[0]);
-                    if (sceneSlot0) continue;
-                    if (
-                        m.scene.bridgeOutcome === 'direct_connection' ||
-                        m.scene.bridgeOutcome === 'no_bridge' ||
-                        m.scene.bridgeOutcome === 'degraded'
-                    ) {
-                        continue;
-                    }
-                    const bridgeArtistNodes = (m.scene.graphData?.nodes || []).filter(
-                        (n) => n && String(n.type || '').toLowerCase() === 'artist'
-                    );
-                    if (bridgeArtistNodes.length === 0) continue;
-
-                    const bridgeSeedNorms = new Set<string>(
-                        m.rawSeeds
-                            .map((s) => normalizeArtistId(stripCountrySlug(stripSceneNamespace(s))))
-                            .filter(Boolean)
-                    );
-                    const isUniqueBridgeArtist = (cand: AutoSeedCandidate | null): cand is AutoSeedCandidate => {
-                        if (!cand) return false;
-                        if (flankingArtistCanonicalIds.has(cand.canonicalId)) return false;
-                        if (bridgeSeedNorms.has(cand.canonicalId)) return false;
-                        return true;
-                    };
-
-                    const bridgeCandidates: AutoSeedCandidate[] = [];
-                    const seen = new Set<string>();
-                    const nodePool = m.scene.graphData?.nodes || allZineEntityNodes;
-
-                    // Priority A: Unique bridge artists cited across editorial blocks in reading order
-                    const chapterMarkdown = sanitizeRationaleMarkdown(m.scene.synthesisRationale, m.scene.graphData?.nodes?.length);
-                    const blocks = chapterMarkdown ? splitMarkdownIntoEditorialBlocks(chapterMarkdown) : [];
-                    for (let i = 0; i < blocks.length; i++) {
-                        const chips = extractBlockArtistChips(
-                            blocks[i],
-                            nodePool,
-                            detailsCache,
-                            i === 0 ? m.seedNames : undefined
-                        );
-                        for (const chip of chips) {
-                            if (chip.entityType === 'artist') {
-                                const cand = resolveArtistCandidate(chip.canonicalId || chip.name, nodePool);
-                                if (isUniqueBridgeArtist(cand)) {
-                                    appendUniqueCandidate(bridgeCandidates, seen, cand);
-                                }
-                            }
-                        }
-                    }
-
-                    // Priority B: Remaining unique bridge artist nodes in the Bridge Scene graph
-                    for (const n of bridgeArtistNodes) {
-                        const cand = resolveArtistCandidate(n.canonicalId || n.id || n.label || '', nodePool);
-                        if (isUniqueBridgeArtist(cand)) {
-                            appendUniqueCandidate(bridgeCandidates, seen, cand);
-                        }
-                    }
-
-                    if (bridgeCandidates.length > 0) {
-                        await pickAndAssignForTarget(m.sceneKey, bridgeCandidates);
-                    }
-                }
+            for (const task of precomputedTasks) {
+                if (ac.signal.aborted) return;
+                await pickAndAssignForTarget(task.target, task.candidates);
             }
 
             if (ac.signal.aborted) return;
+            setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
             const targetsToMarkSeeded = pendingTargets.filter((t) => !transientFailedTargets.has(t));
             if (updates.length === 0 && targetsToMarkSeeded.length === 0) {
                 // All pending targets encountered transient fetch errors; do not permanently stamp zineAutoImagesSeeded.
@@ -8030,12 +8221,14 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
         runAutoSeed().catch(() => {
             if (!ac.signal.aborted) {
+                setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
                 inFlightAutoSeedKeyRef.current = null;
             }
         });
 
         return () => {
             ac.abort();
+            setAutoSeedingTargets((prev) => (prev.size === 0 ? prev : new Set()));
             if (!completed && inFlightAutoSeedKeyRef.current === runKey) {
                 inFlightAutoSeedKeyRef.current = null;
             }
@@ -8432,8 +8625,27 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         handleNoPlayableNextPreview,
     ]);
 
+    useEffect(() => {
+        if (!isMagazineViewOpen || typeof window === 'undefined') return;
+        const handleNativeBeforePrint = () => {
+            const container = magazineScrollContainerRef.current;
+            if (!container) return;
+            const heroImgs = container.querySelectorAll<HTMLImageElement>('img[data-zine-hero-img="true"]');
+            for (const img of heroImgs) {
+                img.loading = 'eager';
+                img.setAttribute('loading', 'eager');
+                img.decoding = 'sync';
+            }
+        };
+        window.addEventListener('beforeprint', handleNativeBeforePrint);
+        return () => {
+            window.removeEventListener('beforeprint', handleNativeBeforePrint);
+        };
+    }, [isMagazineViewOpen]);
+
     const handleSaveAsPdf = useCallback(() => {
         if (typeof window === 'undefined' || typeof document === 'undefined') return;
+        if (isPreparingPdfRef.current) return;
         stopGlobalAudio();
         setIsViewMenuOpen(false);
 
@@ -8466,15 +8678,34 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             }
         };
 
+        const triggerPrintWithImageReadiness = () => {
+            const pendingReadiness = prepareZineHeroImagesForPrint(magazineScrollContainerRef.current, 2500);
+            if (pendingReadiness === null) {
+                runPrint();
+                return;
+            }
+            isPreparingPdfRef.current = true;
+            setIsPreparingPdf(true);
+            pendingReadiness.finally(() => {
+                isPreparingPdfRef.current = false;
+                if (isMountedRef.current) {
+                    setIsPreparingPdf(false);
+                }
+                if (isMountedRef.current && isMagazineViewOpenRef.current) {
+                    runPrint();
+                }
+            });
+        };
+
         if (isEditingZine) {
             setIsEditingZine(false);
             if (typeof window.requestAnimationFrame === 'function') {
-                window.requestAnimationFrame(() => runPrint());
+                window.requestAnimationFrame(() => triggerPrintWithImageReadiness());
             } else {
-                setTimeout(runPrint, 0);
+                setTimeout(triggerPrintWithImageReadiness, 0);
             }
         } else {
-            runPrint();
+            triggerPrintWithImageReadiness();
         }
     }, [isEditingZine, resolvedZinePrintTitle, scenes]);
 
@@ -8551,13 +8782,14 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 size="toolbar"
                                 type="button"
                                 data-testid="zine-save-pdf-btn-mobile"
-                                disabled={!canPrintZine}
+                                disabled={!canPrintZine || isPreparingPdf}
+                                aria-busy={isPreparingPdf || undefined}
                                 onClick={handleSaveAsPdf}
                                 className="w-9 !px-0 justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
-                                title="Save Zine as PDF"
-                                aria-label="Save as PDF"
+                                title={isPreparingPdf ? 'Preparing PDF...' : 'Save Zine as PDF'}
+                                aria-label={isPreparingPdf ? 'Preparing PDF...' : 'Save as PDF'}
                             >
-                                <span className="material-symbols-outlined !text-[18px]">picture_as_pdf</span>
+                                <span className={`material-symbols-outlined !text-[18px]${isPreparingPdf ? ' animate-pulse' : ''}`}>picture_as_pdf</span>
                             </Button>
                             {canEditZine && (
                                 <Button
@@ -8626,12 +8858,13 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         iconPosition="left"
                                         type="button"
                                         data-testid="zine-save-pdf-btn"
-                                        disabled={!canPrintZine}
+                                        disabled={!canPrintZine || isPreparingPdf}
+                                        aria-busy={isPreparingPdf || undefined}
                                         onClick={handleSaveAsPdf}
-                                        title="Save Zine as PDF"
+                                        title={isPreparingPdf ? 'Preparing PDF...' : 'Save Zine as PDF'}
                                     >
-                                        <span className="material-symbols-outlined !text-[18px] -ml-0.5">picture_as_pdf</span>
-                                        <span>Save as PDF</span>
+                                        <span className={`material-symbols-outlined !text-[18px] -ml-0.5${isPreparingPdf ? ' animate-pulse' : ''}`}>picture_as_pdf</span>
+                                        <span>{isPreparingPdf ? 'Preparing...' : 'Save as PDF'}</span>
                                     </Button>
                                     {canEditZine && (
                                         <Button
@@ -8891,13 +9124,13 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             const visualZineSceneCount = Math.max(1, scenes.filter((s) => !isZeroNodeEditorialBridge(s)).length);
                             return (
                             <div
-                                className={`${LayoutSizes.zineEditorialMax} ${showOverarchingEditorial ? 'pt-12 md:pt-16' : 'pt-8 md:pt-12'} pb-8 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
+                                className={`${LayoutSizes.zineEditorialMax} ${showOverarchingEditorial ? 'pt-12 md:pt-16' : 'pt-8 md:pt-12'} pb-8 mb-8 print:pt-0 print:pb-4 print:mb-4 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                                 data-testid="zine-multi-scene-editorial"
                             >
                                 {/* 1) TOP LAYER: OVERARCHING ZINE H1 (shown on All Scenes and All Bridges; hidden in Single-Scene Chapter & Specific Overlap views) */}
                                 {showOverarchingEditorial && (
                                 <div
-                                    className={showSceneEditorialsStack ? 'pb-12 mb-12 border-b border-zinc-800/60' : 'pb-2'}
+                                    className={showSceneEditorialsStack ? 'pb-12 mb-12 print:pb-6 print:mb-6 border-b border-zinc-800/60' : 'pb-2'}
                                     data-testid="overarching-zine-section"
                                     data-zine-anchor="section:overarching"
                                 >
@@ -8984,6 +9217,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             isEditingZine={isEditingZine}
                                             isSmallScreen={isSmallScreen}
                                             failedUrls={failedZineImageUrls}
+                                            isAutoSeedingSlot0={autoSeedingTargets.has('overarching')}
                                             autoSeededSlotKeys={autoSeededSlotKeys}
                                             artistNodes={allZineEntityNodes}
                                             detailsCache={detailsCache}
@@ -9188,6 +9422,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                         isEditingZine={isEditingZine}
                                                         isSmallScreen={isSmallScreen}
                                                         failedUrls={failedZineImageUrls}
+                                                        isAutoSeedingSlot0={autoSeedingTargets.has(sceneKey)}
                                                         autoSeededSlotKeys={autoSeededSlotKeys}
                                                         artistNodes={allZineEntityNodes}
                                                         detailsCache={detailsCache}
@@ -9229,7 +9464,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             return (
                             <div
                                 data-zine-anchor={`section:${singleSceneKey}`}
-                                className={`${LayoutSizes.zineEditorialMax} pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
+                                className={`${LayoutSizes.zineEditorialMax} pt-12 md:pt-16 pb-12 mb-8 print:pt-0 print:pb-4 print:mb-4 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                             >
                                 <div className="zine-print-section-header">
                                 <div className="flex items-start md:items-center justify-between gap-4 mb-5">
@@ -9336,6 +9571,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     isEditingZine={isEditingZine}
                                     isSmallScreen={isSmallScreen}
                                     failedUrls={failedZineImageUrls}
+                                    isAutoSeedingSlot0={autoSeedingTargets.has(singleSceneKey)}
                                     autoSeededSlotKeys={autoSeededSlotKeys}
                                     artistNodes={allZineEntityNodes}
                                     detailsCache={detailsCache}

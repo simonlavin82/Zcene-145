@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
-import { DetailsPanel, formatZinePrintDocumentTitle } from '../components/DetailsPanel';
+import { DetailsPanel, formatZinePrintDocumentTitle, prepareZineHeroImagesForPrint } from '../components/DetailsPanel';
 import MusicGraph from '../components/MusicGraph';
 import OnboardingTooltip from '../components/OnboardingTooltip';
 import { LayoutSizes } from '../components/ui/Primitives';
@@ -764,6 +764,179 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
         configurable: true,
         value: origMatchMedia,
       });
+    }
+  });
+
+  it('truly disables multicol, collapses editorial grid/block wrappers, constrains Page 1 budget, disables print animations, and forces hero img opacity: 1 in @media print', () => {
+    const cssSrc = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8');
+    expect(cssSrc).toMatch(/\.zine-print-root\s+\.markdown-bio\s*\{[\s\S]*columns:\s*auto\s*!important;[\s\S]*column-count:\s*auto\s*!important;/);
+    expect(cssSrc).not.toMatch(/\.zine-print-root\s+\.markdown-bio\s*\{[\s\S]*columns:\s*1\s*!important;/);
+    expect(cssSrc).toContain('.zine-print-root [data-testid^="zine-editorial-grid-"],');
+    expect(cssSrc).toContain('.zine-print-root [data-testid^="zine-editorial-block-"],');
+    expect(cssSrc).toMatch(/\.zine-print-root\s+\.zine-print-section-header\s*>\s*div\s*\{[\s\S]*display:\s*block\s*!important;/);
+    expect(cssSrc).toMatch(/\.zine-print-root,\s*\.zine-print-root\s*\*\s*\{[\s\S]*animation:\s*none\s*!important;[\s\S]*transition:\s*none\s*!important;/);
+    expect(cssSrc).toMatch(/\.zine-print-root\s+h1\[data-testid\^="zine-heading-"\]\s*\{[\s\S]*font-size:\s*24pt\s*!important;/);
+    expect(cssSrc).toMatch(/\.zine-print-root\s+h2\[data-testid\^="zine-heading-"\]\s*\{[\s\S]*font-size:\s*17pt\s*!important;/);
+    expect(cssSrc).toMatch(/\.zine-print-root\s+figure\[data-testid\^="zine-image-figure-"\]\s*\{[\s\S]*max-width:\s*115mm\s*!important;/);
+    expect(cssSrc).toMatch(/\.zine-print-root\s+img\[data-zine-hero-img="true"\]\s*\{[\s\S]*opacity:\s*1\s*!important;/);
+  });
+
+  it('keeps synchronous window.print() fast-path for already-complete (including broken) hero images and avoids any 2.5s stall', () => {
+    const illustratedScenes: ProjectScene[] = [
+      {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'DC Post-Hardcore',
+        seedArtists: 'Fugazi',
+        seedIds: ['fugazi'],
+        discoveryFilters: {},
+        graphData: sampleGraph,
+        synthesisRationale: sampleGraph.synthesisRationale,
+        zineImages: [
+          { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/800px-Fugazi.jpg', caption: 'Fugazi' },
+        ],
+        zineAutoImagesSeeded: true,
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'ready',
+        updatedAt: Date.now(),
+      },
+    ];
+
+    renderZineDetailsPanel({
+      scenes: illustratedScenes,
+      zineAutoImagesSeeded: true,
+    });
+
+    const heroImg = document.querySelector('img[data-zine-hero-img="true"]') as HTMLImageElement;
+    expect(heroImg).not.toBeNull();
+    expect(heroImg.getAttribute('loading')).toBe('lazy');
+
+    // Simulate an already-complete broken image (complete: true, naturalWidth: 0)
+    Object.defineProperty(heroImg, 'complete', { value: true, configurable: true });
+    Object.defineProperty(heroImg, 'naturalWidth', { value: 0, configurable: true });
+    const decodeSpy = vi.fn().mockResolvedValue(undefined);
+    heroImg.decode = decodeSpy;
+
+    const addEventSpy = vi.spyOn(heroImg, 'addEventListener');
+
+    const saveBtn = screen.getByTestId('zine-save-pdf-btn');
+    fireEvent.click(saveBtn);
+
+    // Must flip to eager/sync, NEVER attach load/error listeners, and print synchronously with zero stall
+    expect(heroImg.getAttribute('loading')).toBe('eager');
+    expect(heroImg.decoding).toBe('sync');
+    expect(addEventSpy).not.toHaveBeenCalledWith('load', expect.anything(), expect.anything());
+    expect(addEventSpy).not.toHaveBeenCalledWith('error', expect.anything(), expect.anything());
+    expect(decodeSpy).not.toHaveBeenCalled();
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    expect(saveBtn).not.toBeDisabled();
+    expect(saveBtn).toHaveTextContent('Save as PDF');
+    window.dispatchEvent(new Event('afterprint'));
+  });
+
+  it('flips lazy hero images to eager, shows Preparing... state while waiting for load + decode(), and prints cleanly when ready', async () => {
+    const illustratedScenes: ProjectScene[] = [
+      {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'DC Post-Hardcore',
+        seedArtists: 'Fugazi',
+        seedIds: ['fugazi'],
+        discoveryFilters: {},
+        graphData: sampleGraph,
+        synthesisRationale: sampleGraph.synthesisRationale,
+        zineImages: [
+          { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/800px-Fugazi.jpg', caption: 'Fugazi' },
+        ],
+        zineAutoImagesSeeded: true,
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'ready',
+        updatedAt: Date.now(),
+      },
+    ];
+
+    renderZineDetailsPanel({
+      scenes: illustratedScenes,
+      zineAutoImagesSeeded: true,
+    });
+
+    const heroImg = document.querySelector('img[data-zine-hero-img="true"]') as HTMLImageElement;
+    expect(heroImg).not.toBeNull();
+    Object.defineProperty(heroImg, 'complete', { value: false, configurable: true });
+    Object.defineProperty(heroImg, 'naturalWidth', { value: 0, configurable: true });
+
+    let resolveDecode!: () => void;
+    const decodePromise = new Promise<void>((resolve) => {
+      resolveDecode = resolve;
+    });
+    const decodeSpy = vi.fn(() => decodePromise);
+    heroImg.decode = decodeSpy;
+
+    const saveBtn = screen.getByTestId('zine-save-pdf-btn');
+    fireEvent.click(saveBtn);
+
+    // Immediately flipped to eager and showing Preparing... disabled state before print fires
+    expect(heroImg.getAttribute('loading')).toBe('eager');
+    expect(saveBtn).toBeDisabled();
+    expect(saveBtn).toHaveAttribute('aria-busy', 'true');
+    expect(saveBtn).toHaveTextContent('Preparing...');
+    expect(printSpy).not.toHaveBeenCalled();
+
+    // Load finishes -> awaits decode()
+    Object.defineProperty(heroImg, 'complete', { value: true, configurable: true });
+    Object.defineProperty(heroImg, 'naturalWidth', { value: 800, configurable: true });
+    fireEvent.load(heroImg);
+    expect(decodeSpy).toHaveBeenCalledTimes(1);
+    expect(printSpy).not.toHaveBeenCalled();
+
+    // Decode finishes -> button restores and window.print() fires
+    await act(async () => {
+      resolveDecode();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(printSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(saveBtn).not.toBeDisabled();
+    expect(saveBtn).toHaveTextContent('Save as PDF');
+    window.dispatchEvent(new Event('afterprint'));
+  });
+
+  it('bounds pre-print image wait with timeout fallback so printing never hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      const container = document.createElement('div');
+      const img = document.createElement('img');
+      img.setAttribute('data-zine-hero-img', 'true');
+      img.setAttribute('loading', 'lazy');
+      Object.defineProperty(img, 'complete', { value: false, configurable: true });
+      container.appendChild(img);
+
+      const pending = prepareZineHeroImagesForPrint(container, 2500);
+      expect(pending).not.toBeNull();
+      expect(img.getAttribute('loading')).toBe('eager');
+      expect(img.decoding).toBe('sync');
+
+      let resolved = false;
+      pending!.then(() => {
+        resolved = true;
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(2499);
+        await Promise.resolve();
+      });
+      expect(resolved).toBe(false);
+
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+        await pending;
+      });
+      expect(resolved).toBe(true);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
