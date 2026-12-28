@@ -8,10 +8,17 @@ import GraphPage from '../components/GraphPage';
 import { DetailsPanel } from '../components/DetailsPanel';
 import {
   buildCompositeCanvasGraph,
+  computeVisualSceneNumberMap,
   createEmptyProjectScene,
+  formatZineSceneBadgeLabel,
   getSceneCenterOffset,
+  isZeroNodeEditorialBridge,
   normalizeProjectScene,
 } from '../shared/multiSceneUtils';
+import {
+  pruneEmptyDraftScenes,
+  syncBridgeScenesForFlankingEdits,
+} from '../utils/sceneUiUtils';
 import { computeLineageProximity } from '../shared/gravity';
 import { computeSteppingStonePath } from '../services/qaContextBuilder';
 import type { CrossSceneLink, ProjectScene } from '../types';
@@ -130,6 +137,7 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
     onNavigate: vi.fn(),
     onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
     onUpdateOnboardingProgress: vi.fn(),
+    onUpdateProfile: vi.fn(),
   };
 
   beforeEach(() => {
@@ -755,5 +763,313 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
     unmount2();
 
     fetchSpy.mockRestore();
+  });
+
+  describe('0-Node Editorial Bridge: Reload Parity, Compaction, Unnumbered Roots Card -> Zine Anchor & Update Zcene Sync', () => {
+    it('1. protects 0-node completed editorial Bridges in handleSelectScene and pruneEmptyDraftScenes', () => {
+      const s1 = makeCuratedScene(0, 'Radiohead', 'radiohead-gb');
+      const directB1 = normalizeProjectScene(
+        {
+          ...createEmptyProjectScene(1, 'Radiohead::The Smile'),
+          seedIds: ['radiohead-gb', 'the-smile-gb'],
+          customName: 'Bridge Scene',
+          isAutoBridge: true,
+          bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+          bridgeOutcome: 'direct_connection',
+          synthesisRationale: 'Direct overlap across both crates.',
+          status: 'completed',
+          graphData: { nodes: [], links: [] },
+        },
+        1
+      );
+      const s3 = makeCuratedScene(2, 'The Smile', 'the-smile-gb');
+
+      expect(isZeroNodeEditorialBridge(directB1)).toBe(true);
+      expect(isZeroNodeEditorialBridge(s1)).toBe(false);
+
+      const pruned = pruneEmptyDraftScenes([s1, directB1, s3]);
+      expect(pruned.didPrune).toBe(false);
+      expect(pruned.scenes).toHaveLength(3);
+      expect(pruned.scenes[1].bridgeOutcome).toBe('direct_connection');
+      expect(pruned.scenes[1].status).toBe('completed');
+
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
+      expect(appSrc).toContain('if (activeScene.isAutoBridge !== true)');
+      expect(appSrc).toContain('const bridgeFlankSync = syncBridgeScenesForFlankingEdits(prunedDraftResult.scenes);');
+      expect(appSrc).toContain('buildCompositeCanvasGraph(scenesRef.current, crossSceneLinksRef.current || [], savedPositions)');
+    });
+
+    it('2. compacts Scene 3 immediately to x=2050 when full scenes array includes a 0-node completed editorial Bridge', () => {
+      const s1 = makeCuratedScene(0, 'Radiohead', 'radiohead-gb');
+      const directB1 = normalizeProjectScene(
+        {
+          ...createEmptyProjectScene(1, 'Radiohead::The Smile'),
+          seedIds: ['radiohead-gb', 'the-smile-gb'],
+          customName: 'Bridge Scene',
+          isAutoBridge: true,
+          bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+          bridgeOutcome: 'direct_connection',
+          status: 'completed',
+          graphData: { nodes: [], links: [] },
+        },
+        1
+      );
+      const s3 = makeCuratedScene(2, 'The Smile', 'the-smile-gb');
+
+      const initialComposite = buildCompositeCanvasGraph([s1, directB1, s3], [], []);
+      const s1Node = initialComposite.nodes.find((n) => n.id === 'scene-1::radiohead-gb')!;
+      const s3Node = initialComposite.nodes.find((n) => n.id === 'scene-3::the-smile-gb')!;
+      expect(Math.round(s1Node.x ?? 0)).toBe(1000);
+      expect(Math.round(s3Node.x ?? 0)).toBe(2050);
+
+      const savedLayout = [
+        { nodeId: s1Node.id, x: s1Node.x, y: s1Node.y, fx: s1Node.fx ?? null, fy: s1Node.fy ?? null },
+        { nodeId: s3Node.id, x: s3Node.x, y: s3Node.y, fx: s3Node.fx ?? null, fy: s3Node.fy ?? null },
+      ];
+      const reloadComposite = buildCompositeCanvasGraph([s1, directB1, s3], [], savedLayout);
+      expect(reloadComposite.wasLayoutHealed).toBe(false);
+    });
+
+    it('3. numbers visual scenes 1, 2 with unnumbered link-icon muted Bridge card that opens Zine without calling onSelectScene', () => {
+      const s1 = makeCuratedScene(0, 'Radiohead', 'radiohead-gb');
+      const directB1 = normalizeProjectScene(
+        {
+          ...createEmptyProjectScene(1, 'Radiohead::The Smile'),
+          seedIds: ['radiohead-gb', 'the-smile-gb'],
+          customName: 'Bridge Scene',
+          isAutoBridge: true,
+          bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+          bridgeOutcome: 'direct_connection',
+          synthesisRationale: 'Direct overlap across both crates.',
+          status: 'completed',
+          graphData: { nodes: [], links: [] },
+        },
+        1
+      );
+      const s3 = makeCuratedScene(2, 'The Smile', 'the-smile-gb');
+      const scenes = [s1, directB1, s3];
+
+      const numMap = computeVisualSceneNumberMap(scenes);
+      expect(numMap.get('scene-1')).toBe(1);
+      expect(numMap.get('scene-2')).toBeNull();
+      expect(numMap.get('scene-3')).toBe(2);
+
+      expect(formatZineSceneBadgeLabel(s1, 0, scenes)).toBe('SCENE 1');
+      expect(formatZineSceneBadgeLabel(directB1, 1, scenes)).toBe('DIRECT CONNECTION');
+      expect(formatZineSceneBadgeLabel({ ...directB1, bridgeOutcome: 'no_bridge' }, 1, scenes)).toBe('NO DIRECT BRIDGE');
+      expect(formatZineSceneBadgeLabel({ ...directB1, bridgeOutcome: 'degraded' }, 1, scenes)).toBe('BRIDGE SKIPPED');
+      expect(formatZineSceneBadgeLabel(s3, 2, scenes)).toBe('SCENE 2');
+
+      const onSelectScene = vi.fn();
+      const onUpdateIsMagazineViewOpen = vi.fn();
+      const composite = buildCompositeCanvasGraph(scenes, [], []);
+
+      const { rerender, unmount } = render(
+        <GraphPage
+          {...baseGraphProps}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          data={composite}
+          onSelectScene={onSelectScene}
+          isMagazineViewOpen={false}
+          onUpdateIsMagazineViewOpen={onUpdateIsMagazineViewOpen}
+        />
+      );
+
+      // Collapsed rail initializes collapsed on multi-scene completed graphs -> shows 1 and 2 (NOT 1 and 3)
+      expect(screen.getByTestId('roots-collapsed-scene-scene-1')).toHaveTextContent('1');
+      expect(screen.getByTestId('roots-collapsed-scene-scene-3')).toHaveTextContent('2');
+      expect(screen.queryByTestId('roots-collapsed-scene-scene-2')).not.toBeInTheDocument();
+
+      // Expand Roots panel to inspect numbered & muted unnumbered Bridge cards
+      fireEvent.click(screen.getByRole('button', { name: 'Expand Roots' }));
+
+      expect(screen.getByTestId('scene-stop-badge-scene-1')).toHaveTextContent('1');
+      expect(screen.getByTestId('scene-stop-badge-scene-2')).toHaveTextContent('link');
+      expect(screen.getByTestId('scene-stop-badge-scene-3')).toHaveTextContent('2');
+      expect(screen.getByTestId('scene-bridge-outcome-scene-2')).toHaveTextContent('Direct Connection');
+      expect(screen.getByTestId('scene-bridge-outcome-scene-2')).toHaveTextContent('Read in Zine');
+
+      // Clicking muted Bridge card opens Zine and MUST NOT call onSelectScene
+      fireEvent.click(screen.getByTestId('scene-pill-scene-2'));
+      expect(onUpdateIsMagazineViewOpen).toHaveBeenCalledWith(true);
+      expect(onSelectScene).not.toHaveBeenCalled();
+
+      // Clicking muted Bridge card when Zine is already open does NOT toggle it closed or select scene-2
+      onUpdateIsMagazineViewOpen.mockClear();
+      rerender(
+        <GraphPage
+          {...baseGraphProps}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          data={composite}
+          onSelectScene={onSelectScene}
+          isMagazineViewOpen={true}
+          onUpdateIsMagazineViewOpen={onUpdateIsMagazineViewOpen}
+        />
+      );
+      fireEvent.click(screen.getByTestId('scene-pill-scene-2'));
+      expect(onUpdateIsMagazineViewOpen).not.toHaveBeenCalled();
+      expect(onSelectScene).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('4. renders truthful 2 SCENES masthead, unnumbered DIRECT CONNECTION interlude, excludes 0-node bridge from menu, and scrolls to section anchor (closed->open & already-open)', async () => {
+      const s1 = makeCuratedScene(0, 'Radiohead', 'radiohead-gb', {
+        curatedSceneName: 'Modern Art Rock',
+        synthesisRationale: 'Chapter one editorial.',
+      });
+      const directB1 = normalizeProjectScene(
+        {
+          ...createEmptyProjectScene(1, 'Radiohead::The Smile'),
+          seedIds: ['radiohead-gb', 'the-smile-gb'],
+          customName: 'Bridge Scene',
+          isAutoBridge: true,
+          bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+          bridgeOutcome: 'direct_connection',
+          synthesisRationale: 'Direct lineage binds both records.',
+          status: 'completed',
+          graphData: { nodes: [], links: [] },
+        },
+        1
+      );
+      const s3 = makeCuratedScene(2, 'The Smile', 'the-smile-gb', {
+        curatedSceneName: 'Motorik Art Punk',
+        synthesisRationale: 'Chapter two editorial.',
+      });
+      const scenes = [s1, directB1, s3];
+      const onClearAnchor = vi.fn();
+
+      const originalScrollIntoView = Element.prototype.scrollIntoView;
+      const scrollIntoViewMock = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+      try {
+        const panelBaseProps: any = {
+          projectId: 'proj-direct-1',
+          projectName: 'Radiohead + The Smile',
+          selectedNode: null,
+          activeNodes: [...s1.graphData.nodes, ...s3.graphData.nodes],
+          detailsCache: new Map(),
+          onUpdateDetailsCache: vi.fn(),
+          loadingNodeIds: new Set(),
+          onTogglePinNode: vi.fn(),
+          pinnedNodes: new Set(),
+          error: null,
+          graphData: s1.graphData,
+          libraryArtists: [],
+          seedArtists: ['Radiohead', 'The Smile'],
+          onAddArtist: vi.fn(),
+          isCollapsed: false,
+          onToggleCollapse: vi.fn(),
+          isSmallScreen: false,
+          onNodeClick: vi.fn(),
+          isGlobalLoading: false,
+          unreadCount: 0,
+          onMagazineViewToggle: vi.fn(),
+          chatHistories: new Map(),
+          onUpdateChatHistories: vi.fn(),
+          onAddToStack: vi.fn(),
+          isGuest: false,
+          user: { uid: 'owner-1', email: 'owner@zcene.online' },
+          scenes,
+          activeSceneId: 'scene-1',
+          overarchingRationale: 'Shared lineage unites both movements.',
+          onClearPendingZineSectionAnchor: onClearAnchor,
+        };
+
+        const { rerender } = render(
+          <DetailsPanel
+            {...panelBaseProps}
+            isMagazineViewOpen={false}
+            pendingZineSectionAnchor={null}
+          />
+        );
+
+        // Transition closed -> open with anchor pointing to Bridge section
+        rerender(
+          <DetailsPanel
+            {...panelBaseProps}
+            isMagazineViewOpen={true}
+            pendingZineSectionAnchor={{ sceneKey: 'scene-2', timestamp: 100 }}
+          />
+        );
+
+        const overarching = screen.getByTestId('overarching-zine-section');
+        expect(overarching).toHaveTextContent('2 SCENES');
+        expect(overarching).not.toHaveTextContent('3 SCENES');
+
+        expect(screen.getByTestId('zine-scene-section-scene-1')).toHaveTextContent('SCENE 1');
+        expect(screen.getByTestId('zine-scene-section-scene-2')).toHaveTextContent('DIRECT CONNECTION');
+        expect(screen.getByTestId('zine-scene-section-scene-2').textContent?.match(/DIRECT CONNECTION/g)?.length).toBe(1);
+        expect(screen.getByTestId('zine-scene-section-scene-3')).toHaveTextContent('SCENE 2');
+
+        await waitFor(() => {
+          expect(onClearAnchor).toHaveBeenCalledTimes(1);
+        });
+        expect(scrollIntoViewMock).toHaveBeenCalled();
+
+        // Filter to Scene 1 inside Zine View Menu -> verify Bridge is excluded from filter menu options
+        fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+        const menu = screen.getByTestId('zine-view-menu-popover');
+        expect(within(menu).queryByText('Bridge Scene')).not.toBeInTheDocument();
+        fireEvent.click(within(menu).getByText('Modern Art Rock'));
+        expect(screen.queryByTestId('zine-scene-section-scene-2')).not.toBeInTheDocument();
+
+        // Re-trigger anchor while Zine is ALREADY OPEN with active Scene 1 filter -> clears filter & scrolls to Bridge section
+        onClearAnchor.mockClear();
+        scrollIntoViewMock.mockClear();
+        rerender(
+          <DetailsPanel
+            {...panelBaseProps}
+            isMagazineViewOpen={true}
+            pendingZineSectionAnchor={{ sceneKey: 'scene-2', timestamp: 200 }}
+          />
+        );
+
+        await waitFor(() => {
+          expect(screen.getByTestId('zine-scene-section-scene-2')).toBeInTheDocument();
+          expect(onClearAnchor).toHaveBeenCalledTimes(1);
+        });
+        expect(scrollIntoViewMock).toHaveBeenCalled();
+      } finally {
+        Element.prototype.scrollIntoView = originalScrollIntoView;
+      }
+    });
+
+    it('5. syncBridgeScenesForFlankingEdits updates and dirties a preserved 0-node Bridge Scene when a flanking root changes', () => {
+      const s1 = makeCuratedScene(0, 'Radiohead', 'radiohead-gb');
+      const directB1 = normalizeProjectScene(
+        {
+          ...createEmptyProjectScene(1, 'Radiohead::The Smile'),
+          seedIds: ['radiohead-gb', 'the-smile-gb'],
+          customName: 'Bridge Scene',
+          isAutoBridge: true,
+          bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+          bridgeOutcome: 'direct_connection',
+          synthesisRationale: 'Direct overlap across both crates.',
+          status: 'completed',
+          graphData: { nodes: [], links: [] },
+        },
+        1
+      );
+      const s3Edited = normalizeProjectScene(
+        {
+          ...makeCuratedScene(2, 'The Smile', 'the-smile-gb'),
+          seedArtists: 'Madball',
+          seedIds: ['madball-us'],
+          seedArtistIds: ['madball-us'],
+        },
+        2
+      );
+
+      const synced = syncBridgeScenesForFlankingEdits([s1, directB1, s3Edited]);
+      expect(synced.syncedBridgeIds).toEqual(['scene-2']);
+      expect(synced.scenes[1].seedArtists).toBe('Radiohead::Madball');
+      expect(synced.scenes[1].status).toBe('idle');
+      expect(synced.scenes[1].bridgeOutcome).toBeUndefined();
+      expect(synced.scenes[1].synthesisRationale).toBe('');
+      expect(synced.scenes[1].isAutoBridge).toBe(true);
+    });
   });
 });

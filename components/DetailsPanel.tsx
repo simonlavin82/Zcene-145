@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
-import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, isSceneCuratedOrCompleted, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, resolveSceneSeedList, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, isSceneCuratedOrCompleted, isZeroNodeEditorialBridge, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, resolveSceneSeedList, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug, extractTrailingCountryIso } from '../shared/isoCountries';
 import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
@@ -740,6 +740,8 @@ interface NodeDetailsCardProps {
         canonicalId: string,
         selection: { imageUrl: string; heroItunesCollectionId: number } | null
     ) => void;
+    pendingZineSectionAnchor?: { sceneKey: string; timestamp: number } | null;
+    onClearPendingZineSectionAnchor?: () => void;
 }
 
 const parseTourDates = (text: string): { isTouring: boolean; dates: string[] } => {
@@ -5733,6 +5735,8 @@ interface DetailsPanelProps {
         canonicalId: string,
         selection: { imageUrl: string; heroItunesCollectionId: number } | null
     ) => void;
+    pendingZineSectionAnchor?: { sceneKey: string; timestamp: number } | null;
+    onClearPendingZineSectionAnchor?: () => void;
 }
 
 export function shouldStepPreviewArtistSilently(params: {
@@ -5763,7 +5767,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     overarchingZineTitle, overarchingZineIntro, overarchingZineImages, zineAutoImagesSeeded, onUpdateZineImages, onApplyAutoSeededZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
     isPassiveSelection = false, onCollapsedStepNode,
-    gravityRootOverrides, onSelectGravityRootOverride, onSwapArtistArtwork
+    gravityRootOverrides, onSelectGravityRootOverride, onSwapArtistArtwork,
+    pendingZineSectionAnchor, onClearPendingZineSectionAnchor
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
     const [chatLoadingMap, setChatLoadingMap] = useState<Map<string, boolean>>(new Map());
@@ -5947,11 +5952,13 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             return `${labels.slice(0, -1).join(', ')} & ${labels[labels.length - 1]}`;
         };
 
-        const sceneOptions: ZineSceneOption[] = populatedZineScenes.map((entry) => ({
-            sceneKey: entry.sceneKey,
-            label: entry.label,
-            count: exclusiveCounts.get(entry.sceneKey) || 0,
-        }));
+        const sceneOptions: ZineSceneOption[] = populatedZineScenes
+            .filter((entry) => !isZeroNodeEditorialBridge(entry.scene))
+            .map((entry) => ({
+                sceneKey: entry.sceneKey,
+                label: entry.label,
+                count: exclusiveCounts.get(entry.sceneKey) || 0,
+            }));
 
         const sceneIndexByKey = new Map<string, number>(
             populatedZineScenes.map((e, i): [string, number] => [e.sceneKey, i])
@@ -6540,12 +6547,16 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
         if (!hasOpenedMagazineRef.current) {
             hasOpenedMagazineRef.current = true;
-            if (container) {
+            if (container && !pendingZineSectionAnchor?.sceneKey) {
                 container.scrollTop = 0;
             }
             if (selectedNodeCanonId) {
                 lastScrolledNodeIdRef.current = selectedNodeCanonId;
             }
+            return;
+        }
+
+        if (pendingZineSectionAnchor?.sceneKey) {
             return;
         }
 
@@ -6627,6 +6638,90 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             return () => clearTimeout(timeoutId);
         }
     }, [selectedNodeRawId, selectedNodeCanonId, isMagazineViewOpen]);
+
+    useEffect(() => {
+        if (!isMagazineViewOpen || !pendingZineSectionAnchor?.sceneKey) return;
+        const targetKey = pendingZineSectionAnchor.sceneKey;
+        const needsFilterReset =
+            Boolean(magazineSearchQuery.trim()) ||
+            selectedZineSceneId !== 'all' ||
+            zineTypeFilter !== 'all';
+
+        if (needsFilterReset) {
+            if (magazineSearchQuery.trim()) {
+                setMagazineSearchQuery('');
+                setIsMagazineSearchOpen(false);
+            }
+            if (selectedZineSceneId !== 'all') {
+                setSelectedZineSceneId('all');
+            }
+            if (zineTypeFilter !== 'all') {
+                setZineTypeFilter('all');
+            }
+            setIsViewMenuOpen(false);
+        }
+
+        let cancelled = false;
+        let raf1: number | null = null;
+        let raf2: number | null = null;
+        let timerId: ReturnType<typeof setTimeout> | null = null;
+
+        const scrollToTarget = () => {
+            if (cancelled) return;
+            const scrollEl =
+                magazineScrollContainerRef.current ||
+                (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
+            if (!scrollEl) {
+                onClearPendingZineSectionAnchor?.();
+                return;
+            }
+            const safeEscape = (val: string) =>
+                typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(val) : val;
+            const targetEl = scrollEl.querySelector(
+                `[data-zine-anchor="section:${safeEscape(targetKey)}"]`
+            ) as HTMLElement | null;
+
+            if (targetEl) {
+                const containerRect = scrollEl.getBoundingClientRect();
+                const targetRect = targetEl.getBoundingClientRect();
+                if (containerRect.height === 0 && targetRect.top === 0 && typeof targetEl.scrollIntoView === 'function') {
+                    targetEl.scrollIntoView({ block: 'start' });
+                } else {
+                    const targetTop = Math.max(0, scrollEl.scrollTop + (targetRect.top - containerRect.top) - 24);
+                    isProgrammaticScrollRef.current = true;
+                    scrollEl.scrollTop = targetTop;
+                    isProgrammaticScrollRef.current = false;
+                    setShowScrollTop(scrollEl.scrollTop > 500);
+                }
+            }
+            onClearPendingZineSectionAnchor?.();
+        };
+
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+            raf1 = window.requestAnimationFrame(() => {
+                if (needsFilterReset) {
+                    raf2 = window.requestAnimationFrame(scrollToTarget);
+                } else {
+                    scrollToTarget();
+                }
+            });
+        } else {
+            timerId = setTimeout(scrollToTarget, needsFilterReset ? 32 : 0);
+        }
+
+        return () => {
+            cancelled = true;
+            if (raf1 !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+                window.cancelAnimationFrame(raf1);
+            }
+            if (raf2 !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+                window.cancelAnimationFrame(raf2);
+            }
+            if (timerId !== null) {
+                clearTimeout(timerId);
+            }
+        };
+    }, [isMagazineViewOpen, pendingZineSectionAnchor, onClearPendingZineSectionAnchor]);
 
     const chatHistoriesRef = useRef(chatHistories);
     useEffect(() => { chatHistoriesRef.current = chatHistories; }, [chatHistories]);
@@ -8793,6 +8888,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             const showOverarchingEditorial = !activeSceneFilterEntry && !activeOverlapFilterEntry;
                             const showSceneEditorialsStack = !isAllBridgesFilterActive;
                             const isSingleChapterView = Boolean(activeSceneFilterEntry);
+                            const visualZineSceneCount = Math.max(1, scenes.filter((s) => !isZeroNodeEditorialBridge(s)).length);
                             return (
                             <div
                                 className={`${LayoutSizes.zineEditorialMax} ${showOverarchingEditorial ? 'pt-12 md:pt-16' : 'pt-8 md:pt-12'} pb-8 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
@@ -8816,8 +8912,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 OVERARCHING ZINE
                                             </span>,
                                             <span key="scenes" className="whitespace-nowrap">
-                                                <span className="text-zinc-200 font-semibold tabular-nums">{scenes.length}</span>{' '}
-                                                {scenes.length === 1 ? 'SCENE' : 'SCENES'}
+                                                <span className="text-zinc-200 font-semibold tabular-nums">{visualZineSceneCount}</span>{' '}
+                                                {visualZineSceneCount === 1 ? 'SCENE' : 'SCENES'}
                                             </span>,
                                             <span key="roots" className="whitespace-nowrap">
                                                 <span className="text-zinc-200 font-semibold tabular-nums">{seedCount}</span>{' '}
@@ -8967,6 +9063,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 bridgeFlankingLabel = `${getSceneDisplayName(leftScene, resolvedLeftIdx)} & ${getSceneDisplayName(rightScene, resolvedRightIdx)}`;
                                             }
                                         }
+                                        const isZeroNodeBridgeChapter = isZeroNodeEditorialBridge(scene);
+                                        const sceneBadgeLabel = formatZineSceneBadgeLabel(scene, idx, scenes);
                                         const hasChapterSubheader = Boolean(bridgeFlankingLabel || sceneSeeds.length > 0);
                                         return (
                                             <div
@@ -8982,8 +9080,12 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     dividerClassName="border-zinc-700"
                                                     className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 min-w-0 flex-1 pt-1.5 md:pt-0 print:pt-0"
                                                     items={[
-                                                        <span key="scene-badge" className="text-zinc-200 font-semibold whitespace-nowrap">
-                                                            {formatZineSceneBadgeLabel(scene, idx)}
+                                                        <span
+                                                            key="scene-badge"
+                                                            data-testid={isZeroNodeBridgeChapter ? `zine-scene-bridge-outcome-${sceneKey}` : undefined}
+                                                            className="text-zinc-200 font-semibold whitespace-nowrap"
+                                                        >
+                                                            {sceneBadgeLabel}
                                                         </span>,
                                                         sceneArtistsCount > 0 ? (
                                                             <span
@@ -9005,7 +9107,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                                 UNIQUE
                                                             </span>
                                                         ) : null,
-                                                        scene.isAutoBridge === true && sceneArtistsCount === 0 && isSceneCuratedOrCompleted(scene) ? (
+                                                        !isZeroNodeBridgeChapter && scene.isAutoBridge === true && sceneArtistsCount === 0 && isSceneCuratedOrCompleted(scene) ? (
                                                             <span
                                                                 key="scene-bridge-outcome"
                                                                 data-testid={`zine-scene-bridge-outcome-${sceneKey}`}
@@ -9033,7 +9135,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 {(() => {
                                                     const flags = getChapterPlaybackFlags(sceneKey);
                                                     if (!flags.existsInQueue) return null;
-                                                    const badge = formatZineSceneBadgeLabel(scene, idx);
+                                                    const badge = sceneBadgeLabel;
                                                     return (
                                                         <ZineChapterListenButton
                                                             chapterId={sceneKey}

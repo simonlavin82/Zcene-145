@@ -108,6 +108,7 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
     generationType: 'Root Generation',
     userProfile: null,
     isMagazineViewOpen: false,
+    onUpdateIsMagazineViewOpen: vi.fn(),
     savedNodes: [],
     savedNodeIds: new Set(),
     chatHistories: new Map(),
@@ -141,6 +142,7 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
     onNavigate: vi.fn(),
     onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
     onUpdateOnboardingProgress: vi.fn(),
+    onUpdateProfile: vi.fn(),
   };
 
   beforeEach(() => {

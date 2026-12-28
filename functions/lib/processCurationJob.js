@@ -2454,7 +2454,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     existingProjectScenes[existingProjectScenes.length - 1];
                 const populatedExistingScenes = existingProjectScenes.filter((s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
                 const compositeOverarchingGraph = populatedExistingScenes.length >= 1
-                    ? (0, multiSceneUtils_1.buildCompositeCanvasGraph)(populatedExistingScenes, overarchingResult.crossSceneLinks, existingProjectCanvasLayout)
+                    ? (0, multiSceneUtils_1.buildCompositeCanvasGraph)(existingProjectScenes, overarchingResult.crossSceneLinks, existingProjectCanvasLayout)
                     : (activeScene?.graphData || { nodes: [], links: [] });
                 const compactedCacheEntries = (0, multiSceneUtils_1.compactDetailsCacheToCanonical)(existingProjectDetailsMap, compositeOverarchingGraph.nodes);
                 result = {
@@ -5850,7 +5850,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 }
                 const populatedCompletedScenes = updatedScenes.filter((s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
                 const projectGraphToPersist = populatedCompletedScenes.length >= 1
-                    ? (0, multiSceneUtils_1.buildCompositeCanvasGraph)(populatedCompletedScenes, crossSceneLinks, existingProjectCanvasLayout)
+                    ? (0, multiSceneUtils_1.buildCompositeCanvasGraph)(updatedScenes, crossSceneLinks, existingProjectCanvasLayout)
                     : finalGraph;
                 result = {
                     graphData: projectGraphToPersist,
@@ -6284,7 +6284,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     }
                 }
                 const survivingGraph = populatedSurviving.length >= 1
-                    ? (0, multiSceneUtils_1.buildCompositeCanvasGraph)(populatedSurviving, overarchingCrossLinks, existingProjectCanvasLayout)
+                    ? (0, multiSceneUtils_1.buildCompositeCanvasGraph)(degradedScenes, overarchingCrossLinks, existingProjectCanvasLayout)
                     : { nodes: [], links: [] };
                 await updateProjectStatus(jobData.userId, inputPayload.projectId, {
                     status: "completed",

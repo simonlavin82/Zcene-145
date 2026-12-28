@@ -49,6 +49,45 @@ export function isCompletedEditorialBridge(scene: Partial<ProjectScene> | null |
   );
 }
 
+export function isZeroNodeEditorialBridge(scene: Partial<ProjectScene> | null | undefined): boolean {
+  if (!isCompletedEditorialBridge(scene)) return false;
+  if (!scene?.graphData) return true;
+  if (Array.isArray((scene.graphData as any).nodes)) {
+    return (scene.graphData as any).nodes.length === 0;
+  }
+  if (typeof (scene.graphData as any) === 'string') {
+    try {
+      const parsed = JSON.parse(scene.graphData as any);
+      return !Array.isArray(parsed?.nodes) || parsed.nodes.length === 0;
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
+
+/**
+ * Assigns dense 1-based visual stop numbers (1, 2, ...) to all scenes EXCEPT 0-node
+ * completed editorial Bridge Scenes (which map to `null` / unnumbered).
+ */
+export function computeVisualSceneNumberMap(
+  scenes: Array<Partial<ProjectScene>> | null | undefined
+): Map<string, number | null> {
+  const map = new Map<string, number | null>();
+  if (!Array.isArray(scenes) || scenes.length === 0) return map;
+  let nextNum = 1;
+  scenes.forEach((scene, idx) => {
+    const sceneKey = String(scene?.sceneId || scene?.id || `scene-${idx + 1}`).trim();
+    if (isZeroNodeEditorialBridge(scene)) {
+      map.set(sceneKey, null);
+    } else {
+      map.set(sceneKey, nextNum);
+      nextNum += 1;
+    }
+  });
+  return map;
+}
+
 export function isSceneCuratedOrCompleted(scene: Partial<ProjectScene> | null | undefined): boolean {
   if (!scene) return false;
   if (scene.graphData) {
@@ -1010,8 +1049,22 @@ export function getSceneDisplayName(
  */
 export function formatZineSceneBadgeLabel(
   scene: Partial<ProjectScene> | null | undefined,
-  fallbackIndex: number = 0
+  fallbackIndex: number = 0,
+  allScenes?: Array<Partial<ProjectScene>> | null
 ): string {
+  if (isZeroNodeEditorialBridge(scene)) {
+    if (scene?.bridgeOutcome === 'degraded') return 'BRIDGE SKIPPED';
+    if (scene?.bridgeOutcome === 'no_bridge') return 'NO DIRECT BRIDGE';
+    return 'DIRECT CONNECTION';
+  }
+  if (Array.isArray(allScenes) && allScenes.length > 0 && scene) {
+    const sceneKey = String(scene.sceneId || scene.id || `scene-${fallbackIndex + 1}`).trim();
+    const visualMap = computeVisualSceneNumberMap(allScenes);
+    const visualNum = visualMap.get(sceneKey);
+    if (typeof visualNum === 'number' && visualNum >= 1) {
+      return `SCENE ${visualNum}`;
+    }
+  }
   const idx =
     typeof scene?.sceneIndex === 'number' && Number.isFinite(scene.sceneIndex) && scene.sceneIndex >= 0
       ? Math.floor(scene.sceneIndex)

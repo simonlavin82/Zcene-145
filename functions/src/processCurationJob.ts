@@ -2892,7 +2892,7 @@ export const processCurationJob = onDocumentCreated({
           (s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
         );
         const compositeOverarchingGraph = populatedExistingScenes.length >= 1
-          ? buildCompositeCanvasGraph(populatedExistingScenes, overarchingResult.crossSceneLinks, existingProjectCanvasLayout)
+          ? buildCompositeCanvasGraph(existingProjectScenes, overarchingResult.crossSceneLinks, existingProjectCanvasLayout)
           : (activeScene?.graphData || { nodes: [], links: [] });
 
         const compactedCacheEntries = compactDetailsCacheToCanonical(
@@ -6673,7 +6673,7 @@ export const processCurationJob = onDocumentCreated({
           (s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
         );
         const projectGraphToPersist = populatedCompletedScenes.length >= 1
-          ? buildCompositeCanvasGraph(populatedCompletedScenes, crossSceneLinks, existingProjectCanvasLayout)
+          ? buildCompositeCanvasGraph(updatedScenes, crossSceneLinks, existingProjectCanvasLayout)
           : finalGraph;
 
         result = {
@@ -7178,7 +7178,7 @@ export const processCurationJob = onDocumentCreated({
           }
         }
         const survivingGraph = populatedSurviving.length >= 1
-          ? buildCompositeCanvasGraph(populatedSurviving, overarchingCrossLinks, existingProjectCanvasLayout)
+          ? buildCompositeCanvasGraph(degradedScenes, overarchingCrossLinks, existingProjectCanvasLayout)
           : { nodes: [], links: [] };
         await updateProjectStatus(jobData.userId, inputPayload.projectId, {
           status: "completed",

@@ -1225,5 +1225,12 @@ describe('Phase B: Context-Aware Elastic (0..8) Bridge Curation, Remapping & Lea
       const passAssessment = assessOverarchingZineQuality(paddedBody, repairedLinks, 0, 4, [s1, b1, s3], missing);
       expect(passAssessment.passed).toBe(true);
     });
+
+    it('processCurationJob passes full scenes array to buildCompositeCanvasGraph for immediate 0-node Bridge compaction', () => {
+      const procSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      expect(procSrc).toContain('buildCompositeCanvasGraph(existingProjectScenes, overarchingResult.crossSceneLinks, existingProjectCanvasLayout)');
+      expect(procSrc).toContain('buildCompositeCanvasGraph(updatedScenes, crossSceneLinks, existingProjectCanvasLayout)');
+      expect(procSrc).toContain('buildCompositeCanvasGraph(degradedScenes, overarchingCrossLinks, existingProjectCanvasLayout)');
+    });
   });
 });

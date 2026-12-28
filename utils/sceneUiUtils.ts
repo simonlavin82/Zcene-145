@@ -1456,7 +1456,7 @@ export function pruneEmptyDraftScenes(scenes: ProjectScene[]): {
   const retained = scenes.filter((s) => {
     const hasNodes = (s?.graphData?.nodes?.length ?? 0) > 0;
     const hasSeeds = toSeedArtistsArray(s?.seedArtists).length > 0;
-    return hasNodes || hasSeeds;
+    return hasNodes || hasSeeds || isSceneCuratedOrCompleted(s);
   });
 
   if (retained.length === scenes.length) {
@@ -1978,4 +1978,80 @@ export function shouldBypassStaleProjectSnapshotDuringSetup(params: {
     return false;
   }
   return !incomingStatus || incomingStatus === 'idle' || incomingStatus === 'completed';
+}
+
+/**
+ * Synchronizes any auto-managed Bridge Scene whose adjacent flanking scenes changed
+ * seeds, discovery filters, or curation status ahead of `Update Zcene`. Clears stale
+ * 0-node/populated bridge outputs and resets `status: 'idle'` so the Bridge Scene
+ * cleanly re-curates behind its flanking scenes at 0T bundled.
+ */
+export function syncBridgeScenesForFlankingEdits(scenes: ProjectScene[]): {
+  scenes: ProjectScene[];
+  syncedBridgeIds: string[];
+} {
+  if (!Array.isArray(scenes) || scenes.length < 3) {
+    return { scenes: Array.isArray(scenes) ? [...scenes] : [], syncedBridgeIds: [] };
+  }
+
+  const normalizeSeedKey = (raw: string): string =>
+    toSeedArtistsArray(raw).map(getNormalizedSeedSlug).filter(Boolean).sort().join('::');
+
+  const isFlankDirtyOrUncurated = (sc: ProjectScene | undefined): boolean => {
+    if (!sc) return false;
+    const liveSeeds = normalizeSeedKey(sc.seedArtists);
+    if (!liveSeeds) return false;
+    if (!isSceneCuratedOrCompleted(sc)) return true;
+    const baseSeeds = normalizeSeedKey(sc.curatedSeedArtists || '');
+    if (liveSeeds !== baseSeeds) return true;
+    const liveFilters = JSON.stringify(sc.discoveryFilters || {});
+    const baseFilters = JSON.stringify(sc.curatedDiscoveryFilters || {});
+    return liveFilters !== baseFilters;
+  };
+
+  const nextScenes = [...scenes];
+  const syncedBridgeIds: string[] = [];
+
+  for (let idx = 1; idx < nextScenes.length - 1; idx++) {
+    const bridge = nextScenes[idx];
+    if (!bridge || bridge.isAutoBridge !== true) continue;
+    const left = nextScenes[idx - 1];
+    const right = nextScenes[idx + 1];
+    const leftSeeds = toSeedArtistsArray(left?.seedArtists);
+    const rightSeeds = toSeedArtistsArray(right?.seedArtists);
+    if (leftSeeds.length === 0 || rightSeeds.length === 0) continue;
+
+    const combined = combineBridgeSeeds(leftSeeds, rightSeeds);
+    if (!combined.seedArtists) continue;
+
+    const expectedKey = normalizeSeedKey(combined.seedArtists);
+    const existingKey = normalizeSeedKey(bridge.curatedSeedArtists || bridge.seedArtists || '');
+    const flankingChanged =
+      expectedKey !== existingKey ||
+      isFlankDirtyOrUncurated(left) ||
+      isFlankDirtyOrUncurated(right);
+
+    if (!flankingChanged) continue;
+
+    const bridgeId = String(bridge.sceneId || bridge.id || `scene-${idx + 1}`).trim();
+    nextScenes[idx] = normalizeProjectScene(
+      {
+        ...bridge,
+        seedArtists: combined.seedArtists,
+        seedIds: combined.seedIds,
+        seedArtistIds: combined.seedIds,
+        graphData: { nodes: [], links: [] },
+        synthesisRationale: '',
+        artistSnippets: {},
+        bridgeOutcome: undefined,
+        bridgeCorridorRationale: undefined,
+        bridgeCrossSceneLinks: undefined,
+        status: 'idle',
+      },
+      idx
+    );
+    syncedBridgeIds.push(bridgeId);
+  }
+
+  return { scenes: nextScenes, syncedBridgeIds };
 }

@@ -3,6 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.MAX_OVERARCHING_HISTORY_ENTRIES = exports.createEmptyScene = exports.MAX_CURATED_SCENE_NAME_LENGTH = exports.MAX_ZINE_IMAGE_SLOTS = exports.SCENE_MULTI_SEED_CENTROID_MAX_D = exports.SCENE_MULTI_SEED_MAX_DY = exports.SCENE_MULTI_SEED_MAX_DX = exports.SCENE_SEED_MAX_DY = exports.SCENE_SEED_MAX_DX = exports.SCENE_TERRITORY_MAX_DY = exports.SCENE_TERRITORY_MAX_DX = exports.LEGACY_SCENE_HORIZONTAL_STRIDE = exports.PREV_SCENE_HORIZONTAL_STRIDE = exports.SCENE_HORIZONTAL_STRIDE = exports.MAX_SCENES_PER_PROJECT = exports.SCENE_BASE_CENTER_Y = exports.SCENE_BASE_CENTER_X = exports.normalizeCanonicalLabelId = exports.CANONICAL_LABEL_SLUG_ALIASES = void 0;
 exports.isBridgeSceneMetadata = isBridgeSceneMetadata;
 exports.isCompletedEditorialBridge = isCompletedEditorialBridge;
+exports.isZeroNodeEditorialBridge = isZeroNodeEditorialBridge;
+exports.computeVisualSceneNumberMap = computeVisualSceneNumberMap;
 exports.isSceneCuratedOrCompleted = isSceneCuratedOrCompleted;
 exports.computeCompactCanvasSlotMap = computeCompactCanvasSlotMap;
 exports.getSceneCenterOffset = getSceneCenterOffset;
@@ -97,6 +99,46 @@ function isCompletedEditorialBridge(scene) {
     return Boolean(scene &&
         scene.isAutoBridge === true &&
         (scene.status === 'completed' || scene.status === 'ready'));
+}
+function isZeroNodeEditorialBridge(scene) {
+    if (!isCompletedEditorialBridge(scene))
+        return false;
+    if (!scene?.graphData)
+        return true;
+    if (Array.isArray(scene.graphData.nodes)) {
+        return scene.graphData.nodes.length === 0;
+    }
+    if (typeof scene.graphData === 'string') {
+        try {
+            const parsed = JSON.parse(scene.graphData);
+            return !Array.isArray(parsed?.nodes) || parsed.nodes.length === 0;
+        }
+        catch {
+            return true;
+        }
+    }
+    return true;
+}
+/**
+ * Assigns dense 1-based visual stop numbers (1, 2, ...) to all scenes EXCEPT 0-node
+ * completed editorial Bridge Scenes (which map to `null` / unnumbered).
+ */
+function computeVisualSceneNumberMap(scenes) {
+    const map = new Map();
+    if (!Array.isArray(scenes) || scenes.length === 0)
+        return map;
+    let nextNum = 1;
+    scenes.forEach((scene, idx) => {
+        const sceneKey = String(scene?.sceneId || scene?.id || `scene-${idx + 1}`).trim();
+        if (isZeroNodeEditorialBridge(scene)) {
+            map.set(sceneKey, null);
+        }
+        else {
+            map.set(sceneKey, nextNum);
+            nextNum += 1;
+        }
+    });
+    return map;
 }
 function isSceneCuratedOrCompleted(scene) {
     if (!scene)
@@ -986,7 +1028,22 @@ function getSceneDisplayName(scene, fallbackIndex) {
  * regardless of customName or curatedSceneName, mapping back to ROOTS stop circles while
  * the chapter H1/H2 headline directly below displays the unified scene name.
  */
-function formatZineSceneBadgeLabel(scene, fallbackIndex = 0) {
+function formatZineSceneBadgeLabel(scene, fallbackIndex = 0, allScenes) {
+    if (isZeroNodeEditorialBridge(scene)) {
+        if (scene?.bridgeOutcome === 'degraded')
+            return 'BRIDGE SKIPPED';
+        if (scene?.bridgeOutcome === 'no_bridge')
+            return 'NO DIRECT BRIDGE';
+        return 'DIRECT CONNECTION';
+    }
+    if (Array.isArray(allScenes) && allScenes.length > 0 && scene) {
+        const sceneKey = String(scene.sceneId || scene.id || `scene-${fallbackIndex + 1}`).trim();
+        const visualMap = computeVisualSceneNumberMap(allScenes);
+        const visualNum = visualMap.get(sceneKey);
+        if (typeof visualNum === 'number' && visualNum >= 1) {
+            return `SCENE ${visualNum}`;
+        }
+    }
     const idx = typeof scene?.sceneIndex === 'number' && Number.isFinite(scene.sceneIndex) && scene.sceneIndex >= 0
         ? Math.floor(scene.sceneIndex)
         : Math.max(0, Math.floor(fallbackIndex));

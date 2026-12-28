@@ -24,7 +24,7 @@ import {
   stripCountrySlug,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName, isSceneCuratedOrCompleted } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName, isSceneCuratedOrCompleted, computeVisualSceneNumberMap, isZeroNodeEditorialBridge } from '../shared/multiSceneUtils';
 import { countActiveDiscoveryAnchors, findDraftReorderTargetIndex, isDraftUntouchedBridgeAtIndex, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { evaluateOnboardingStatus, buildRestartOnboardingProgress, OnboardingProgress } from '../utils/onboardingStatus';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
@@ -1636,6 +1636,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const zineBtnRef = useRef<HTMLButtonElement>(null);
   const mobileTabContainerRef = useRef<HTMLDivElement>(null);
   const [isZineButtonMounted, setIsZineButtonMounted] = useState(false);
+  const [pendingZineSectionAnchor, setPendingZineSectionAnchor] = useState<{ sceneKey: string; timestamp: number } | null>(null);
   
   const centerColumnRef = useRef<HTMLDivElement>(null);
   const [adSize, setAdSize] = useState<'small' | 'large'>('small');
@@ -2080,8 +2081,18 @@ const GraphPage: React.FC<GraphPageProps> = ({
     if (isOpen && (!onboardingProgress.step5 || onboardingProgress.step6 === false)) {
       applyOnboardingPatch({ step5: true, step6: true });
     }
+    if (!isOpen) {
+      setPendingZineSectionAnchor(null);
+    }
     onUpdateIsMagazineViewOpen(isOpen);
   }, [onboardingProgress.step5, onboardingProgress.step6, applyOnboardingPatch, onUpdateIsMagazineViewOpen]);
+
+  const handleOpenZineToSection = useCallback((sceneKey: string) => {
+    setPendingZineSectionAnchor({ sceneKey, timestamp: Date.now() });
+    if (!isMagazineViewOpen) {
+      handleMagazineViewToggleInternal(true);
+    }
+  }, [isMagazineViewOpen, handleMagazineViewToggleInternal]);
 
   useEffect(() => {
     if (!isActive) {
@@ -3071,9 +3082,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
       }
     }
 
+    const visualNumberMap = computeVisualSceneNumberMap(base.map(e => e.scene));
     return base.map((entry, visualIdx) => ({
       ...entry,
       stopNumber: visualIdx + 1,
+      visualStopNumber: visualNumberMap.get(entry.sceneKey) ?? null,
+      isZeroNodeBridge: isZeroNodeEditorialBridge(entry.scene),
     }));
   }, [effectiveScenesForList, pendingMiddleInsert]);
 
@@ -3087,7 +3101,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const sceneStopNumbers = useMemo(() => {
     const map: Record<string, number> = {};
     for (const entry of orderedSceneEntries) {
-      map[entry.sceneKey] = entry.stopNumber;
+      if (typeof entry.visualStopNumber === 'number') {
+        map[entry.sceneKey] = entry.visualStopNumber;
+      }
     }
     return map;
   }, [orderedSceneEntries]);
@@ -3526,7 +3542,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const isBridgeCompleted = isSceneCuratedOrCompleted(scene);
             const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(sceneKey);
             const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(sceneKey);
-            const displayName = getSceneDisplayName(scene, stopNumber - 1);
+            const isZeroNodeEditorialBridgeCard = isZeroNodeEditorialBridge(scene);
+            const displayNumber = entry.visualStopNumber ?? stopNumber;
+            const displayName = isZeroNodeEditorialBridgeCard
+              ? getSceneDisplayName(scene, stopNumber - 1)
+              : getSceneDisplayName(scene, displayNumber - 1);
             const sceneSeeds = getSceneSeedNames(scene, sceneKey);
             const seedCount = sceneSeeds.length;
             const prevEntry = visualIdx > 0 ? orderedSceneEntries[visualIdx - 1] : null;
@@ -3613,7 +3633,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
               : 'Add root artist';
             const collapsedRootsSubtitle =
               isLockedBridgeConnector && prevEntry && nextEntry
-                ? `Bridges ${getSceneDisplayName(prevEntry.scene, prevEntry.stopNumber - 1)} & ${getSceneDisplayName(nextEntry.scene, nextEntry.stopNumber - 1)}`
+                ? `Bridges ${getSceneDisplayName(prevEntry.scene, (prevEntry.visualStopNumber ?? prevEntry.stopNumber) - 1)} & ${getSceneDisplayName(nextEntry.scene, (nextEntry.visualStopNumber ?? nextEntry.stopNumber) - 1)}`
                 : seedCount > 0
                   ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
                   : isOptionalEmptyDraftScene
@@ -3622,6 +3642,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
             const handleSceneCardToggle = () => {
               suppressNextAutoExpandRef.current = false;
+              if (isZeroNodeEditorialBridgeCard) {
+                handleOpenZineToSection(sceneKey);
+                if (!isGuest) {
+                  setExpandedSceneId(null);
+                }
+                return;
+              }
               if (isLockedBridgeConnector) {
                 if (!isCurrent) {
                   onSelectScene?.(sceneKey);
@@ -3678,6 +3705,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
                   data-expanded={isCardExpanded ? 'true' : 'false'}
                   data-untouched-bridge={isUntouchedBridge ? 'true' : 'false'}
+                  data-zero-node-bridge={isZeroNodeEditorialBridgeCard ? 'true' : 'false'}
                   data-uncommitted-empty={isUncommittedEmptyScene ? 'true' : 'false'}
                   data-optional-draft={isOptionalEmptyDraftScene ? 'true' : 'false'}
                   onClick={handleSceneCardToggle}
@@ -3688,7 +3716,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       handleSceneCardToggle();
                     }
                   }}
-                  className={`relative min-w-0 rounded-xl border transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
+                  className={`group relative min-w-0 rounded-xl border transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
                     isSceneDimmed
                       ? 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
                       : isUntouchedBridge
@@ -3726,7 +3754,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   : 'bg-zinc-900 border-zinc-800 text-zinc-500'
                           } ${isSceneDimmed ? 'opacity-60' : ''}`}
                         >
-                          {stopNumber}
+                          {isZeroNodeEditorialBridgeCard ? (
+                            <span
+                              className="material-symbols-outlined !text-[12px]"
+                              aria-hidden="true"
+                            >
+                              link
+                            </span>
+                          ) : (
+                            displayNumber
+                          )}
                         </span>
                         <span
                           title={displayName}
@@ -3842,9 +3879,17 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             {bridgeOutcomeLabel && (
                               <p
                                 data-testid={`scene-bridge-outcome-${sceneKey}`}
-                                className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 leading-none"
+                                className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 leading-none inline-flex items-center gap-1.5"
                               >
-                                {bridgeOutcomeLabel}
+                                <span>{bridgeOutcomeLabel}</span>
+                                {isZeroNodeEditorialBridgeCard && (
+                                  <>
+                                    <span aria-hidden="true" className="text-zinc-600">·</span>
+                                    <span className="text-zinc-300 group-hover:text-white transition-colors normal-case tracking-normal font-sans font-medium">
+                                      Read in Zine
+                                    </span>
+                                  </>
+                                )}
                               </p>
                             )}
                             {showBridgeUniqueArtists && (
@@ -4775,6 +4820,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
           onCollapsedStepNode={handleCollapsedStepNode}
           gravityRootOverrides={gravityRootOverrides}
           onSelectGravityRootOverride={onSelectGravityRootOverride}
+          pendingZineSectionAnchor={pendingZineSectionAnchor}
+          onClearPendingZineSectionAnchor={() => setPendingZineSectionAnchor(null)}
       />
   );
 
@@ -5034,7 +5081,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 <aside data-testid="desktop-roots-panel" style={{ width: `${effectiveLeftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 ${suppressLeftTransition ? 'transition-none' : 'transition-all duration-300 ease-in-out'} overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
                     <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<RailTooltip content="Expand Roots" placement="right" disabled={!isLeftPanelCollapsed}><button type="button" onClick={handleToggleLeftPanel} aria-label={isLeftPanelCollapsed ? "Expand Roots" : "Collapse Roots"} title={isLeftPanelCollapsed ? undefined : "Collapse Panel"} className={`relative z-[70] pointer-events-auto ${RailGhostButtonStyles}`}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></RailTooltip></div>
-                    {isLeftPanelCollapsed ? (<div data-testid="roots-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-6 text-zinc-400"><div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start gap-1.5 overflow-y-auto scrollbar-hide">{hasMultiCuratedScenes && curatedSceneEntries.map((entry) => { const isFocused = effectiveCameraFocusedSceneId === entry.sceneKey; const isDimmed = dimmedSceneIdSet.has(entry.sceneKey); const sceneLabel = getSceneDisplayName(entry.scene, entry.stopNumber - 1); const tooltipText = isDimmed ? `${sceneLabel} (Dimmed)` : sceneLabel; return (<RailTooltip key={entry.sceneKey} content={tooltipText} placement="right"><button type="button" data-testid={`roots-collapsed-scene-${entry.sceneKey}`} data-focused={isFocused ? 'true' : 'false'} aria-label={`Jump to ${tooltipText}`} aria-pressed={isFocused} onClick={() => handleJumpToScene(entry.sceneKey)} className={`${isFocused ? RailGhostButtonSelectedStyles : RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums`}>{entry.stopNumber}</button></RailTooltip>); })}</div><div className="shrink-0 pt-4 flex items-center justify-center"><RailTooltip content={createButtonLabel} placement="right"><button type="button" onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} aria-label={createButtonLabel} className="group"><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></RailTooltip></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
+                    {isLeftPanelCollapsed ? (<div data-testid="roots-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-6 text-zinc-400"><div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start gap-1.5 overflow-y-auto scrollbar-hide">{hasMultiCuratedScenes && curatedSceneEntries.map((entry) => { const isFocused = effectiveCameraFocusedSceneId === entry.sceneKey; const isDimmed = dimmedSceneIdSet.has(entry.sceneKey); const railNumber = entry.visualStopNumber ?? entry.stopNumber; const sceneLabel = getSceneDisplayName(entry.scene, railNumber - 1); const tooltipText = isDimmed ? `${sceneLabel} (Dimmed)` : sceneLabel; return (<RailTooltip key={entry.sceneKey} content={tooltipText} placement="right"><button type="button" data-testid={`roots-collapsed-scene-${entry.sceneKey}`} data-focused={isFocused ? 'true' : 'false'} aria-label={`Jump to ${tooltipText}`} aria-pressed={isFocused} onClick={() => handleJumpToScene(entry.sceneKey)} className={`${isFocused ? RailGhostButtonSelectedStyles : RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums`}>{railNumber}</button></RailTooltip>); })}</div><div className="shrink-0 pt-4 flex items-center justify-center"><RailTooltip content={createButtonLabel} placement="right"><button type="button" onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} aria-label={createButtonLabel} className="group"><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></RailTooltip></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
                 </aside>
 
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
