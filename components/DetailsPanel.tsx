@@ -32,12 +32,13 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, type MarkerAnnotationLayer } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, SharedMemberPopover, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
 import { resolveMarkerInkToken } from '../shared/markerInkTokens';
 import {
     evaluateOriginMarkerMatch,
     escapeMarkerRegex,
     buildMarkerProseRules,
+    buildMarkerKeywordOnlyRules,
     annotateTextWithMarkers,
     computeSectionBlockMarkerBudgets,
     matchCommaSeparatedLabelTokens,
@@ -72,9 +73,9 @@ import { normalizeGravityEntityId, type RankedGravityTargetRoot } from '../share
 import {
     evaluateMarkerOntologyMatch,
     extractPersonDisplayName,
-    normalizePersonSlug,
-    isCrossEntityMatchablePersonSlug,
-    type MarkerLineageReceipt,
+    computeBoardSharedMembersIndex,
+    type BoardSharedMembersIndex,
+    type BoardSharedMemberArtistPeer,
 } from '../shared/ontology';
 const EMPTY_GRAVITY_OVERRIDES: Record<string, string> = Object.freeze({});
 const SENTINEL_INSIGHT = 'No insight provided.';
@@ -731,10 +732,8 @@ interface NodeDetailsCardProps {
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
     isEditingZine?: boolean;
     zineSpotlightMarkerId?: string | null;
-    zinePinnedSpotlightMarkerId?: string | null;
-    onZineHoverSpotlight?: (markerId: string | null) => void;
-    onZineTogglePinSpotlight?: (markerId: string, sourceNodeId: string) => void;
-    onZineClearSpotlightIfMatch?: (markerId: string) => void;
+    boardSharedMembersIndex?: BoardSharedMembersIndex;
+    sharedMemberSceneLabelById?: ReadonlyMap<string, string>;
     onSwapArtistArtwork?: (
         nodeId: string,
         canonicalId: string,
@@ -783,204 +782,6 @@ const isTourCacheStale = (tourCachedAtString: string | undefined): boolean => {
 
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
     return (Date.now() - cachedDate.getTime()) >= sevenDaysMs;
-};
-
-// ---------------------------------------------------------------------------
-// ProfileRow: per-marker row in the Markers meter.
-// Fully controlled: isExpanded and onToggle are driven by the parent list
-// so that only one marker row can be expanded at a time (mutual exclusivity).
-// ---------------------------------------------------------------------------
-interface ProfileRowProps {
-    data: {
-        profile: TasteProfile;
-        matches: number;
-        totalActive: number;
-        criteria: Array<{ id: string; name: string; active: boolean; matched: boolean; value: string }>;
-        lineageHits?: MarkerLineageReceipt[];
-    };
-    colorHex: string;
-    printInkHex: string;
-    isSmallScreen: boolean;
-    isPinned: boolean;
-    isRowDimmed: boolean;
-    onTogglePin: () => void;
-    onHoverSpotlightChange?: (markerId: string | null) => void;
-    onClearPinIfMatch?: (markerId: string) => void;
-    userTaste: UserTaste | null | undefined;
-    onUpdateTasteProfile?: (taste: UserTaste) => void;
-    onShowToast?: (message: string) => void;
-}
-
-const isHoverCapablePointerEvent = (e?: React.PointerEvent): boolean => {
-    if (e) return e.pointerType === 'mouse';
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
-    return !window.matchMedia('(hover: none)').matches;
-};
-
-const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, printInkHex, isSmallScreen, isPinned, isRowDimmed, onTogglePin, onHoverSpotlightChange, onClearPinIfMatch, userTaste, onUpdateTasteProfile, onShowToast }) => {
-    const lastPointerTypeRef = useRef<string>('mouse');
-
-    return (
-        <div
-            className="flex flex-col gap-1 group zcene-marker-row"
-            data-marker-row-dimmed={isRowDimmed ? 'true' : undefined}
-            data-marker-row-pinned={isPinned ? 'true' : undefined}
-            onPointerDown={(e) => {
-                lastPointerTypeRef.current = e.pointerType || 'mouse';
-            }}
-            onPointerEnter={(e) => {
-                lastPointerTypeRef.current = e.pointerType || 'mouse';
-                if (isHoverCapablePointerEvent(e)) {
-                    onHoverSpotlightChange?.(data.profile.id);
-                }
-            }}
-            onPointerLeave={(e) => {
-                if (isHoverCapablePointerEvent(e)) {
-                    onHoverSpotlightChange?.(null);
-                }
-            }}
-            onMouseEnter={() => {
-                if (lastPointerTypeRef.current === 'touch') return;
-                if (isHoverCapablePointerEvent()) {
-                    onHoverSpotlightChange?.(data.profile.id);
-                }
-            }}
-            onMouseLeave={() => {
-                if (lastPointerTypeRef.current === 'touch') return;
-                onHoverSpotlightChange?.(null);
-            }}
-        >
-            {/* Header: profile name | hits count | remove button */}
-            <div className="flex justify-between items-center gap-2 min-w-0 text-[10px]">
-                <span className="text-zinc-300 font-medium truncate min-w-0" title={data.profile.name}>{data.profile.name}</span>
-                <div className="flex items-center shrink-0 relative z-[60]">
-                    <span
-                        className="font-mono font-bold whitespace-nowrap zine-print-marker-hit-count"
-                        style={{ color: colorHex, '--marker-ink-print': printInkHex } as React.CSSProperties}
-                    >
-                        {data.matches}/{data.totalActive} Hits
-                    </span>
-                    {/* Remove button: strictly removes Marker (and clears spotlight pin if matched) */}
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (!userTaste) return;
-                            onClearPinIfMatch?.(data.profile.id);
-                            const newTaste = userTaste.filter(p => p.id !== data.profile.id);
-                            onUpdateTasteProfile?.(newTaste);
-                            onShowToast?.(`Marker removed for ${data.profile.name}`);
-                        }}
-                        className={`flex flex-shrink-0 items-center justify-center transition-all text-zinc-500 hover:text-white rounded-full hover:bg-zinc-800 relative z-[60] ${isSmallScreen
-                            ? (isPinned ? 'w-4 h-4 ml-1.5 opacity-100' : 'w-0 h-4 ml-0 opacity-0 pointer-events-none overflow-hidden')
-                            : (isPinned ? 'w-4 h-4 ml-1.5 opacity-100' : 'w-0 h-4 ml-0 opacity-0 group-hover:w-4 group-hover:h-4 group-hover:ml-1.5 group-hover:opacity-100 overflow-hidden')
-                            }`}
-                        title="Remove Marker"
-                    >
-                        <span className="material-symbols-outlined !text-[12px]">close</span>
-                    </button>
-                </div>
-            </div>
-            {/* Bar grid: slimline 6px visual bars with click/tap/keyboard spotlight lock */}
-            <div
-                data-testid={`marker-bar-hit-area-${data.profile.id}`}
-                className={`grid grid-cols-5 gap-1.5 w-full relative cursor-pointer print:py-0 print:my-0 rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 ${isSmallScreen ? 'py-1.5 -my-1.5' : 'group py-1 -my-1'
-                    }`}
-                onClick={onTogglePin}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onTogglePin();
-                    } else if (e.key === 'Escape' && isPinned) {
-                        e.preventDefault();
-                        onClearPinIfMatch?.(data.profile.id);
-                    }
-                }}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isPinned}
-                aria-expanded={isPinned}
-                aria-label={`${data.profile.name} marker breakdown`}
-            >
-                {data.criteria.map((c, idx) => {
-                    const isActive = c.active;
-                    const isMatched = c.matched;
-                    let bgStyle: React.CSSProperties = {};
-                    let borderStyle: React.CSSProperties = {};
-
-                    if (isActive) {
-                        if (isMatched) {
-                            bgStyle = { backgroundColor: colorHex };
-                            borderStyle = { borderColor: colorHex, borderStyle: 'solid' };
-                        } else {
-                            bgStyle = { backgroundColor: 'transparent' };
-                            borderStyle = { borderColor: '#52525b', borderStyle: 'solid' };
-                        }
-                    } else {
-                        bgStyle = { backgroundColor: 'transparent' };
-                        borderStyle = { borderColor: '#52525b', borderStyle: 'dashed' };
-                    }
-
-                    const positionClass =
-                        idx === 0
-                            ? 'left-0 translate-x-0 text-left'
-                            : idx === 4
-                                ? 'right-8 left-auto translate-x-0 text-right'
-                                : 'left-1/2 -translate-x-1/2 text-center';
-
-                    return (
-                        <div
-                            key={c.id}
-                            data-matched={isActive && isMatched ? 'true' : undefined}
-                            className="h-1.5 border transition-all duration-300 relative zine-print-marker-bar"
-                            style={{
-                                ...bgStyle,
-                                ...borderStyle,
-                                ...(isActive && isMatched
-                                    ? { '--marker-ink-dark': colorHex, '--marker-ink-print': printInkHex }
-                                    : {}),
-                            } as React.CSSProperties}
-                        >
-                            {isActive && c.value && (
-                                isSmallScreen ? (
-                                    // Mobile: persistent inline label, visible only when row is pinned
-                                    isPinned ? (
-                                        <div className={`absolute bottom-full mb-1 ${positionClass} max-w-[80px] sm:max-w-[100px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-[70] truncate`}>
-                                            {c.value}
-                                        </div>
-                                    ) : null
-                                ) : (
-                                    // Desktop: visible on hover OR persistently when pinned
-                                    <div className={`${isPinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity absolute bottom-full mb-1 ${positionClass} max-w-[80px] sm:max-w-[100px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-[70] truncate`}>
-                                        {c.value}
-                                    </div>
-                                )
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-            {Array.isArray(data.lineageHits) && data.lineageHits.length > 0 && (
-                <div
-                    data-testid={`marker-lineage-receipt-${data.profile.id}`}
-                    className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400 leading-tight pt-0.5 truncate"
-                    title={data.lineageHits.map((h) => h.label).join(' · ')}
-                >
-                    <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0 zine-print-marker-dot zcene-marker-chip-dot"
-                        style={{
-                            backgroundColor: colorHex,
-                            '--marker-ink-dark': colorHex,
-                            '--marker-ink-print': printInkHex,
-                        } as React.CSSProperties}
-                    />
-                    <span className="truncate">
-                        {data.lineageHits[0].label}
-                        {data.lineageHits.length > 1 ? ` +${data.lineageHits.length - 1}` : ''}
-                    </span>
-                </div>
-            )}
-        </div>
-    );
 };
 
 interface EntityKickerProps {
@@ -1094,9 +895,15 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     selectedGravityRootId, onSelectGravityRootByArtist,
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
-    isEditingZine = false, zineSpotlightMarkerId = null, zinePinnedSpotlightMarkerId = null, onZineHoverSpotlight, onZineTogglePinSpotlight, onZineClearSpotlightIfMatch, onSwapArtistArtwork
+    isEditingZine = false, zineSpotlightMarkerId = null, boardSharedMembersIndex: propSharedMembersIndex, sharedMemberSceneLabelById: propSceneLabelById, onSwapArtistArtwork
 }) => {
-    const [hoveredSpotlightMarkerId, setHoveredSpotlightMarkerId] = useState<string | null>(null);
+    const [soloMarkerId, setSoloMarkerId] = useState<string | null>(null);
+    const [inkPopoverState, setInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
+    const [sharedMemberPopoverState, setSharedMemberPopoverState] = useState<{
+        anchorEl: HTMLElement;
+        memberName: string;
+        peers: BoardSharedMemberArtistPeer[];
+    } | null>(null);
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
             onAuthRequest?.();
@@ -1143,32 +950,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         const parsedYear = foundedMatch ? parseInt(foundedMatch[0], 10) : null;
         const { eraMin, eraMax } = computeDefaultMarkerEraWindow(parsedYear);
 
-        const seedCanonicalId = normalizeArtistId(node.canonicalId || node.id);
-        const lineageMembers: Array<{ slug: string; name: string }> = [];
-        const seenMemberSlugs = new Set<string>();
-        if (Array.isArray(details?.members)) {
-            for (const m of details.members) {
-                const name = extractPersonDisplayName(typeof m === 'string' ? m : '');
-                const slug = normalizePersonSlug(name);
-                if (!name || !slug || !isCrossEntityMatchablePersonSlug(slug) || seenMemberSlugs.has(slug)) continue;
-                seenMemberSlugs.add(slug);
-                lineageMembers.push({ slug, name });
-                if (lineageMembers.length >= 8) break;
-            }
-        }
-        const lineageProducers: Array<{ slug: string; name: string }> = [];
-        const seenProducerSlugs = new Set<string>();
-        if (Array.isArray(details?.producers)) {
-            for (const p of details.producers) {
-                const name = extractPersonDisplayName(typeof p === 'string' ? p : '');
-                const slug = normalizePersonSlug(name);
-                if (!name || !slug || !isCrossEntityMatchablePersonSlug(slug) || seenProducerSlugs.has(slug)) continue;
-                seenProducerSlugs.add(slug);
-                lineageProducers.push({ slug, name });
-                if (lineageProducers.length >= 4) break;
-            }
-        }
-
         const newProfile: TasteProfile = {
             id: crypto.randomUUID(),
             name: profileName || `Marker ${currentTaste.length + 1}`,
@@ -1180,9 +961,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             favoriteOrigin: origin,
             eraMin,
             eraMax,
-            ...(seedCanonicalId ? { seedArtistId: seedCanonicalId } : {}),
-            ...(lineageMembers.length > 0 ? { lineageMembers } : {}),
-            ...(lineageProducers.length > 0 ? { lineageProducers } : {}),
+            keywords: '',
         };
 
         const updatedTaste = [...currentTaste, newProfile];
@@ -1325,44 +1104,61 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             setIsDiscographyExpanded(false);
         }
     }, [isActive, isFullScreenMode]);
-    // Tracks which Marker row is pinned/locked for spotlight + breakdown (desktop click & mobile tap).
-    const [pinnedSpotlightMarkerId, setPinnedSpotlightMarkerId] = useState<string | null>(null);
-    const styleBarContainerRef = useRef<HTMLDivElement>(null);
-
-    // Reset pinned and hovered spotlight states when navigating to a different card.
+    // Reset solo focus, ink popover, and shared-member popover when navigating to a different card.
     useEffect(() => {
-        setPinnedSpotlightMarkerId(null);
-        setHoveredSpotlightMarkerId(null);
+        setSoloMarkerId(null);
+        setInkPopoverState(null);
+        setSharedMemberPopoverState(null);
     }, [node.id]);
 
-    // Clear pinned spotlight when tapping/clicking outside or pressing Escape (Deep Cuts single-card mode only; Zine uses one lifted document listener).
+    // Clear solo focus if the soloed Marker is deactivated or removed in userTaste.
     useEffect(() => {
-        if (isFullScreenMode || !pinnedSpotlightMarkerId) return;
+        if (!soloMarkerId) return;
+        const stillActive = (userTaste || []).some((p) => p && p.isActive && p.id === soloMarkerId);
+        if (!stillActive) {
+            setSoloMarkerId(null);
+            setInkPopoverState(null);
+        }
+    }, [userTaste, soloMarkerId]);
 
-        const handleClickOutside = (event: PointerEvent | MouseEvent | TouchEvent) => {
-            if (
-                styleBarContainerRef.current &&
-                !styleBarContainerRef.current.contains(event.target as globalThis.Node)
-            ) {
-                setPinnedSpotlightMarkerId(null);
-                setHoveredSpotlightMarkerId(null);
+    const handleCardMarkerInkActivate = useCallback(
+        (payload: MarkerInkActivatePayload) => {
+            if (payload.markers.length === 1) {
+                const targetId = payload.markers[0].id;
+                if (soloMarkerId === targetId) {
+                    setSoloMarkerId(null);
+                    setInkPopoverState(null);
+                } else {
+                    setSoloMarkerId(targetId);
+                    setInkPopoverState(payload);
+                }
+                return;
             }
-        };
+            setInkPopoverState((prev) =>
+                prev && prev.anchorEl === payload.anchorEl ? null : payload
+            );
+        },
+        [soloMarkerId]
+    );
 
-        const handleEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setPinnedSpotlightMarkerId(null);
-                setHoveredSpotlightMarkerId(null);
-            }
-        };
+    const handleCardSelectMarker = useCallback((markerId: string) => {
+        setSoloMarkerId((prev) => (prev === markerId ? null : markerId));
+    }, []);
 
-        document.addEventListener('pointerdown', handleClickOutside, true);
-        document.addEventListener('keydown', handleEscape);
-        return () => {
-            document.removeEventListener('pointerdown', handleClickOutside, true);
-            document.removeEventListener('keydown', handleEscape);
-        };
-    }, [isFullScreenMode, pinnedSpotlightMarkerId]);
+    const handleCardClearSolo = useCallback(() => {
+        setSoloMarkerId(null);
+        setInkPopoverState(null);
+    }, []);
+
+    const handleCardClosePopover = useCallback(() => {
+        setInkPopoverState(null);
+    }, []);
+
+    // Mobile-scroll-safe dismissal for Deep Cuts single-card solo focus + popover.
+    useMarkerSoloDismissal(
+        !isFullScreenMode && Boolean(soloMarkerId || inkPopoverState),
+        handleCardClearSolo
+    );
 
     const { qaChipPlan, connectionDropdownGroups } = useMemo(() => {
         if (!isConnectionsOpen || isGuest || isStaticMockup) {
@@ -1654,187 +1450,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         });
     }, []);
 
-    const activeTasteProfilesData = useMemo(() => {
-        if (!userTaste || !Array.isArray(userTaste) || !details) return [];
-
-        const activeProfiles = userTaste.filter(p => p.isActive);
-
-        return activeProfiles.map(profile => {
-            const favLabelActive = !!profile.favoriteLabel?.trim();
-            const favGenreActive = !!profile.favoriteGenre?.trim();
-            const styleActive = !!profile.style?.trim();
-            const favOriginActive = !!profile.favoriteOrigin?.trim();
-            const eraActive = profile.eraMin !== null || profile.eraMax !== null;
-
-            const hasTasteData = favLabelActive || favGenreActive || styleActive || favOriginActive || eraActive;
-
-            let favLabelMatched = false;
-            let favGenreMatched = false;
-            let styleMatched = false;
-            let favOriginMatched = false;
-            let eraMatched = false;
-
-            const connectedLabelsList = (associatedLabels || (details?.details as any)?.label || '')
-                .split(',')
-                .map((s: string) => s.trim())
-                .filter(Boolean);
-            const ontologyMatch = evaluateMarkerOntologyMatch({
-                profile,
-                currentNodeId: node.canonicalId || node.id,
-                currentNodeName: getArtistDisplayName(details, node),
-                currentDetails: details,
-                connectedLabelNames: connectedLabelsList,
-                detailsCache: detailsCache || null,
-                graphNodes: graphData?.nodes || [],
-            });
-
-            // 1. Match Favorite Label (direct canonical match OR label-family match)
-            if (favLabelActive) {
-                favLabelMatched = ontologyMatch.labelMatch.matched;
-            }
-
-            // 2. Match Favorite Genre
-            if (favGenreActive) {
-                const favGenre = profile.favoriteGenre.toLowerCase().trim();
-                const genre = (details?.details?.genre || '').toLowerCase().trim();
-                favGenreMatched = !!genre && (genre.includes(favGenre) || favGenre.includes(genre));
-            }
-
-            // 3. Match Style
-            if (styleActive) {
-                const rawStyle = (profile.style || '').trim().toLowerCase();
-                const nodeStyle = (details?.details?.style || (details as any)?.style || (node as any)?.style || '').toLowerCase().trim();
-
-                if (nodeStyle.length > 0) {
-                    // Authoritative match strictly against canonical style metadata
-                    if (rawStyle.includes(',')) {
-                        const styleTokens = rawStyle.split(',').map(k => k.trim()).filter(k => k.length > 0);
-                        styleMatched = styleTokens.some(token =>
-                            nodeStyle.includes(token) || token.includes(nodeStyle)
-                        );
-                    } else if (rawStyle.length > 0) {
-                        styleMatched = nodeStyle.includes(rawStyle) || rawStyle.includes(nodeStyle);
-                    }
-                } else {
-                    // Fallback strictly for legacy unhydrated nodes lacking canonical style metadata
-                    const genre = (details?.details?.genre || '').toLowerCase();
-                    const bio = (details?.summary || '').toLowerCase();
-                    const deepCutDesc = (details?.recommendationReason || '').toLowerCase();
-
-                    if (rawStyle.includes(',')) {
-                        const styleTokens = rawStyle.split(',').map(k => k.trim()).filter(k => k.length > 0);
-                        styleMatched = styleTokens.some(token =>
-                            genre.includes(token) ||
-                            bio.includes(token) ||
-                            deepCutDesc.includes(token)
-                        );
-                    } else if (rawStyle.length > 0) {
-                        styleMatched =
-                            genre.includes(rawStyle) ||
-                            bio.includes(rawStyle) ||
-                            deepCutDesc.includes(rawStyle);
-                    }
-                }
-            }
-
-            // 4. Match Favorite Origin
-            if (favOriginActive) {
-                favOriginMatched = evaluateOriginMarkerMatch(profile.favoriteOrigin, details?.details?.origin);
-            }
-
-            // 5. Match Founded Year Range
-            if (eraActive) {
-                const foundedStr = details?.details?.founded || '';
-                if (foundedStr) {
-                    const yearMatch = foundedStr.match(/\b(19\d{2}|20\d{2})\b/);
-                    let year = yearMatch ? parseInt(yearMatch[0]) : null;
-
-                    if (!year) {
-                        const decadeMatch = foundedStr.match(/\b(\d{2})s\b/);
-                        if (decadeMatch) {
-                            const decVal = parseInt(decadeMatch[1]);
-                            year = decVal >= 50 ? 1900 + decVal : 2000 + decVal;
-                        }
-                    }
-
-                    if (year) {
-                        let isEraMatch = true;
-                        if (profile.eraMin !== null && year < profile.eraMin) {
-                            isEraMatch = false;
-                        }
-                        if (profile.eraMax !== null && year > profile.eraMax) {
-                            isEraMatch = false;
-                        }
-                        eraMatched = isEraMatch;
-                    }
-                }
-            }
-
-            const labelTooltipValue = ontologyMatch.labelMatch.isFamilyMatch && ontologyMatch.labelMatch.tooltip
-                ? ontologyMatch.labelMatch.tooltip
-                : (profile.favoriteLabel || '');
-
-            const criteria = [
-                { id: 'label', name: 'Label', active: favLabelActive, matched: favLabelMatched, value: labelTooltipValue },
-                { id: 'genre', name: 'Genre', active: favGenreActive, matched: favGenreMatched, value: profile.favoriteGenre || '' },
-                { id: 'style', name: 'Style', active: styleActive, matched: styleMatched, value: profile.style || '' },
-                { id: 'origin', name: 'Origin', active: favOriginActive, matched: favOriginMatched, value: profile.favoriteOrigin || '' },
-                { id: 'era', name: 'Era', active: eraActive, matched: eraMatched, value: (profile.eraMin !== null && profile.eraMax !== null) ? `${profile.eraMin} - ${profile.eraMax}` : (profile.eraMin !== null ? `${profile.eraMin}+` : (profile.eraMax !== null ? `Until ${profile.eraMax}` : '')) }
-            ];
-
-            const totalActive = (favLabelActive ? 1 : 0) + (favGenreActive ? 1 : 0) + (styleActive ? 1 : 0) + (favOriginActive ? 1 : 0) + (eraActive ? 1 : 0);
-            const matches = (favLabelMatched ? 1 : 0) + (favGenreMatched ? 1 : 0) + (styleMatched ? 1 : 0) + (favOriginMatched ? 1 : 0) + (eraMatched ? 1 : 0);
-
-            return {
-                profile,
-                hasTasteData,
-                totalActive,
-                matches,
-                criteria,
-                lineageHits: ontologyMatch.lineageHits,
-            };
-        });
-    }, [userTaste, details, node.id, node.canonicalId, node.label, associatedLabels, detailsCache, graphData?.nodes]);
-
-
-
-    const activeSpotlightId = isFullScreenMode
-        ? (zineSpotlightMarkerId ?? null)
-        : (hoveredSpotlightMarkerId ?? pinnedSpotlightMarkerId);
-
-    const pinnedRowMarkerIdOnThisCard = isFullScreenMode
-        ? (zinePinnedSpotlightMarkerId ?? null)
-        : pinnedSpotlightMarkerId;
-
-    const metadataFieldMarkers = useMemo(() => {
-        const result: Record<'label' | 'genre' | 'style' | 'origin' | 'founded', MarkerAnnotationLayer[]> = {
-            label: [],
-            genre: [],
-            style: [],
-            origin: [],
-            founded: [],
-        };
-        for (const data of activeTasteProfilesData) {
-            const token = resolveMarkerInkToken(data.profile.color);
-            const layer: MarkerAnnotationLayer = {
-                id: data.profile.id,
-                name: data.profile.name,
-                color: token.key,
-            };
-            for (const c of data.criteria) {
-                // Map slot #5 criterion id ('era') onto metadata field key 'founded'
-                const fieldKey = c.id === 'era' ? 'founded' : c.id;
-                if (c.active && c.matched && fieldKey in result) {
-                    result[fieldKey as keyof typeof result].push(layer);
-                }
-            }
-        }
-        return result;
-    }, [activeTasteProfilesData]);
-
     const visibleProfilesList = useMemo(
-        () => activeTasteProfilesData.map((d) => d.profile),
-        [activeTasteProfilesData]
+        () => (userTaste || []).filter((p) => p && p.isActive),
+        [userTaste]
     );
 
     const visibleProfilesById = useMemo(() => {
@@ -1844,6 +1462,145 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         }
         return map;
     }, [visibleProfilesList]);
+
+    const effectiveSharedMembersIndex = useMemo(
+        () =>
+            propSharedMembersIndex ??
+            computeBoardSharedMembersIndex({
+                nodes: graphData?.nodes || [],
+                detailsCache,
+                scenes,
+                activeSceneId,
+            }),
+        [propSharedMembersIndex, graphData?.nodes, detailsCache, scenes, activeSceneId]
+    );
+
+    const effectiveSceneLabelById = useMemo(() => {
+        if (propSceneLabelById) return propSceneLabelById;
+        const map = new Map<string, string>();
+        if (Array.isArray(scenes) && scenes.length >= 2) {
+            scenes.forEach((s, idx) => {
+                const sId = (s.sceneId || s.id || '').toLowerCase();
+                if (sId) map.set(sId, `S${typeof s.sceneIndex === 'number' ? s.sceneIndex + 1 : idx + 1}`);
+            });
+        }
+        return map;
+    }, [propSceneLabelById, scenes]);
+
+    const activeSpotlightId = isFullScreenMode
+        ? (zineSpotlightMarkerId ?? null)
+        : soloMarkerId;
+
+    const metadataFieldMarkers = useMemo(() => {
+        const result: Record<'label' | 'genre' | 'style' | 'origin' | 'founded', MarkerAnnotationLayer[]> = {
+            label: [],
+            genre: [],
+            style: [],
+            origin: [],
+            founded: [],
+        };
+        if (!details || visibleProfilesList.length === 0) return result;
+
+        const connectedLabelsList = (associatedLabels || (details?.details as any)?.label || '')
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean);
+
+        for (const profile of visibleProfilesList) {
+            const token = resolveMarkerInkToken(profile.color);
+            const layer: MarkerAnnotationLayer = {
+                id: profile.id,
+                name: profile.name,
+                color: token.key,
+            };
+
+            const favLabelActive = !!profile.favoriteLabel?.trim();
+            const favGenreActive = !!profile.favoriteGenre?.trim();
+            const styleActive = !!profile.style?.trim();
+            const favOriginActive = !!profile.favoriteOrigin?.trim();
+            const eraActive = profile.eraMin !== null || profile.eraMax !== null;
+
+            if (favLabelActive) {
+                const ontologyMatch = evaluateMarkerOntologyMatch({
+                    profile,
+                    currentNodeId: node.canonicalId || node.id,
+                    currentNodeName: getArtistDisplayName(details, node),
+                    currentDetails: details,
+                    connectedLabelNames: connectedLabelsList,
+                    detailsCache: detailsCache || null,
+                    graphNodes: graphData?.nodes || [],
+                });
+                if (ontologyMatch.labelMatch.matched) {
+                    result.label.push(layer);
+                }
+            }
+
+            if (favGenreActive) {
+                const favGenre = profile.favoriteGenre.toLowerCase().trim();
+                const genre = (details?.details?.genre || '').toLowerCase().trim();
+                if (genre && (genre.includes(favGenre) || favGenre.includes(genre))) {
+                    result.genre.push(layer);
+                }
+            }
+
+            if (styleActive) {
+                const rawStyle = (profile.style || '').trim().toLowerCase();
+                const nodeStyle = (details?.details?.style || (details as any)?.style || (node as any)?.style || '').toLowerCase().trim();
+                let styleMatched = false;
+
+                if (nodeStyle.length > 0) {
+                    if (rawStyle.includes(',')) {
+                        const styleTokens = rawStyle.split(',').map(k => k.trim()).filter(k => k.length > 0);
+                        styleMatched = styleTokens.some(t => nodeStyle.includes(t) || t.includes(nodeStyle));
+                    } else if (rawStyle.length > 0) {
+                        styleMatched = nodeStyle.includes(rawStyle) || rawStyle.includes(nodeStyle);
+                    }
+                } else {
+                    const genre = (details?.details?.genre || '').toLowerCase();
+                    const bio = (details?.summary || '').toLowerCase();
+                    const deepCutDesc = (details?.recommendationReason || '').toLowerCase();
+                    if (rawStyle.includes(',')) {
+                        const styleTokens = rawStyle.split(',').map(k => k.trim()).filter(k => k.length > 0);
+                        styleMatched = styleTokens.some(t =>
+                            genre.includes(t) || bio.includes(t) || deepCutDesc.includes(t)
+                        );
+                    } else if (rawStyle.length > 0) {
+                        styleMatched =
+                            genre.includes(rawStyle) || bio.includes(rawStyle) || deepCutDesc.includes(rawStyle);
+                    }
+                }
+                if (styleMatched) {
+                    result.style.push(layer);
+                }
+            }
+
+            if (favOriginActive && evaluateOriginMarkerMatch(profile.favoriteOrigin, details?.details?.origin)) {
+                result.origin.push(layer);
+            }
+
+            if (eraActive) {
+                const foundedStr = details?.details?.founded || '';
+                if (foundedStr) {
+                    const yearMatch = foundedStr.match(/\b(19\d{2}|20\d{2})\b/);
+                    let year = yearMatch ? parseInt(yearMatch[0]) : null;
+                    if (!year) {
+                        const decadeMatch = foundedStr.match(/\b(\d{2})s\b/);
+                        if (decadeMatch) {
+                            const decVal = parseInt(decadeMatch[1]);
+                            year = decVal >= 50 ? 1900 + decVal : 2000 + decVal;
+                        }
+                    }
+                    if (year) {
+                        let isEraMatch = true;
+                        if (profile.eraMin !== null && year < profile.eraMin) isEraMatch = false;
+                        if (profile.eraMax !== null && year > profile.eraMax) isEraMatch = false;
+                        if (isEraMatch) result.founded.push(layer);
+                    }
+                }
+            }
+        }
+        return result;
+    }, [visibleProfilesList, details, node.id, node.canonicalId, node.label, associatedLabels, detailsCache, graphData?.nodes]);
 
     const labelTokenSegments = useMemo(() => {
         if (isLabelNode || !associatedLabels || visibleProfilesList.length === 0) return [];
@@ -1886,15 +1643,46 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         [visibleProfilesList]
     );
 
+    const memberKeywordRules = useMemo(
+        () => buildMarkerKeywordOnlyRules(visibleProfilesList),
+        [visibleProfilesList]
+    );
+
+    const effectiveQuoteText = useMemo(() => {
+        if (!details) return null;
+        const hasInsight =
+            details.recommendationReason &&
+            details.recommendationReason !== SENTINEL_INSIGHT &&
+            details.recommendationReason.trim().length > 0;
+        const stripMarkdown = (text: string) =>
+            text
+                .replace(/\*\*(.+?)\*\*/g, '$1')
+                .replace(/\*(.+?)\*/g, '$1')
+                .replace(/_(.+?)_/g, '$1')
+                .replace(/#{1,6}\s*/g, '')
+                .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+                .replace(/`(.+?)`/g, '$1')
+                .trim();
+        const summaryFallback = details.summary
+            ? stripMarkdown(details.summary).substring(0, 120) + (details.summary.length > 120 ? '...' : '')
+            : null;
+        return hasInsight ? details.recommendationReason! : summaryFallback;
+    }, [details]);
+
     const effectiveBioSourceText = useMemo(() => {
         if (!details?.summary) return '';
         return isLabelNode ? recoverFlattenedLabelBio(details.summary) : details.summary;
     }, [isLabelNode, details?.summary]);
 
-    const bioMarkerBudget = useMemo(() => {
-        if (bioMarkerRules.length === 0 || !effectiveBioSourceText) return undefined;
-        return computeSectionBlockMarkerBudgets([effectiveBioSourceText], bioMarkerRules)[0];
-    }, [bioMarkerRules, effectiveBioSourceText]);
+    const [quoteMarkerBudget, bioMarkerBudget] = useMemo(() => {
+        if (bioMarkerRules.length === 0) return [undefined, undefined] as const;
+        if (!effectiveQuoteText && !effectiveBioSourceText) return [undefined, undefined] as const;
+        const budgets = computeSectionBlockMarkerBudgets(
+            [effectiveQuoteText || '', effectiveBioSourceText],
+            bioMarkerRules
+        );
+        return [budgets[0], budgets[1]] as const;
+    }, [bioMarkerRules, effectiveQuoteText, effectiveBioSourceText]);
 
     const [imageErrorRetryCount, setImageErrorRetryCount] = useState(0);
 
@@ -2779,41 +2567,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             <div className="space-y-6">
 
                             {(() => {
-                                const hasInsight = details.recommendationReason &&
-                                    details.recommendationReason !== SENTINEL_INSIGHT &&
-                                    details.recommendationReason.trim().length > 0;
-                                // Fallback: strip all common markdown syntax from summary before
-                                // displaying it as a quote. Raw Gemini output can contain bold (**),
-                                // italic (*/_), headings (#), links ([text](url)), and inline code (`)
-                                // which must not leak through to the serif quote display.
-                                const stripMarkdown = (text: string) =>
-                                    text
-                                        .replace(/\*\*(.+?)\*\*/g, '$1')   // bold **text**
-                                        .replace(/\*(.+?)\*/g, '$1')        // italic *text*
-                                        .replace(/_(.+?)_/g, '$1')          // italic _text_
-                                        .replace(/#{1,6}\s*/g, '')           // headings
-                                        .replace(/\[(.+?)\]\(.+?\)/g, '$1') // links
-                                        .replace(/`(.+?)`/g, '$1')          // inline code
-                                        .trim();
-                                const summaryFallback = details.summary
-                                    ? stripMarkdown(details.summary).substring(0, 120) + (details.summary.length > 120 ? '...' : '')
-                                    : null;
-                                const quoteText = hasInsight ? details.recommendationReason : summaryFallback;
-                                return quoteText ? (
-                                    <div className="pt-2 relative z-10">
-                                        <p
-                                            data-testid="curator-summary-quote"
-                                            className={`italic text-zinc-100 font-serif tracking-tight ${isFullScreenMode ? 'leading-tight text-xl' : 'leading-snug text-base md:text-lg'}`}
-                                        >
-                                            "<HighlightedText text={quoteText} query={searchQuery} />"
-                                        </p>
-                                    </div>
-                                ) : null;
-                            })()}
-
-
-
-                            {(() => {
+                                const quoteSeen = new Set<string>();
                                 const renderMetadataSegments = (
                                     segments: ReturnType<typeof matchCommaSeparatedGenreTokens>,
                                     fallbackText: string,
@@ -2840,13 +2594,112 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     });
                                 };
 
+                                const quoteBlock = effectiveQuoteText ? (
+                                    <div className="pt-2 relative z-10">
+                                        <p
+                                            data-testid="curator-summary-quote"
+                                            className={`italic text-zinc-100 font-serif tracking-tight ${isFullScreenMode ? 'leading-tight text-xl' : 'leading-snug text-base md:text-lg'}`}
+                                        >
+                                            "{renderAnnotatedTextString(effectiveQuoteText, searchQuery, bioMarkerRules, quoteSeen, quoteMarkerBudget, 'quote')}"
+                                        </p>
+                                    </div>
+                                ) : null;
+
+                                const memberSeen = new Set<string>();
+                                const membersBlock = !isLabelNode && details.members && details.members.length > 0 ? (
+                                    <div data-testid="members-section">
+                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-widest">Members</h4>
+                                        <p className="text-sm text-zinc-400 leading-relaxed">
+                                            {details.members.map((m, idx) => {
+                                                const rawMemberText = typeof m === 'string' ? m : ((m as any)?.name || '');
+                                                const cleanName = extractPersonDisplayName(rawMemberText) || rawMemberText.replace(/\s*\(.*?\)/g, '').trim();
+                                                const sharedPeers = effectiveSharedMembersIndex.getSharedPeersForMember(node.canonicalId || node.id, rawMemberText);
+                                                const isShared = sharedPeers.length > 0;
+                                                const isMemberCopied = copiedKey === `member:${idx}`;
+                                                return (
+                                                    <React.Fragment key={idx}>
+                                                        <span className="inline">
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    copyWithFeedback(`member:${idx}`, cleanName, {
+                                                                        event: 'Member Name Copied',
+                                                                        params: { node_id: node.id, member: cleanName }
+                                                                    });
+                                                                }}
+                                                                className={`inline-flex items-center text-left transition-colors cursor-pointer group/member py-0.5 rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset ${isShared ? 'text-zinc-100 font-medium hover:text-white' : 'hover:text-white'}`}
+                                                                title={`Click to copy "${cleanName}"`}
+                                                                aria-label={`Copy member name ${cleanName}`}
+                                                            >
+                                                                <span>
+                                                                    {renderAnnotatedTextString(rawMemberText, searchQuery, memberKeywordRules, memberSeen, undefined, `mem-${idx}`)}
+                                                                </span>
+                                                                {isMemberCopied && (
+                                                                    <span className="material-symbols-outlined !text-[14px] text-primary ml-1 select-none flex-shrink-0 animate-in fade-in zoom-in-75 duration-150">
+                                                                        check
+                                                                    </span>
+                                                                )}
+                                                            </button>
+                                                            {isShared && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        data-testid={`shared-member-chip-${idx}`}
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            if (sharedPeers.length === 1) {
+                                                                                onNodeClick?.(sharedPeers[0].node);
+                                                                                return;
+                                                                            }
+                                                                            const anchorEl = e.currentTarget;
+                                                                            setSharedMemberPopoverState((prev) =>
+                                                                                prev && prev.anchorEl === anchorEl
+                                                                                    ? null
+                                                                                    : { anchorEl, memberName: cleanName, peers: sharedPeers }
+                                                                            );
+                                                                        }}
+                                                                        title={
+                                                                            sharedPeers.length === 1
+                                                                                ? `Jump to ${sharedPeers[0].displayName}`
+                                                                                : `Also in ${sharedPeers.map((p) => p.displayName).join(', ')}`
+                                                                        }
+                                                                        aria-label={
+                                                                            sharedPeers.length === 1
+                                                                                ? `Jump to ${sharedPeers[0].displayName}`
+                                                                                : `${cleanName} is also in ${sharedPeers.length} bands on this Zcene`
+                                                                        }
+                                                                        className="inline-flex items-center gap-0.5 ml-1.5 mr-0.5 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary hover:bg-primary/20 hover:border-primary/50 transition-colors cursor-pointer align-baseline print:hidden"
+                                                                    >
+                                                                        <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
+                                                                        <span className="truncate max-w-[140px]">
+                                                                            {sharedPeers.length === 1
+                                                                                ? sharedPeers[0].displayName
+                                                                                : `${sharedPeers.length} bands`}
+                                                                        </span>
+                                                                    </button>
+                                                                    <span className="hidden print:inline text-[9pt] text-zinc-600 ml-1">
+                                                                        (also in {sharedPeers.map((p) => p.displayName).join(', ')})
+                                                                    </span>
+                                                                </>
+                                                            )}
+                                                        </span>
+                                                        {idx < details.members.length - 1 && <span className="text-zinc-600 select-none"> • </span>}
+                                                    </React.Fragment>
+                                                );
+                                            })}
+                                        </p>
+                                    </div>
+                                ) : null;
+
                                 const renderMarkerScope = (children: React.ReactNode) =>
                                     isFullScreenMode ? (
-                                        <div className="space-y-4 overflow-visible">{children}</div>
+                                        <div className="space-y-6 overflow-visible">{children}</div>
                                     ) : (
                                         <MarkerAnnotationSurface
                                             spotlightMarkerId={activeSpotlightId}
-                                            className="space-y-4 overflow-visible"
+                                            onMarkerInkActivate={handleCardMarkerInkActivate}
+                                            className="space-y-6 overflow-visible"
                                         >
                                             {children}
                                         </MarkerAnnotationSurface>
@@ -2855,6 +2708,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 if (isArtistNode) {
                                     return renderMarkerScope(
                                 <>
+                                {quoteBlock}
                                 <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
                                     <div className="min-w-0 overflow-visible">
@@ -2914,93 +2768,22 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     <div className="min-w-0" aria-hidden="true" />
                                 </div>
 
-                            {/* Markers Meter (Hidden for Labels; directly below metadata grid and above Bio) */}
-                            {activeTasteProfilesData.length > 0 && (
-                                <div
-                                    ref={styleBarContainerRef}
-                                    data-testid="markers-meter-section"
-                                    data-marker-meter-container="true"
-                                    className="flex flex-col gap-2 w-full pb-4 border-b border-zinc-800/50 zine-print-keep"
-                                >
-                                    <h4 className="font-semibold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Markers</h4>
-                                    <div className={`flex flex-col ${isSmallScreen ? 'gap-2' : 'gap-1.5'}`}>
-                                        {activeTasteProfilesData.map((data) => {
-                                            const inkToken = resolveMarkerInkToken(data.profile.color);
-                                            const isRowPinned = pinnedRowMarkerIdOnThisCard === data.profile.id;
-                                            const isRowDimmed = Boolean(
-                                                activeSpotlightId &&
-                                                activeSpotlightId !== data.profile.id &&
-                                                activeTasteProfilesData.length >= 2
-                                            );
-                                            return (
-                                                <ProfileRow
-                                                    key={data.profile.id}
-                                                    data={data}
-                                                    colorHex={inkToken.swatchHex}
-                                                    printInkHex={inkToken.printInkHex}
-                                                    isSmallScreen={isSmallScreen}
-                                                    isPinned={isRowPinned}
-                                                    isRowDimmed={isRowDimmed}
-                                                    onTogglePin={() => {
-                                                        if (isFullScreenMode && onZineTogglePinSpotlight) {
-                                                            onZineTogglePinSpotlight(data.profile.id, node.id);
-                                                            return;
-                                                        }
-                                                        setPinnedSpotlightMarkerId((prev) => {
-                                                            if (prev === data.profile.id) {
-                                                                setHoveredSpotlightMarkerId(null);
-                                                                return null;
-                                                            }
-                                                            return data.profile.id;
-                                                        });
-                                                    }}
-                                                    onHoverSpotlightChange={(id) => {
-                                                        if (isFullScreenMode && onZineHoverSpotlight) {
-                                                            onZineHoverSpotlight(id);
-                                                            return;
-                                                        }
-                                                        setHoveredSpotlightMarkerId(id);
-                                                    }}
-                                                    onClearPinIfMatch={(id) => {
-                                                        if (isFullScreenMode && onZineClearSpotlightIfMatch) {
-                                                            onZineClearSpotlightIfMatch(id);
-                                                            return;
-                                                        }
-                                                        setPinnedSpotlightMarkerId((prev) => (prev === id ? null : prev));
-                                                        setHoveredSpotlightMarkerId((prev) => (prev === id ? null : prev));
-                                                    }}
-                                                    userTaste={userTaste}
-                                                    onUpdateTasteProfile={onUpdateTasteProfile}
-                                                    onShowToast={onShowToast}
-                                                />
-                                            );
-                                        })}
-                                        {/* Single Master Header for Sub-labels */}
-                                        <div className="grid grid-cols-5 gap-1.5 w-full text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 mt-0.5 pointer-events-none">
-                                            <span className="text-center truncate">LABEL</span>
-                                            <span className="text-center truncate">GENRE</span>
-                                            <span className="text-center truncate">STYLE</span>
-                                            <span className="text-center truncate">ORIGIN</span>
-                                            <span className="text-center truncate">ERA</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
                             <div className="space-y-4">
                                 <h4 className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Bio</h4>
                                 <div className={`leading-relaxed text-zinc-300 markdown-bio ${isFullScreenMode ? 'text-base font-normal' : 'text-sm'} ${isHero ? 'column-count-1 md:column-count-2 md:gap-12' : ''}`}>
                                     {renderBioMarkdown(details.summary)}
                                 </div>
                             </div>
+                            {membersBlock}
                                 </>
                                     );
                                 }
 
                                 return renderMarkerScope(
                                 <>
+                                {quoteBlock}
                                 <div className="grid grid-cols-3 gap-x-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
-                                    {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked, no 5-bar meter) */}
+                                    {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked) */}
                                     <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Genre</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
@@ -3043,42 +2826,33 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 );
                             })()}
 
-                            {!isLabelNode && details.members && details.members.length > 0 && (
-                                <div>
-                                    <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-widest">Members</h4>
-                                    <p className="text-sm text-zinc-400 leading-relaxed">
-                                        {details.members.map((m, idx) => {
-                                            const cleanName = (typeof m === 'string' ? m : ((m as any)?.name || '')).replace(/\s*\(.*?\)/g, '').trim();
-                                            const isMemberCopied = copiedKey === `member:${idx}`;
-                                            return (
-                                                <React.Fragment key={idx}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            copyWithFeedback(`member:${idx}`, cleanName, {
-                                                                event: 'Member Name Copied',
-                                                                params: { node_id: node.id, member: cleanName }
-                                                            });
-                                                        }}
-                                                        className="inline-flex items-center text-left hover:text-white transition-colors cursor-pointer group/member py-0.5 rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset"
-                                                        title={`Click to copy "${cleanName}"`}
-                                                        aria-label={`Copy member name ${cleanName}`}
-                                                    >
-                                                        <span>{typeof m === 'string' ? m : (m as any)?.name}</span>
-                                                        {isMemberCopied && (
-                                                            <span className="material-symbols-outlined !text-[14px] text-primary ml-1 select-none flex-shrink-0 animate-in fade-in zoom-in-75 duration-150">
-                                                                check
-                                                            </span>
-                                                        )}
-                                                    </button>
-                                                    {idx < details.members.length - 1 && <span className="text-zinc-600 select-none"> • </span>}
-                                                </React.Fragment>
-                                            );
-                                        })}
-                                    </p>
-                                </div>
+                            {!isFullScreenMode && (
+                                <MarkerInkPopover
+                                    anchorEl={inkPopoverState?.anchorEl ?? null}
+                                    markers={inkPopoverState?.markers ?? []}
+                                    spotlightMarkerId={soloMarkerId}
+                                    onSelectMarker={handleCardSelectMarker}
+                                    onClearSolo={handleCardClearSolo}
+                                    onClosePopover={handleCardClosePopover}
+                                />
                             )}
+                            <SharedMemberPopover
+                                anchorEl={sharedMemberPopoverState?.anchorEl ?? null}
+                                memberName={sharedMemberPopoverState?.memberName ?? ''}
+                                peers={sharedMemberPopoverState?.peers ?? []}
+                                sceneLabelById={effectiveSceneLabelById}
+                                onSelectPeer={(peer) => {
+                                    onNodeClick?.(peer.node);
+                                }}
+                                onCopyMemberName={() => {
+                                    if (!sharedMemberPopoverState) return;
+                                    copyWithFeedback(`member:${sharedMemberPopoverState.memberName}`, sharedMemberPopoverState.memberName, {
+                                        event: 'Member Name Copied',
+                                        params: { node_id: node.id, member: sharedMemberPopoverState.memberName },
+                                    });
+                                }}
+                                onClose={() => setSharedMemberPopoverState(null)}
+                            />
 
                             {(() => {
                                 const filteredNotableArtists = getFilteredNotableArtists(details, node, isLabelNode);
@@ -5882,8 +5656,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         };
     }, []);
     const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
-    const [zineHoveredSpotlightMarkerId, setZineHoveredSpotlightMarkerId] = useState<string | null>(null);
-    const [zinePinnedSpotlight, setZinePinnedSpotlight] = useState<{ markerId: string; sourceNodeId: string } | null>(null);
+    const [zineSoloMarkerId, setZineSoloMarkerId] = useState<string | null>(null);
+    const [zineInkPopoverState, setZineInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
     const zineViewportTier = useZineViewportTier(isSmallScreen);
 
     const activeUserMarkers = useMemo(
@@ -5891,73 +5665,89 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         [userTaste]
     );
 
-    const effectiveZineSpotlightMarkerId =
-        zineHoveredSpotlightMarkerId ?? zinePinnedSpotlight?.markerId ?? null;
+    const effectiveZineSpotlightMarkerId = zineSoloMarkerId;
 
     useEffect(() => {
         if (!isMagazineViewOpen) {
-            setZineHoveredSpotlightMarkerId(null);
-            setZinePinnedSpotlight(null);
+            setZineSoloMarkerId(null);
+            setZineInkPopoverState(null);
         }
     }, [isMagazineViewOpen]);
 
     useEffect(() => {
         const activeIds = new Set(activeUserMarkers.map((p) => p.id));
-        setZineHoveredSpotlightMarkerId((prev) => (prev && activeIds.has(prev) ? prev : null));
-        setZinePinnedSpotlight((prev) => (prev && activeIds.has(prev.markerId) ? prev : null));
+        setZineSoloMarkerId((prev) => (prev && activeIds.has(prev) ? prev : null));
+        setZineInkPopoverState((prev) => {
+            if (!prev) return null;
+            const remaining = prev.markers.filter((m) => activeIds.has(m.id));
+            return remaining.length > 0 ? { ...prev, markers: remaining } : null;
+        });
     }, [activeUserMarkers]);
 
-    useEffect(() => {
-        if (!isMagazineViewOpen || !zinePinnedSpotlight) return;
+    const handleZineClearSolo = useCallback(() => {
+        setZineSoloMarkerId(null);
+        setZineInkPopoverState(null);
+    }, []);
 
-        const handlePointerDownOutside = (event: PointerEvent | MouseEvent | TouchEvent) => {
-            const target = event.target as Element | null;
-            if (target && typeof target.closest === 'function' && target.closest('[data-marker-meter-container="true"]')) {
+    const handleZineClosePopover = useCallback(() => {
+        setZineInkPopoverState(null);
+    }, []);
+
+    const handleZineSelectMarker = useCallback((markerId: string) => {
+        setZineSoloMarkerId((prev) => (prev === markerId ? null : markerId));
+    }, []);
+
+    const handleZineMarkerInkActivate = useCallback(
+        (payload: MarkerInkActivatePayload) => {
+            if (payload.markers.length === 1) {
+                const targetId = payload.markers[0].id;
+                if (zineSoloMarkerId === targetId) {
+                    setZineSoloMarkerId(null);
+                    setZineInkPopoverState(null);
+                } else {
+                    setZineSoloMarkerId(targetId);
+                    setZineInkPopoverState(payload);
+                }
                 return;
             }
-            setZinePinnedSpotlight(null);
-            setZineHoveredSpotlightMarkerId(null);
-        };
+            setZineInkPopoverState((prev) =>
+                prev && prev.anchorEl === payload.anchorEl ? null : payload
+            );
+        },
+        [zineSoloMarkerId]
+    );
 
-        const handleEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setZinePinnedSpotlight(null);
-                setZineHoveredSpotlightMarkerId(null);
-            }
-        };
-
-        document.addEventListener('pointerdown', handlePointerDownOutside, true);
-        document.addEventListener('keydown', handleEscape);
-        return () => {
-            document.removeEventListener('pointerdown', handlePointerDownOutside, true);
-            document.removeEventListener('keydown', handleEscape);
-        };
-    }, [isMagazineViewOpen, zinePinnedSpotlight]);
+    useMarkerSoloDismissal(
+        isMagazineViewOpen && Boolean(zineSoloMarkerId || zineInkPopoverState),
+        handleZineClearSolo
+    );
 
     const zineMarkerProseRules = useMemo(
         () => buildMarkerProseRules(activeUserMarkers),
         [activeUserMarkers]
     );
 
-    const handleZineHoverSpotlight = useCallback((markerId: string | null) => {
-        setZineHoveredSpotlightMarkerId(markerId);
-    }, []);
+    const boardSharedMembersIndex = useMemo(
+        () =>
+            computeBoardSharedMembersIndex({
+                nodes: graphData?.nodes || [],
+                detailsCache,
+                scenes,
+                activeSceneId,
+            }),
+        [graphData?.nodes, detailsCache, scenes, activeSceneId]
+    );
 
-    const handleZineTogglePinSpotlight = useCallback((markerId: string, sourceNodeId: string) => {
-        setZinePinnedSpotlight((prev) => {
-            const isUnpinning = prev?.markerId === markerId && prev?.sourceNodeId === sourceNodeId;
-            if (isUnpinning) {
-                setZineHoveredSpotlightMarkerId(null);
-                return null;
-            }
-            return { markerId, sourceNodeId };
-        });
-    }, []);
-
-    const handleZineClearSpotlightIfMatch = useCallback((markerId: string) => {
-        setZinePinnedSpotlight((prev) => (prev?.markerId === markerId ? null : prev));
-        setZineHoveredSpotlightMarkerId((prev) => (prev === markerId ? null : prev));
-    }, []);
+    const sharedMemberSceneLabelById = useMemo(() => {
+        const map = new Map<string, string>();
+        if (Array.isArray(scenes) && scenes.length >= 2) {
+            scenes.forEach((s, idx) => {
+                const sId = (s.sceneId || s.id || '').toLowerCase();
+                if (sId) map.set(sId, `S${typeof s.sceneIndex === 'number' ? s.sceneIndex + 1 : idx + 1}`);
+            });
+        }
+        return map;
+    }, [scenes]);
 
     const effectiveGravityRootOverrides = onSelectGravityRootOverride
         ? (gravityRootOverrides || EMPTY_GRAVITY_OVERRIDES)
@@ -9059,6 +8849,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         )}
                         <MarkerAnnotationSurface
                             spotlightMarkerId={isMagazineViewOpen ? effectiveZineSpotlightMarkerId : null}
+                            onMarkerInkActivate={isMagazineViewOpen ? handleZineMarkerInkActivate : undefined}
                             testId={isMagazineViewOpen ? 'zine-marker-surface' : undefined}
                             className={isMagazineViewOpen ? undefined : 'h-full'}
                         >
@@ -9761,10 +9552,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     activeFilters={activeFilters}
                                                     isEditingZine={isMagazineViewOpen ? isEditingZine : false}
                                                     zineSpotlightMarkerId={isMagazineViewOpen ? effectiveZineSpotlightMarkerId : null}
-                                                    zinePinnedSpotlightMarkerId={isMagazineViewOpen && zinePinnedSpotlight?.sourceNodeId === node.id ? zinePinnedSpotlight.markerId : null}
-                                                    onZineHoverSpotlight={isMagazineViewOpen ? handleZineHoverSpotlight : undefined}
-                                                    onZineTogglePinSpotlight={isMagazineViewOpen ? handleZineTogglePinSpotlight : undefined}
-                                                    onZineClearSpotlightIfMatch={isMagazineViewOpen ? handleZineClearSpotlightIfMatch : undefined}
+                                                    boardSharedMembersIndex={boardSharedMembersIndex}
+                                                    sharedMemberSceneLabelById={sharedMemberSceneLabelById}
                                                     onSwapArtistArtwork={onSwapArtistArtwork}
                                                 />
                                             </div>
@@ -9774,6 +9563,16 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             )}
                         </div>
                         </MarkerAnnotationSurface>
+                        {isMagazineViewOpen && (
+                            <MarkerInkPopover
+                                anchorEl={zineInkPopoverState?.anchorEl ?? null}
+                                markers={zineInkPopoverState?.markers ?? []}
+                                spotlightMarkerId={effectiveZineSpotlightMarkerId}
+                                onSelectMarker={handleZineSelectMarker}
+                                onClearSolo={handleZineClearSolo}
+                                onClosePopover={handleZineClosePopover}
+                            />
+                        )}
                         {!isMagazineViewOpen && error && activeNodes.length === 0 && (
                             <div className="absolute inset-0 flex items-center justify-center p-8 text-center bg-zinc-900/50 backdrop-blur-sm z-50">
                                 <p className="text-red-400 text-sm">{error}</p>

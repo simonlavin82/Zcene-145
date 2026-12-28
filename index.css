@@ -285,24 +285,24 @@
 }
 
 [data-marker-spotlight] .zcene-marker-stroke[data-marker-dimmed="true"] {
-  opacity: 0.16 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 [data-marker-spotlight] .zcene-marker-stroke[data-marker-highlighted="true"] {
   opacity: 1 !important;
 }
 
-.zcene-marker-row {
-  transition: opacity 150ms ease;
+[data-marker-interactive="true"] {
+  cursor: pointer;
 }
 
-.zcene-marker-row[data-marker-row-dimmed="true"] {
-  opacity: 0.4;
+[data-marker-interactive="true"]:hover .zcene-marker-stroke:not([data-marker-dimmed="true"]) {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zcene-marker-stroke,
-  .zcene-marker-row {
+  .zcene-marker-stroke {
     transition: none !important;
   }
 }
@@ -593,29 +593,11 @@
       page-break-inside: avoid;
     }
 
-    /* Preserve solid Marker bar fills in Zine PDF export despite root economy setting */
-    .zine-print-marker-bar {
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-
-    .zine-print-root .zine-print-marker-bar[data-matched="true"] {
-      background-color: var(--marker-ink-print) !important;
-      border-color: var(--marker-ink-print) !important;
-    }
-
-    .zine-print-root .zine-print-marker-hit-count {
-      color: var(--marker-ink-print) !important;
-    }
-
+    /* Preserve Marker chip dots inside Zine PDF export despite root economy setting */
     .zine-print-root .zcene-marker-chip-dot {
       background-color: var(--marker-ink-print) !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
-    }
-
-    .zine-print-root .zcene-marker-row {
-      opacity: 1 !important;
     }
 
     /* Switch hand-drawn Marker SVG strokes to white-paper print ink inside Zine PDF export */

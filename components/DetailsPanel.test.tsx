@@ -895,23 +895,31 @@ describe('DetailsPanel', () => {
             </div>
         );
 
-        // Initially on mobile view, criteria tooltip (e.g. '2001+') is not rendered
-        expect(screen.queryByText('2001+')).not.toBeInTheDocument();
+        // Initially on mobile view, MarkerInkPopover is not rendered and legacy bar meter is absent
+        expect(screen.queryByTestId('markers-meter-section')).toBeNull();
+        expect(screen.queryByTestId('marker-ink-popover')).not.toBeInTheDocument();
 
-        // Tap the marker breakdown bar to expand
-        const styleBar = screen.getByLabelText('Rock marker breakdown');
-        fireEvent.click(styleBar);
+        // Tap the matched Genre ink loop directly to solo and show the popover
+        const genreLoop = screen.getByTestId('metadata-loop-genre');
+        fireEvent.click(genreLoop);
 
-        // Tooltip label '2001+' should now be rendered
-        expect(await screen.findByText('2001+')).toBeInTheDocument();
+        // Popover showing the matching Marker name should now be rendered
+        expect(await screen.findByTestId('marker-ink-popover')).toBeInTheDocument();
+        expect(screen.getByText('Rock')).toBeInTheDocument();
 
-        // Tap outside element
+        // Touch-scroll (pointerdown -> pointermove > 8px -> pointerup) must NOT dismiss
         const outsideElement = screen.getByTestId('outside-element');
-        fireEvent.pointerDown(outsideElement);
+        fireEvent.pointerDown(outsideElement, { pointerId: 1, clientX: 20, clientY: 20 });
+        fireEvent.pointerMove(outsideElement, { pointerId: 1, clientX: 20, clientY: 60 });
+        fireEvent.pointerUp(outsideElement, { pointerId: 1, clientX: 20, clientY: 60 });
+        expect(screen.getByTestId('marker-ink-popover')).toBeInTheDocument();
 
-        // Tooltip should be collapsed/removed
+        // Explicit tap outside element dismisses popover and solo focus
+        fireEvent.pointerDown(outsideElement, { pointerId: 2, clientX: 20, clientY: 20 });
+        fireEvent.pointerUp(outsideElement, { pointerId: 2, clientX: 21, clientY: 21 });
+
         await waitFor(() => {
-            expect(screen.queryByText('2001+')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('marker-ink-popover')).not.toBeInTheDocument();
         });
     });
 
@@ -981,13 +989,12 @@ describe('DetailsPanel', () => {
                 />
             );
 
-            // Nails profile has 5 active criteria (Label, Genre, Style, Origin, Founded).
-            // Even though recommendationReason contains "aggressive", canonical style is "Melodic".
-            // Therefore, Nails must receive 0/5 Hits (NOT 1/5 Hits).
-            expect(await screen.findByText('0/5 Hits')).toBeInTheDocument();
-
-            // Melodic profile has 1 active criterion (Style: Melodic) and must match the canonical style.
-            expect(await screen.findByText('1/1 Hits')).toBeInTheDocument();
+            // Nails profile has canonical Style "Aggressive", while this node's canonical style is "Melodic".
+            // Even though recommendationReason contains "aggressive", Melodic Only matches and Nails does NOT.
+            const styleLoop = await screen.findByTestId('metadata-loop-style');
+            expect(styleLoop).toHaveAttribute('data-marker-names', 'Melodic Only');
+            expect(styleLoop).toHaveAttribute('data-visible-strokes', '1');
+            expect(screen.queryByTestId('markers-meter-section')).toBeNull();
         });
 
         it('falls back cleanly to checking genre, summary, and recommendationReason for legacy unhydrated nodes where details.details.style is undefined', async () => {
@@ -1043,8 +1050,12 @@ describe('DetailsPanel', () => {
                 />
             );
 
-            // Because style is undefined on the legacy node, the fallback activates and matches "aggressive" in recommendationReason.
-            expect(await screen.findByText('1/1 Hits')).toBeInTheDocument();
+            // Because style is undefined on the legacy node, the fallback activates and underlines "aggressive" in the quote/bio.
+            await waitFor(() => {
+                const quoteEl = screen.getByTestId('curator-summary-quote');
+                expect(quoteEl.querySelector('[data-marker-annotation="underline"]')).not.toBeNull();
+            });
+            expect(screen.queryByTestId('markers-meter-section')).toBeNull();
         });
     });
 

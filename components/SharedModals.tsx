@@ -338,7 +338,8 @@ export const MyTasteDialog: React.FC<{
       style: '',
       favoriteOrigin: '',
       eraMin: null,
-      eraMax: null
+      eraMax: null,
+      keywords: ''
     };
     setProfiles([...profiles, newProfile]);
     setActiveTabId(newProfile.id);
@@ -370,6 +371,7 @@ export const MyTasteDialog: React.FC<{
           favoriteGenre: clampText((p.favoriteGenre ?? '').trim(), INPUT_LIMITS.FILTER_TERM).trim(),
           style: clampText((p.style ?? '').trim(), INPUT_LIMITS.FILTER_TERM).trim(),
           favoriteOrigin: clampText((p.favoriteOrigin ?? '').trim(), INPUT_LIMITS.FILTER_TERM).trim(),
+          keywords: clampText((p.keywords ?? '').trim(), INPUT_LIMITS.MARKER_KEYWORDS).trim(),
         };
       });
       setProfiles(normalizedProfiles);
@@ -806,6 +808,34 @@ export const MyTasteDialog: React.FC<{
                   </div>
                 );
               })()}
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="marker-keywords-input"
+                    className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest"
+                  >
+                    Keywords
+                  </label>
+                  <span className="text-[10px] font-mono text-zinc-500">
+                    {(activeProfile.keywords ?? '').length}/{INPUT_LIMITS.MARKER_KEYWORDS}
+                  </span>
+                </div>
+                <input
+                  id="marker-keywords-input"
+                  data-testid="marker-keywords-input"
+                  autoComplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  type="text"
+                  maxLength={INPUT_LIMITS.MARKER_KEYWORDS}
+                  aria-label="Keywords"
+                  placeholder="Comma-separated names or terms (e.g. Thom Yorke, Nigel Godrich)..."
+                  value={activeProfile.keywords ?? ''}
+                  onChange={(e) => updateProfile('keywords', e.target.value)}
+                  className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200"
+                />
+              </div>
             </>
           )}
         </div>

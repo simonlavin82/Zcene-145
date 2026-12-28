@@ -29,13 +29,23 @@ export {
   MARKER_LOOP_PATHS,
   MARKER_UNDERLINE_PATHS,
   MAX_VISIBLE_MARKER_STROKES,
+  selectVisibleMarkers,
 } from './MarkerAnnotation';
 export type {
   MarkerAnnotationLayer,
+  MarkerInkActivatePayload,
   MarkerAnnotationSurfaceProps,
   MarkerLoopProps,
   MarkerUnderlineProps,
 } from './MarkerAnnotation';
+export {
+  MarkerInkPopover,
+  useMarkerSoloDismissal,
+  MARKER_TAP_MOVE_THRESHOLD_PX,
+} from './MarkerInkPopover';
+export type { MarkerInkPopoverProps } from './MarkerInkPopover';
+export { SharedMemberPopover } from './SharedMemberPopover';
+export type { SharedMemberPopoverProps } from './SharedMemberPopover';
 
 // --- Layout Primitives & Sizings ---
 

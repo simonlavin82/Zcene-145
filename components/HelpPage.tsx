@@ -323,27 +323,22 @@ const DeepCutMock = () => (
             </div>
         </div>
 
-        {/* Relocated 5-Bar Markers Meter */}
+        {/* Organic Markers Ink & Shared Member Preview */}
         <div className="p-3 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
             <div className="flex items-center justify-between text-[11px]">
                 <span className="text-zinc-300 font-medium flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#a855f7]"></span>
-                    90s Emo Core
+                    <span className="w-2 h-2 rounded-full bg-[#c084fc]"></span>
+                    Tap any ink mark to solo
                 </span>
-                <span className="font-mono text-primary font-semibold">4/5 Hits</span>
+                <span className="text-[10px] font-mono text-zinc-500">90s Emo Core</span>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
-                {['Label', 'Genre', 'Style', 'Origin', 'Era'].map((crit, idx) => (
-                    <div key={crit} className="space-y-1">
-                        <div
-                            className={`h-1.5 border ${idx < 4
-                                    ? 'bg-[#a855f7] border-[#a855f7]'
-                                    : 'bg-transparent border-zinc-600 border-dashed'
-                                }`}
-                        />
-                        <span className="block text-[9px] text-zinc-500 text-center">{crit}</span>
-                    </div>
-                ))}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-200 pt-0.5">
+                <span className="px-2 py-0.5 rounded-full border border-[#c084fc]/80">Emo</span>
+                <span className="px-2 py-0.5 rounded-full border border-[#c084fc]/80">1993</span>
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary">
+                    <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
+                    The Get Up Kids
+                </span>
             </div>
         </div>
 
@@ -442,7 +437,7 @@ const MyStackMock = () => (
                 </div>
                 <div className="min-w-0">
                     <p className="text-xs font-medium text-white truncate">Markers (up to 5)</p>
-                    <p className="text-[10px] text-zinc-500 truncate">Label • Genre • Style • Origin • Era</p>
+                    <p className="text-[10px] text-zinc-500 truncate">Label • Genre • Style • Origin • Era • Keywords</p>
                 </div>
             </div>
             <Pill tone="success" variant="outlined" size="sm">
@@ -879,10 +874,10 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
                                             <span className="material-symbols-outlined !text-lg text-primary">stylus_highlighter</span>
-                                            Markers, Pin &amp; One-Tap Copy
+                                            Markers, Shared Members &amp; Pin
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Seated right below the metadata grid, your active <strong>Markers</strong> score <strong>Hits</strong> across Label, Genre, Style, Origin, and Era while keeping metadata text neutral, framing matched artist and record label tokens (including founded years) with subtle hand-drawn pen loops. Hover a Marker row on desktop to preview its marks, or click/tap it to lock the spotlight while dimming other rows. Click the highlighter icon to save an artist&apos;s attributes as a Marker, use <strong>Pin</strong> to keep a card anchored while browsing, or tap any artist title, band member, or album row to copy it straight to your clipboard.
+                                            Active <strong>Markers</strong> draw directly on card text with zero bar clutter: subtle hand-drawn loops circle matching metadata (including Label families and founded years) while fineliner underlines highlight matching terms in pull-quotes, bios, <strong>Members</strong> (keywords), and Zine essays. Tap any circled or underlined mark to inspect overlaps or solo that Marker (hiding all other strokes); drag-scrolling on mobile never drops focus. Inside <strong>Members</strong>, musicians who also appear in other artists on your Zcene automatically earn a gold jump chip, even when zero Markers are active. Click the highlighter icon to save an artist as a Marker, use <strong>Pin</strong> to anchor a card, or tap any name or album row to copy it.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -1023,7 +1018,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <ul className="space-y-5">
                                     <li className="flex items-start gap-4">
                                         <span className="material-symbols-outlined text-primary !text-[20px] flex-shrink-0 mt-0.5">stylus_highlighter</span>
-                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Markers (up to 5):</strong> Open <strong>Markers</strong> in the header (or the mobile overflow menu) to create, toggle, or delete up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin (with smart country-level alias matching), and Era (seeded to a centered ±5 year window when added from an artist). Active Markers score every artist in Deep Cuts with 5-bar compatibility hits, circle individual matching metadata values (including Record Label metadata and founded years) with hand-drawn pen loops, and add understated first-occurrence fineliner underlines inside artist bios, label bios, and Zine essays. Hover or click/tap any Marker bar to spotlight it across the entire Zine.</p>
+                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Markers (up to 5):</strong> Open <strong>Markers</strong> in the header (or the mobile overflow menu) to create, toggle, or delete up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin (with smart country-level alias matching), Era (seeded to a centered ±5 year window when added from an artist), and open-ended comma-separated <strong>Keywords</strong> (e.g. a musician or producer name). Active Markers circle matching metadata values (including Record Label metadata and founded years) and add understated first-occurrence fineliner underlines across pull-quotes, bios, Members (keywords), and Zine essays. Tap any ink mark directly to inspect overlaps or solo that Marker across the card or entire Zine.</p>
                                     </li>
                                     <li className="flex items-start gap-4">
                                         <StackIcon className="!text-[20px] text-primary flex-shrink-0 mt-0.5" />

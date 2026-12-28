@@ -387,12 +387,13 @@ describe('v50.1 Lightweight Tier 1 Music Ontology & 3-Col Balancing', () => {
         />
       );
 
-      const receiptEl = screen.getByTestId('marker-lineage-receipt-m1');
-      expect(receiptEl).toBeTruthy();
-      expect(receiptEl.textContent).toContain('Shared member: Mike Kinsella');
-      expect(receiptEl.className).toContain('text-[10px]');
-      expect(receiptEl.className).not.toContain('text-[9px]');
-      expect(screen.getByText('Fueled By Ramen (via Atlantic)')).toBeTruthy();
+      // Legacy markers-meter-section bar & marker-lineage-receipt sub-row are removed;
+      // Label-family matching continues to circle Fueled By Ramen directly via MarkerLoop.
+      expect(screen.queryByTestId('markers-meter-section')).toBeNull();
+      expect(screen.queryByTestId('marker-lineage-receipt-m1')).toBeNull();
+      const labelLoop = screen.getByTestId('metadata-loop-label');
+      expect(labelLoop).toHaveAttribute('data-marker-annotation', 'loop');
+      expect(labelLoop).toHaveAttribute('data-marker-names', 'Atlantic Emo');
     });
 
     it('keeps legacy Marker rows clean with zero micro-receipt bloat when no lineage hit exists', () => {

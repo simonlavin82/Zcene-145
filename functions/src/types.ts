@@ -572,8 +572,12 @@ export interface TasteProfile {
   favoriteOrigin: string;
   eraMin: number | null;
   eraMax: number | null;
+  keywords?: string;
+  /** @deprecated Legacy implicit lineage field retained for backward-compatible reads of saved Firestore docs. */
   seedArtistId?: string;
+  /** @deprecated Legacy implicit lineage field retained for backward-compatible reads of saved Firestore docs. */
   lineageMembers?: Array<{ slug: string; name: string }>;
+  /** @deprecated Legacy implicit lineage field retained for backward-compatible reads of saved Firestore docs. */
   lineageProducers?: Array<{ slug: string; name: string }>;
 }
 

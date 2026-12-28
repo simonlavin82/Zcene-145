@@ -49,6 +49,7 @@ import {
   formatOntologyReceiptsForPrompt,
   evaluateMarkerOntologyMatch,
 } from '../shared/ontology';
+import { escapeMarkerRegex, parseMarkerKeywords } from '../shared/markerAnnotation';
 import {
   normalizeArtistId,
   normalizeLabelId,
@@ -1287,17 +1288,39 @@ export function evaluateEntityMarkers(
       }
     }
 
+    const keywordTerms = parseMarkerKeywords(profile.keywords);
+    if (keywordTerms.length > 0) {
+      totalActive += 1;
+      const membersText = Array.isArray(details?.members)
+        ? details.members
+            .map((m) => (typeof m === 'string' ? m : (m as any)?.name || ''))
+            .join(' ')
+        : '';
+      const haystack = [
+        details?.summary || '',
+        details?.recommendationReason || '',
+        membersText,
+      ].join('\n');
+      const matchedKw = keywordTerms.filter((term) => {
+        try {
+          const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeMarkerRegex(term)}(?![\\p{L}\\p{N}_])`, 'iu');
+          return re.test(haystack);
+        } catch {
+          return false;
+        }
+      });
+      if (matchedKw.length > 0) {
+        matchedCriteria.push(`Keywords (${matchedKw.slice(0, 2).join(', ')})`);
+      }
+    }
+
     return {
       profileName: profile.name,
       matches: matchedCriteria.length,
       totalActive,
       matchedCriteria,
       labelFamilyTooltip: ontologyMatch.labelMatch.isFamilyMatch ? ontologyMatch.labelMatch.tooltip : undefined,
-      lineageHits: ontologyMatch.lineageHits.map((h) => ({
-        label: h.label,
-        viaName: h.viaName,
-        type: h.type,
-      })),
+      lineageHits: [],
     };
   });
 }

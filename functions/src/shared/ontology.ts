@@ -1218,3 +1218,188 @@ export function evaluateMarkerOntologyMatch(
     lineageHits,
   };
 }
+
+export interface BoardSharedMemberArtistPeer {
+  canonicalId: string;
+  displayName: string;
+  node: any;
+  sceneIds: string[];
+}
+
+export interface BoardSharedMembersIndex {
+  getSharedPeersForMember: (
+    currentArtistId: string,
+    rawMemberEntry: string
+  ) => BoardSharedMemberArtistPeer[];
+}
+
+export interface ComputeBoardSharedMembersIndexParams {
+  nodes: any[];
+  detailsCache: Map<string, any> | Record<string, any> | [string, any][] | null | undefined;
+  scenes?: any[];
+  activeSceneId?: string;
+}
+
+/**
+ * Computes a deterministic, board-level index mapping each normalized band member
+ * slug to the distinct on-board artist nodes sharing that musician.
+ *
+ * Works independently of Markers ($0.00 AI cost, zero Firestore writes), reuses
+ * all anti-homonym and 55-year era-span guards, collapses multi-scene identity
+ * twins into a single navigable peer (preferring activeSceneId), and excludes self.
+ */
+export function computeBoardSharedMembersIndex(
+  params: ComputeBoardSharedMembersIndexParams
+): BoardSharedMembersIndex {
+  const { nodes = [], detailsCache, scenes = [], activeSceneId } = params;
+  const preferredSceneId = activeSceneId ? activeSceneId.trim().toLowerCase() : null;
+  const lookup = buildLookupMapFromDetailsCache(detailsCache);
+
+  interface IndexedBoardArtist {
+    canonicalId: string;
+    bareId: string;
+    displayName: string;
+    type: 'artist';
+    node: any;
+    nodeSceneId: string | null;
+    foundedYear: number | null;
+    sceneIds: Set<string>;
+    memberSlugs: Set<string>;
+  }
+
+  const artistMap = new Map<string, IndexedBoardArtist>();
+
+  const registerArtistNode = (node: any, fallbackSceneId?: string, allowPrimaryNode = true) => {
+    if (!node) return;
+    const rawType = String(node.type || '').toLowerCase();
+    if (rawType !== 'artist') return;
+
+    const rawCanon = stripSceneNamespaceLocal(String(node.canonicalId || node.id || ''));
+    if (!rawCanon) return;
+    const normId = toAsciiSlug(rawCanon);
+    if (!normId) return;
+
+    const sceneId = extractNodeSceneId(node, fallbackSceneId);
+    const existing = artistMap.get(normId);
+
+    if (existing) {
+      if (sceneId) existing.sceneIds.add(sceneId);
+      if (
+        allowPrimaryNode &&
+        preferredSceneId &&
+        sceneId === preferredSceneId &&
+        existing.nodeSceneId !== preferredSceneId
+      ) {
+        existing.node = node;
+        existing.nodeSceneId = sceneId;
+      }
+      return;
+    }
+
+    const rawDisplay =
+      (typeof node.label === 'string' && node.label.trim()) ||
+      titleCaseFromSlug(stripCountrySlug(normId));
+    const details = resolveEntityDetails(lookup, rawCanon, rawDisplay, 'artist');
+    const displayName =
+      (typeof details?.details?.artist === 'string' && details.details.artist.trim()) ||
+      rawDisplay;
+    const memberMap = buildPersonSlugToNameMap(details?.members, details?.memberSlugs);
+    const memberSlugs = new Set<string>();
+    memberMap.forEach((_name, slug) => {
+      if (isCrossEntityMatchablePersonSlug(slug)) {
+        memberSlugs.add(slug);
+      }
+    });
+
+    const sceneIds = new Set<string>();
+    if (sceneId) sceneIds.add(sceneId);
+
+    artistMap.set(normId, {
+      canonicalId: normId,
+      bareId: stripCountrySlug(normId),
+      displayName,
+      type: 'artist',
+      node,
+      nodeSceneId: sceneId,
+      foundedYear: parseFoundedYear(details),
+      sceneIds,
+      memberSlugs,
+    });
+  };
+
+  for (const n of nodes || []) {
+    registerArtistNode(n, undefined, true);
+  }
+  for (const scene of scenes || []) {
+    const sId = scene?.sceneId || scene?.id;
+    const sNodes = scene?.graphData?.nodes;
+    if (Array.isArray(sNodes)) {
+      for (const n of sNodes) {
+        registerArtistNode(n, sId, false);
+      }
+    }
+  }
+
+  const slugIndex = new Map<string, IndexedBoardArtist[]>();
+  artistMap.forEach((artist) => {
+    artist.memberSlugs.forEach((slug) => {
+      const bucket = slugIndex.get(slug);
+      if (bucket) {
+        bucket.push(artist);
+      } else {
+        slugIndex.set(slug, [artist]);
+      }
+    });
+  });
+
+  const getSharedPeersForMember = (
+    currentArtistId: string,
+    rawMemberEntry: string
+  ): BoardSharedMemberArtistPeer[] => {
+    if (!currentArtistId || !rawMemberEntry) return [];
+    const personSlug = normalizePersonSlug(rawMemberEntry);
+    if (!personSlug || !isCrossEntityMatchablePersonSlug(personSlug)) return [];
+
+    const bucket = slugIndex.get(personSlug);
+    if (!bucket || bucket.length < 2) return [];
+
+    const cleanCurrent = stripSceneNamespaceLocal(currentArtistId);
+    const currentNormId = toAsciiSlug(cleanCurrent);
+    if (!currentNormId) return [];
+    const currentEntry = artistMap.get(currentNormId);
+    const currentComparable = {
+      canonicalId: currentEntry?.canonicalId || currentNormId,
+      bareId: currentEntry?.bareId || stripCountrySlug(currentNormId),
+      type: 'artist' as const,
+    };
+    const currentDetails = currentEntry
+      ? null
+      : resolveEntityDetails(lookup, cleanCurrent, '', 'artist');
+    const currentFoundedYear = currentEntry?.foundedYear ?? parseFoundedYear(currentDetails);
+
+    const peers: BoardSharedMemberArtistPeer[] = [];
+    for (const candidate of bucket) {
+      if (!areDistinctEntities(currentComparable, candidate)) continue;
+      if (!passesEraSpanGuard(currentFoundedYear, candidate.foundedYear)) continue;
+      peers.push({
+        canonicalId: candidate.canonicalId,
+        displayName: candidate.displayName,
+        node: candidate.node,
+        sceneIds: Array.from(candidate.sceneIds).sort(),
+      });
+    }
+
+    peers.sort((a, b) => {
+      if (preferredSceneId) {
+        const aInActive = a.sceneIds.includes(preferredSceneId);
+        const bInActive = b.sceneIds.includes(preferredSceneId);
+        if (aInActive !== bInActive) return aInActive ? -1 : 1;
+      }
+      return a.displayName.localeCompare(b.displayName);
+    });
+
+    return peers;
+  };
+
+  return { getSharedPeersForMember };
+}

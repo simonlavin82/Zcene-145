@@ -70,6 +70,7 @@ exports.isCrossoverSceneOnBoard = isCrossoverSceneOnBoard;
 exports.isAutoBridgeSceneForPricing = isAutoBridgeSceneForPricing;
 exports.computeBatchScenesTokenCost = computeBatchScenesTokenCost;
 exports.computeDefaultDimmedCrossoverSceneIds = computeDefaultDimmedCrossoverSceneIds;
+exports.resolveProjectBookendCoverUrls = resolveProjectBookendCoverUrls;
 const isoCountries_1 = require("./isoCountries");
 const labelNormalization_1 = require("./labelNormalization");
 Object.defineProperty(exports, "CANONICAL_LABEL_SLUG_ALIASES", { enumerable: true, get: function () { return labelNormalization_1.CANONICAL_LABEL_SLUG_ALIASES; } });
@@ -4535,5 +4536,320 @@ function computeDefaultDimmedCrossoverSceneIds(scenes, sceneDuplicateMap) {
         .filter(({ scene, sceneKey }) => (sceneDuplicateMap.get(sceneKey)?.duplicateArtistIds.size ?? 0) > 0 &&
         isCrossoverSceneOnBoard(scene, curatedScenes))
         .map(({ sceneKey }) => sceneKey);
+}
+/**
+ * Resolves cover artwork URLs for Crate cards and OG cards using the strict Bookend Artwork Rule:
+ * - Single-scene (<= 1 core scene): Root 1 (if single-root) or Root 1 + Root 2 (if multi-root).
+ *   Never hunts past index 1 for Root 3+.
+ * - Multi-scene (>= 2 core scenes, excluding Bridge Scenes and empty 0-root drafts):
+ *   First core scene's Root 1 + Last core scene's Root 1.
+ * - Strictly no substitute root/scene fallback if a bookend image is missing.
+ * - Deduplicates only when both resolved bookend URLs are literally identical.
+ */
+function resolveProjectBookendCoverUrls(params) {
+    const { scenes, seedArtists, seedArtistIds, seedImageUrls, seedImageUrl, detailsCache, graphData, } = params || {};
+    const sanitizeArtworkUrl = (raw) => {
+        if (typeof raw !== 'string')
+            return null;
+        const trimmed = raw.trim();
+        if (!trimmed || trimmed === 'not-found')
+            return null;
+        return trimmed;
+    };
+    const finalizeCoverUrls = (urls) => {
+        const valid = urls.filter((u) => Boolean(u));
+        if (valid.length >= 2 && valid[0] === valid[1]) {
+            return [valid[0]];
+        }
+        return valid.slice(0, 2);
+    };
+    const parsedScenes = typeof scenes === 'string' ? parseProjectScenes(scenes) : Array.isArray(scenes) ? scenes : [];
+    const sortedScenes = [...parsedScenes]
+        .map((scene, idx) => ({
+        scene,
+        sortIdx: typeof scene?.sceneIndex === 'number' && Number.isFinite(scene.sceneIndex)
+            ? scene.sceneIndex
+            : idx,
+        origIdx: idx,
+    }))
+        .sort((a, b) => a.sortIdx - b.sortIdx || a.origIdx - b.origIdx)
+        .map((entry) => entry.scene);
+    const hasSceneRoots = (scene) => {
+        if (!scene)
+            return false;
+        if (toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists).length > 0)
+            return true;
+        if (Array.isArray(scene.seedIds) && scene.seedIds.some((id) => Boolean(String(id || '').trim()))) {
+            return true;
+        }
+        if (Array.isArray(scene.seedArtistIds) && scene.seedArtistIds.some((id) => Boolean(String(id || '').trim()))) {
+            return true;
+        }
+        return false;
+    };
+    const isBridgeScene = (scene) => {
+        if (!scene)
+            return false;
+        if (scene.isAutoBridge === true || scene.isBridgeScene === true)
+            return true;
+        return isCrossoverSceneOnBoard(scene, sortedScenes);
+    };
+    const coreScenes = sortedScenes.filter((scene) => scene && !isBridgeScene(scene) && hasSceneRoots(scene));
+    // Lazy cache map so /crates stays O(1) when frozen seedImageUrls already align.
+    let cacheMapResolved = false;
+    let cacheMap = null;
+    const getCacheMap = () => {
+        if (cacheMapResolved)
+            return cacheMap;
+        cacheMapResolved = true;
+        if (!detailsCache) {
+            cacheMap = null;
+        }
+        else if (Array.isArray(detailsCache)) {
+            cacheMap = new Map(detailsCache);
+        }
+        else {
+            cacheMap = parseCacheMapHelper(detailsCache);
+        }
+        return cacheMap;
+    };
+    let parsedTopGraphNodes = null;
+    const getGraphNodes = (rawGraph) => {
+        if (!rawGraph)
+            return [];
+        if (typeof rawGraph === 'string') {
+            try {
+                const parsed = JSON.parse(rawGraph);
+                return Array.isArray(parsed?.nodes) ? parsed.nodes : [];
+            }
+            catch {
+                return [];
+            }
+        }
+        return Array.isArray(rawGraph?.nodes) ? rawGraph.nodes : [];
+    };
+    const getTopGraphNodes = () => {
+        if (parsedTopGraphNodes === null) {
+            parsedTopGraphNodes = getGraphNodes(graphData);
+        }
+        return parsedTopGraphNodes;
+    };
+    const flatSeedNames = toSeedArtistsArray(seedArtists);
+    const flatSeedIds = Array.isArray(seedArtistIds)
+        ? seedArtistIds.map((id) => stripSceneNamespace(String(id || '')).trim())
+        : [];
+    const hasAlignedSeedIds = Array.isArray(seedImageUrls) &&
+        flatSeedIds.length > 0 &&
+        seedImageUrls.length === flatSeedIds.length;
+    const hasAlignedSeedNames = Array.isArray(seedImageUrls) &&
+        flatSeedNames.length > 0 &&
+        seedImageUrls.length === flatSeedNames.length;
+    const extractSceneRootAt = (scene, rootIndex) => {
+        const names = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
+        const rawIds = Array.isArray(scene.seedIds) && scene.seedIds.length > 0
+            ? scene.seedIds
+            : Array.isArray(scene.seedArtistIds)
+                ? scene.seedArtistIds
+                : [];
+        const ids = rawIds.map((s) => stripSceneNamespace(String(s || '')).trim()).filter(Boolean);
+        if (rootIndex >= names.length && rootIndex >= ids.length)
+            return null;
+        const name = names[rootIndex] || ids[rootIndex] || '';
+        let canonicalId = '';
+        if (ids[rootIndex] && (!names[rootIndex] || isCanonicalSeedMatch(ids[rootIndex], [names[rootIndex]]))) {
+            canonicalId = ids[rootIndex];
+        }
+        else if (names[rootIndex]) {
+            canonicalId = ids.find((id) => isCanonicalSeedMatch(id, [names[rootIndex]])) || '';
+        }
+        return { name, canonicalId };
+    };
+    const findEntryImageInCache = (root) => {
+        const map = getCacheMap();
+        if (!map || map.size === 0)
+            return null;
+        const normCanonical = root.canonicalId ? normalizeCanonicalEntityId(root.canonicalId) : '';
+        const normName = root.name ? normalizeCanonicalEntityId(root.name) : '';
+        const bareName = normName ? normalizeCanonicalEntityId((0, isoCountries_1.stripCountrySlug)(normName)) : '';
+        const targetIso = (0, isoCountries_1.extractTrailingCountryIso)(root.canonicalId || root.name);
+        const extractEntryUrl = (entry) => sanitizeArtworkUrl(entry?.imageUrl || entry?.details?.imageUrl);
+        if (normCanonical) {
+            const exactCanonical = map.get(normCanonical) || map.get(root.canonicalId.toLowerCase());
+            if (exactCanonical) {
+                const url = extractEntryUrl(exactCanonical);
+                if (url)
+                    return url;
+            }
+        }
+        if (normName) {
+            const directKeys = [normName, root.name.toLowerCase(), bareName].filter(Boolean);
+            for (const key of directKeys) {
+                const keyIso = (0, isoCountries_1.extractTrailingCountryIso)(key);
+                if (targetIso && keyIso && !(0, isoCountries_1.areCountryIsosCompatible)(targetIso, keyIso))
+                    continue;
+                const entry = map.get(key);
+                if (entry) {
+                    const url = extractEntryUrl(entry);
+                    if (url)
+                        return url;
+                }
+            }
+        }
+        const bareTarget = bareName || (normCanonical ? normalizeCanonicalEntityId((0, isoCountries_1.stripCountrySlug)(normCanonical)) : '');
+        if (bareTarget) {
+            for (const [rawKey, entry] of map.entries()) {
+                const kStr = stripSceneNamespace(String(rawKey || '')).trim();
+                const kNorm = normalizeCanonicalEntityId(kStr);
+                if (!kNorm)
+                    continue;
+                const kIso = (0, isoCountries_1.extractTrailingCountryIso)(kStr);
+                if (targetIso && kIso && !(0, isoCountries_1.areCountryIsosCompatible)(targetIso, kIso))
+                    continue;
+                const kBare = normalizeCanonicalEntityId((0, isoCountries_1.stripCountrySlug)(kNorm));
+                if ((normCanonical && (kNorm === normCanonical || kNorm.startsWith(`${normCanonical}-`))) ||
+                    kBare === bareTarget ||
+                    kNorm.startsWith(`${bareTarget}-`)) {
+                    const url = extractEntryUrl(entry);
+                    if (url)
+                        return url;
+                }
+            }
+        }
+        return null;
+    };
+    const findImageInGraphNodes = (nodes, root) => {
+        if (!Array.isArray(nodes) || nodes.length === 0)
+            return null;
+        const normCanonical = root.canonicalId ? normalizeCanonicalEntityId(root.canonicalId) : '';
+        const targetIso = (0, isoCountries_1.extractTrailingCountryIso)(root.canonicalId || root.name);
+        const matchTarget = root.canonicalId || root.name;
+        const match = nodes.find((fn) => {
+            if (!fn)
+                return false;
+            const fnRawId = stripSceneNamespace(String(fn.canonicalId || fn.id || '')).trim();
+            const fnNormId = normalizeCanonicalEntityId(fnRawId);
+            const fnIso = (0, isoCountries_1.extractTrailingCountryIso)(fnRawId);
+            if (targetIso && fnIso && !(0, isoCountries_1.areCountryIsosCompatible)(targetIso, fnIso)) {
+                return false;
+            }
+            if (normCanonical && fnNormId === normCanonical) {
+                return true;
+            }
+            if (matchTarget && fnRawId && isCanonicalSeedMatch(fnRawId, [matchTarget])) {
+                return true;
+            }
+            if (root.name && fn.label && isCanonicalSeedMatch(String(fn.label), [root.name])) {
+                return true;
+            }
+            return false;
+        });
+        return match ? sanitizeArtworkUrl(match.imageUrl) : null;
+    };
+    const resolveExactRootUrl = (root, opts) => {
+        const normCanonical = root.canonicalId ? normalizeCanonicalEntityId(root.canonicalId) : '';
+        let matchedAlignedCanonicalSlot = false;
+        let matchedAlignedNameSlot = false;
+        // Priority 1: O(1) aligned seedArtistIds <-> seedImageUrls lookup
+        if (hasAlignedSeedIds && normCanonical && Array.isArray(seedImageUrls)) {
+            const start = opts.fromEnd ? flatSeedIds.length - 1 : 0;
+            const end = opts.fromEnd ? -1 : flatSeedIds.length;
+            const step = opts.fromEnd ? -1 : 1;
+            for (let i = start; i !== end; i += step) {
+                if (normalizeCanonicalEntityId(flatSeedIds[i]) === normCanonical) {
+                    matchedAlignedCanonicalSlot = true;
+                    const url = sanitizeArtworkUrl(seedImageUrls[i]);
+                    if (url)
+                        return url;
+                    break;
+                }
+            }
+        }
+        // Priority 2: Exact detailsCache lookup (immune to homonym name deduplication)
+        const cacheUrl = findEntryImageInCache(root);
+        if (cacheUrl)
+            return cacheUrl;
+        // Priority 3: Aligned flat seedArtists <-> seedImageUrls lookup (right-to-left scan for right bookend)
+        if (!matchedAlignedCanonicalSlot && hasAlignedSeedNames && Array.isArray(seedImageUrls)) {
+            const start = opts.fromEnd ? flatSeedNames.length - 1 : 0;
+            const end = opts.fromEnd ? -1 : flatSeedNames.length;
+            const step = opts.fromEnd ? -1 : 1;
+            for (let i = start; i !== end; i += step) {
+                const candidateName = flatSeedNames[i];
+                const isMatch = (root.canonicalId && isCanonicalSeedMatch(candidateName, [root.canonicalId])) ||
+                    (root.name && isCanonicalSeedMatch(candidateName, [root.name]));
+                if (isMatch) {
+                    matchedAlignedNameSlot = true;
+                    const url = sanitizeArtworkUrl(seedImageUrls[i]);
+                    if (url)
+                        return url;
+                    break;
+                }
+            }
+        }
+        // Priority 4: Exact-root graphData node lookup (scene graph first, then top-level)
+        if (opts.targetScene?.graphData) {
+            const sceneNodeUrl = findImageInGraphNodes(getGraphNodes(opts.targetScene.graphData), root);
+            if (sceneNodeUrl)
+                return sceneNodeUrl;
+        }
+        const topNodeUrl = findImageInGraphNodes(getTopGraphNodes(), root);
+        if (topNodeUrl)
+            return topNodeUrl;
+        // Priority 5: Legacy seedImageUrl (left bookend only, and ONLY when no aligned seedImageUrls slot existed for it;
+        // prevents substituting Root 2's URL stored in top-level seedImageUrl when Root 1 is explicitly null/'not-found')
+        if (opts.isLeftPrimary && !matchedAlignedCanonicalSlot && !matchedAlignedNameSlot) {
+            const legacyUrl = sanitizeArtworkUrl(seedImageUrl);
+            if (legacyUrl)
+                return legacyUrl;
+        }
+        return null;
+    };
+    // Branch A: Multi-scene (2+ core scenes) -> First core scene Root 1 + Last core scene Root 1
+    if (coreScenes.length >= 2) {
+        const firstCore = coreScenes[0];
+        const lastCore = coreScenes[coreScenes.length - 1];
+        const leftRoot = extractSceneRootAt(firstCore, 0);
+        const rightRoot = extractSceneRootAt(lastCore, 0);
+        const leftUrl = leftRoot
+            ? resolveExactRootUrl(leftRoot, { fromEnd: false, isLeftPrimary: true, targetScene: firstCore })
+            : null;
+        const rightUrl = rightRoot
+            ? resolveExactRootUrl(rightRoot, { fromEnd: true, isLeftPrimary: false, targetScene: lastCore })
+            : null;
+        return finalizeCoverUrls([leftUrl, rightUrl]);
+    }
+    // Branch B: Single-scene (<= 1 core scene) -> Root 1 (and Root 2 if multi-root); never hunt Root 3+
+    if (Array.isArray(seedImageUrls) && seedImageUrls.length > 0) {
+        const slot0 = sanitizeArtworkUrl(seedImageUrls[0]);
+        const slot1 = seedImageUrls.length >= 2 ? sanitizeArtworkUrl(seedImageUrls[1]) : null;
+        if (slot0 || slot1) {
+            return finalizeCoverUrls([slot0, slot1]);
+        }
+    }
+    const singleScene = coreScenes[0];
+    const singleRoots = [];
+    if (singleScene) {
+        const r0 = extractSceneRootAt(singleScene, 0);
+        const r1 = extractSceneRootAt(singleScene, 1);
+        if (r0)
+            singleRoots.push(r0);
+        if (r1)
+            singleRoots.push(r1);
+    }
+    else {
+        flatSeedNames.slice(0, 2).forEach((name, idx) => {
+            singleRoots.push({ name, canonicalId: flatSeedIds[idx] || '' });
+        });
+    }
+    if (singleRoots.length === 0) {
+        const legacyOnly = sanitizeArtworkUrl(seedImageUrl);
+        return legacyOnly ? [legacyOnly] : [];
+    }
+    const resolvedSingle = singleRoots.map((root, idx) => resolveExactRootUrl(root, {
+        fromEnd: false,
+        isLeftPrimary: idx === 0,
+        targetScene: singleScene,
+    }));
+    return finalizeCoverUrls(resolvedSingle);
 }
 //# sourceMappingURL=multiSceneUtils.js.map

@@ -4,7 +4,7 @@
  * Any proposed changes to layout, spacing, or component behavior must align with these specs
  * to ensure consistency across the Zcene application.
  */
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { View, Project } from '../types';
 import { computeLiveSceneDuplicateState } from '../shared/multiSceneUtils';
 import * as d3 from 'd3';
@@ -82,10 +82,13 @@ import {
   MarkerAnnotationSurface,
   MarkerLoop,
   MarkerUnderline,
+  MarkerInkPopover,
+  useMarkerSoloDismissal,
   MARKER_LOOP_PATHS,
   MARKER_UNDERLINE_PATHS,
   MAX_VISIBLE_MARKER_STROKES,
   type MarkerAnnotationLayer,
+  type MarkerInkActivatePayload,
   type MarkerAnnotationSurfaceProps,
   type MarkerLoopProps,
   type MarkerUnderlineProps,
@@ -153,10 +156,13 @@ export {
   MarkerAnnotationSurface,
   MarkerLoop,
   MarkerUnderline,
+  MarkerInkPopover,
+  useMarkerSoloDismissal,
   MARKER_LOOP_PATHS,
   MARKER_UNDERLINE_PATHS,
   MAX_VISIBLE_MARKER_STROKES,
   type MarkerAnnotationLayer,
+  type MarkerInkActivatePayload,
   type MarkerAnnotationSurfaceProps,
   type MarkerLoopProps,
   type MarkerUnderlineProps,
@@ -230,6 +236,7 @@ export const MarkerInkLabDemo: React.FC = () => {
     'dischord-90s': true,
   });
   const [spotlightMarkerId, setSpotlightMarkerId] = useState<string | null>(null);
+  const [inkPopoverState, setInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
 
   const layers = useMemo<MarkerAnnotationLayer[]>(
     () =>
@@ -245,6 +252,32 @@ export const MarkerInkLabDemo: React.FC = () => {
   const toggleLayer = (id: string) => {
     setActiveLayerIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const clearSolo = useCallback(() => {
+    setSpotlightMarkerId(null);
+    setInkPopoverState(null);
+  }, []);
+
+  const handleInkActivate = useCallback(
+    (payload: MarkerInkActivatePayload) => {
+      if (payload.markers.length === 1) {
+        const targetId = payload.markers[0].id;
+        if (spotlightMarkerId === targetId) {
+          clearSolo();
+        } else {
+          setSpotlightMarkerId(targetId);
+          setInkPopoverState(payload);
+        }
+        return;
+      }
+      setInkPopoverState((prev) =>
+        prev && prev.anchorEl === payload.anchorEl ? null : payload
+      );
+    },
+    [spotlightMarkerId, clearSolo]
+  );
+
+  useMarkerSoloDismissal(Boolean(spotlightMarkerId || inkPopoverState), clearSolo);
 
   const isPaper = surfaceMode === 'paper';
 
@@ -440,7 +473,7 @@ export const MarkerInkLabDemo: React.FC = () => {
             );
           })}
           <span className="text-[11px] text-zinc-500 ml-1">
-          Hover any layer chip to preview spotlighting across the specimen. In live Zine View, hovering or clicking/tapping any Marker bar spotlights that Marker across all cards and essays while keeping criteria pills anchored to that card row.
+          Hover a layer chip to preview, or click/tap any circled or underlined ink term below to open the contextual popover and solo that Marker (hiding all other active strokes).
           </span>
         </div>
       </div>
@@ -449,6 +482,7 @@ export const MarkerInkLabDemo: React.FC = () => {
       <MarkerAnnotationSurface
         surface={surfaceMode}
         spotlightMarkerId={spotlightMarkerId}
+        onMarkerInkActivate={handleInkActivate}
         testId="marker-ink-lab-surface"
         className={`rounded-xl border p-5 sm:p-6 space-y-6 overflow-visible transition-colors ${
           isPaper
@@ -622,9 +656,17 @@ export const MarkerInkLabDemo: React.FC = () => {
         </div>
 
         <p className={`text-[11px] font-mono ${isPaper ? 'text-zinc-600' : 'text-zinc-500'}`}>
-          Overlap cap: max 2 strokes per phrase. Hovering descender letters (g, j, p, q, y) clears underlines without expanding line height.
+          Overlap cap: max 2 strokes per phrase (soloed 3rd+ Marker promotes to visible). Tap any ink mark to inspect or solo.
         </p>
       </MarkerAnnotationSurface>
+      <MarkerInkPopover
+        anchorEl={inkPopoverState?.anchorEl ?? null}
+        markers={inkPopoverState?.markers ?? []}
+        spotlightMarkerId={spotlightMarkerId}
+        onSelectMarker={(id) => setSpotlightMarkerId((prev) => (prev === id ? null : id))}
+        onClearSolo={clearSolo}
+        onClosePopover={() => setInkPopoverState(null)}
+      />
     </div>
   );
 };
@@ -6432,7 +6474,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Artist Metadata</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Artist profiles feature a standardized 5-field metadata grid (Label, Genre, Style, Origin, Founded) paired with a binary touring Status disclosure. Metadata values remain strictly neutral (<code>text-zinc-200</code>) with zero Markers color tinting so scannability stays crisp, while the 5-bar Markers meter sits directly beneath the metadata grid and above <strong>Bio</strong>.
+                                Artist profiles feature a standardized 5-field metadata grid (Label, Genre, Style, Origin, Founded) paired with a binary touring Status disclosure. Metadata values remain strictly neutral (<code>text-zinc-200</code>) with zero text color tinting, framed directly by organic hand-drawn <strong>Markers</strong> ink loops with zero bar-meter clutter.
                             </p>
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -7890,7 +7932,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Gravity &amp; Markers</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Deep Cuts and Zine pair two deterministic, zero-cost discovery lenses: <strong>Gravity</strong> (slimline 5-dot <code>Lineage</code> and <code>Sound</code> meters mounted in-flow above album artwork) and <strong>Markers</strong> (the relocated 5-bar attribute compatibility meter seated beneath the metadata grid and above <code>BIO</code>).
+                                Deep Cuts and Zine pair two deterministic, zero-cost discovery lenses: <strong>Gravity</strong> (slimline 5-dot <code>Lineage</code> and <code>Sound</code> meters mounted in-flow above album artwork) and <strong>Markers</strong> (an organic hand-drawn ink annotation layer directly on metadata, pull-quotes, bios, <code>MEMBERS</code>, and Zine essays), plus native board-level <strong>Shared Members</strong> discovery inside <code>MEMBERS</code>.
                             </p>
 
                             {/* Part A: Gravity (Lineage + Sound) */}
@@ -7986,110 +8028,53 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            {/* Part B: Markers (Relocated 5-Bar Meter) */}
+                            {/* Part B: Organic On-Ink Markers & Native Shared Members */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                 <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
-                                    <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Markers Meter Architecture (5-Bar)</h4>
+                                    <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Organic Ink Layer &amp; Keywords (v50.9)</h4>
                                     <ul className="space-y-4 text-sm text-zinc-400">
                                         <li>
-                                            <span className="text-white font-semibold block">Relocated Below Metadata, Neutral Text &amp; Tactile Ink Layer (v50.2)</span>
-                                            Renders directly beneath the 5-field metadata grid and above <code>BIO</code> (triggered by the <code>stylus_highlighter</code> icon). Metadata values stay pure neutral <code>text-zinc-200</code> with zero text color bleed, framed by governed hand-drawn <code>&lt;MarkerLoop /&gt;</code> SVG strokes on matched fields (including <code>FOUNDED</code> mapped from <code>ERA</code> hits, per-token comma-separated <code>LABEL</code> and <code>GENRE</code> looping, trailing country-only <code>ORIGIN</code> targeting, multi-line <code>&lt;MarkerUnderline /&gt;</code> wrap degradation, and <code>-mx-2.5 px-2.5</code> zero-clip bleed). Label cards mark matched metadata (<code>GENRE</code>, <code>ORIGIN</code>, <code>FOUNDED</code>) and <code>BIO</code> while leaving the 30px Label display title unmarked with no 5-bar meter. Hovering (mouse pointers) temporarily previews spotlighting; clicking or tapping a Marker row (or pressing <code>Enter</code>/<code>Space</code>) locks the spotlight across the entire Zine (every Artist card, Label card, and essay) while anchoring the criteria tooltip pills strictly to the interacted card row and softening non-spotlighted rows to <code>opacity: 0.4</code> (click again, click outside, or press <code>Escape</code> to unpin immediately; <code>&times;</code> remains strictly <code>Remove Marker</code>). In running artist and label bios plus Zine essays, <code>shared/markerAnnotation.ts</code> applies strict whole-word boundary matching, 4-digit Era year matching, and a first-occurrence-per-section prose cap with <code>&lt;MarkerUnderline /&gt;</code> (max 2 overlapping strokes per phrase). The Markers modal (<code>ACTIVE</code> switch / delete) is the single source of truth for enabling or disabling Markers, and Zine PDF export renders a quiet 1-line <code>hidden print:flex</code> legend key automatically. Backwards-compatible with <code>users/&#123;uid&#125;.taste</code> and <code>localStorage[&apos;zcene_user_taste&apos;]</code>.
+                                            <span className="text-white font-semibold block">Zero Bar Clutter, Pure Ink Directly on Text</span>
+                                            Deep Cut cards omit the legacy 5-bar meter and render active Markers directly on the page: hand-drawn <code>&lt;MarkerLoop /&gt;</code> circles on matching Artist and Record Label metadata (<code>LABEL</code> with label-family matching, <code>GENRE</code>, <code>STYLE</code>, <code>ORIGIN</code> with country alias matching, and <code>FOUNDED</code> mapped from <code>ERA</code>) plus <code>&lt;MarkerUnderline /&gt;</code> strokes across pull-quotes, bios, <code>MEMBERS</code> (keyword-only), and Zine essays. Text remains neutral <code>text-zinc-200</code>.
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">5-Slot Anchored Taxonomy Labels</span>
-                                            Each active Marker row contains exactly 5 segment blocks mapped left-to-right to <strong className="text-white">LABEL | GENRE | STYLE | ORIGIN | ERA</strong>. Adding a Marker from an artist seeds <code>ERA</code> to a centered ±5 year window clamped to 1965 through the current year (left unconfigured for pre-1965 artists). Slot #3 (<code>STYLE</code>) matches strictly against canonical <code>nodeStyle</code> metadata, and Origin supports country-only alias matching via <code>evaluateOriginMarkerMatch</code> (e.g. UK matching London, England).
+                                            <span className="text-white font-semibold block">Direct-on-Ink Tap-to-Inspect &amp; Mobile-Safe Solo Focus</span>
+                                            Tapping a single-marker loop or underline immediately solos that Marker across the active card or entire Zine (hiding all other active strokes with <code>opacity: 0</code> and <code>pointer-events: none</code>) and opens a compact portaled <code>MarkerInkPopover</code>. Tapping overlapping ink lists every matching profile (promoting a 3rd+ Marker into view when soloed). Dismissal uses a tap-verified gesture handler (ignoring drags over <code>8px</code> and <code>pointercancel</code>) so mobile touch scrolling never drops solo focus.
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">Hover Preview, Click/Tap Spotlight Lock &amp; Keyboard Parity</span>
-                                            Hovering a Marker row on mouse pointers previews its spotlight; clicking or tapping a row (or pressing <code>Enter</code>/<code>Space</code>) locks the spotlight in sync with criteria tooltips while softening non-spotlighted rows to <code>opacity: 0.4</code>. Click/tap the row again, click/tap outside, or press <code>Escape</code> to unpin. Synthetic touch hover is guarded via pointer type and media-query checks.
-                                        </li>
-                                        <li>
-                                            <span className="text-white font-semibold block">Label-Family Matching &amp; Lineage Micro-Receipt (v50.1)</span>
-                                            Slot #1 (<code>LABEL</code>) checks canonical slug equality first and falls back to verified parent/sub-imprint or non-conglomerate sibling label families (showing e.g. <code>Fueled By Ramen (via Atlantic)</code> in the existing tooltip). When a Marker shares a verified human link (shared member, shared producer, studio production link, or artist-founded label), one quiet governed <code>text-[10px] font-mono</code> micro-receipt line with a <code>6px</code> accent dot renders directly below that Marker row (zero added height when absent).
-                                        </li>
-                                        <li>
-                                            <span className="text-white font-semibold block">Inline Marker Dismissal &amp; Print Safeguard</span>
-                                            Hovering (desktop) or expanding (mobile) a row reveals a subtle <span className="material-symbols-outlined !text-[12px]">close</span> button (<code>Remove Marker</code>) beside the hit count. Hitting the 5-marker cap dispatches <code className="text-xs font-mono text-purple-400">open-taste-modal</code> to open the Markers modal. Zine print preserves solid bar fills via <code>.zine-print-marker-bar</code> and switches matched bars, loops, underlines, and legend dots to white-paper ink (<code>--marker-ink-print</code>).
+                                            <span className="text-white font-semibold block">Open-Ended Keywords Field (0/200)</span>
+                                            The Markers dialog adds a comma-separated <code>Keywords</code> field beneath <code>Era</code> (left blank on Deep Cut quick-add, up to 12 unique terms per Marker, standalone keyword-only Markers supported). Each keyword gets its own first-occurrence-per-section budget. <code>MyTasteDialog</code> stays the single enable/disable source of truth, and Zine PDF export includes an automatic <code>hidden print:flex</code> 1-line legend with white-paper <code>--marker-ink-print</code> ink.
                                         </li>
                                     </ul>
                                 </div>
 
                                 <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-6 print-preserve-surface">
-                                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Visual States &amp; Color Coding</h4>
-                                    <div className="space-y-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <div className="w-4 h-1.5 bg-[#a855f7] border border-[#a855f7]"></div>
-                                                <div className="w-4 h-1.5 bg-[#2dd4bf] border border-[#2dd4bf]"></div>
-                                                <div className="w-4 h-1.5 bg-[#f59e0b] border border-[#f59e0b]"></div>
-                                            </div>
-                                            <span className="text-sm text-zinc-300"><strong>Active &amp; Matched:</strong> Filled with the Marker&apos;s assigned accent color (<code>h-1.5</code> / 6px slimline bar matching 6px Gravity dots, wrapped in invisible hit padding).</span>
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-12 h-1.5 bg-transparent border border-[#52525b] border-solid"></div>
-                                            <span className="text-sm text-zinc-300"><strong>Active &amp; Unmatched:</strong> Solid zinc-600 outline.</span>
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-12 h-1.5 bg-transparent border border-[#52525b] border-dashed"></div>
-                                            <span className="text-sm text-zinc-300"><strong>Unconfigured Criterion:</strong> Dashed outline.</span>
-                                        </div>
-                                    </div>
-                                    <div className="pt-4 border-t border-zinc-800/80">
-                                        <h5 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-2">Live 5-Bar Markers Specimen</h5>
-                                        <div className="flex flex-col gap-2 max-w-xs bg-zinc-900 p-3 border border-zinc-800">
-                                            <div className="flex flex-col gap-1.5">
-                                                <div className="flex flex-col gap-1 group">
-                                                    <div className="flex justify-between items-center text-[10px]">
-                                                        <span className="text-zinc-300 font-medium">Midwest Emo</span>
-                                                        <div className="flex items-center gap-1.5">
-                                                            <span className="font-mono font-bold text-[#a855f7]">
-                                                                4/5 Hits
-                                                            </span>
-                                                            <button className="w-4 h-4 flex flex-shrink-0 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-zinc-500 hover:text-white rounded-full hover:bg-zinc-800" title="Remove Marker">
-                                                                <span className="material-symbols-outlined !text-[12px]">close</span>
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <div className="grid grid-cols-5 gap-1.5 w-full relative group py-1 -my-1">
-                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7] transition-all duration-300 relative">
-                                                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full mb-1 left-1/2 -translate-x-1/2 w-max max-w-[150px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-50 text-center truncate">
-                                                                Vagrant
-                                                            </div>
-                                                        </div>
-                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
-                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
-                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
-                                                    </div>
-                                                    <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400 leading-tight pt-0.5 truncate">
-                                                        <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[#a855f7]" />
-                                                        <span className="truncate">Shared member: Mike Kinsella</span>
-                                                    </div>
-                                                </div>
-                                                <div className="flex flex-col gap-1">
-                                                    <div className="flex justify-between items-center text-[10px]">
-                                                        <span className="text-zinc-300 font-medium">UK Shoegaze</span>
-                                                        <span className="font-mono font-bold text-[#2dd4bf]">
-                                                            1/5 Hits
-                                                        </span>
-                                                    </div>
-                                                    <div className="grid grid-cols-5 gap-1.5 w-full py-1 -my-1">
-                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-dashed" />
-                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-1.5 bg-[#2dd4bf] border border-[#2dd4bf]" />
-                                                    </div>
-                                                </div>
-                                                <div className="grid grid-cols-5 gap-1.5 text-[8px] font-mono tracking-wider uppercase select-none text-zinc-500 mt-0.5 text-center">
-                                                    <span>LABEL</span>
-                                                    <span>GENRE</span>
-                                                    <span>STYLE</span>
-                                                    <span>ORIGIN</span>
-                                                    <span>ERA</span>
-                                                </div>
-                                            </div>
-                                        </div>
+                                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Native Shared Members &amp; Popover Pattern</h4>
+                                    <p className="text-sm text-zinc-400 leading-relaxed">
+                                        Shared musicians are detected automatically at board level inside <code>MEMBERS</code> (works even with zero Markers active, reusing canonical <code>memberSlugs</code>, anti-homonym multi-token guards, and the 55-year era guard). Non-shared musicians stay quiet inline copy buttons.
+                                    </p>
+                                    <div className="pt-2 border-t border-zinc-800/80 space-y-3">
+                                        <h5 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Live MEMBERS Specimen</h5>
+                                        <p className="text-sm text-zinc-400 leading-relaxed">
+                                            <span className="text-zinc-100 font-medium">Thom Yorke</span>
+                                            <span className="text-zinc-400"> (Vocals, Guitar)</span>
+                                            <span className="inline-flex items-center gap-0.5 ml-1.5 mr-0.5 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary align-baseline">
+                                                <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
+                                                <span>2 bands</span>
+                                            </span>
+                                            <span className="text-zinc-600"> • </span>
+                                            <span className="text-zinc-100 font-medium">Jonny Greenwood</span>
+                                            <span className="text-zinc-400"> (Guitar, Keys)</span>
+                                            <span className="inline-flex items-center gap-0.5 ml-1.5 mr-0.5 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary align-baseline">
+                                                <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
+                                                <span>Radiohead</span>
+                                            </span>
+                                            <span className="text-zinc-600"> • </span>
+                                            <span>Tom Skinner (Drums)</span>
+                                        </p>
+                                        <p className="text-[11px] text-zinc-500">
+                                            1 peer band jumps directly on tap (matching Scene Circle). 2+ peer bands open <code>SharedMemberPopover</code> listing each band plus a copy footer. Print PDF appends quiet <code>(also in ...)</code> text.
+                                        </p>
                                     </div>
                                 </div>
                             </div>

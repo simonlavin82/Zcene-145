@@ -233,63 +233,47 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(labelLoop.closest('p')?.className).toContain('text-zinc-200');
     expect(labelLoop.closest('p')?.getAttribute('style')).toBeNull();
 
-    // FOUNDED ('era' slot) renders <MarkerLoop /> cleanly (m-dc hits 1982..1995 for 1987)
+    // Hovering a Marker bar is gone; tapping ink directly solos that Marker and opens MarkerInkPopover
+    expect(screen.queryByTestId('markers-meter-section')).toBeNull();
     const foundedLoop = screen.getByTestId('metadata-loop-founded');
     expect(foundedLoop).toHaveAttribute('data-marker-annotation', 'loop');
     expect(foundedLoop).toHaveAttribute('data-visible-strokes', '1');
     expect(foundedLoop.textContent).toBe('1987');
 
-    // Hovering a Marker row previews data-marker-spotlight and softens non-spotlighted rows
-    const meterSection = screen.getByTestId('markers-meter-section');
-    const surfaceEl = meterSection.closest('[data-marker-surface]') as HTMLElement;
+    const surfaceEl = foundedLoop.closest('[data-marker-surface]') as HTMLElement;
     expect(surfaceEl).not.toBeNull();
-    const dcRow = within(meterSection).getByText('DC Post-Hardcore').closest('.zcene-marker-row') as HTMLElement;
-    const emoRow = within(meterSection).getByText('Midwest Emo').closest('.zcene-marker-row') as HTMLElement;
-    fireEvent.mouseEnter(dcRow);
+    fireEvent.click(foundedLoop);
     expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
-    expect(emoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
-    expect(dcRow).not.toHaveAttribute('data-marker-row-dimmed');
-    fireEvent.mouseLeave(dcRow);
+    expect(screen.getByTestId('marker-ink-popover')).toBeInTheDocument();
+
+    // Re-tapping single-marker ink toggles solo focus off immediately
+    fireEvent.click(foundedLoop);
     expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
-    expect(emoRow).not.toHaveAttribute('data-marker-row-dimmed');
+    expect(screen.queryByTestId('marker-ink-popover')).toBeNull();
 
-    // Clicking a Marker bar pins/locks spotlight; hovering another previews and returns on leave
-    const dcHitArea = screen.getByTestId('marker-bar-hit-area-m-dc');
-    fireEvent.click(dcHitArea);
-    expect(dcHitArea).toHaveAttribute('aria-pressed', 'true');
+    // Pressing Escape clears solo focus
+    fireEvent.click(foundedLoop);
     expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
-    expect(emoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
-
-    fireEvent.mouseEnter(emoRow);
-    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-emo');
-    fireEvent.mouseLeave(emoRow);
-    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
-
-    // Immediate desktop unpin: clicking pinned bar clears transient hover too even while mouse stays over
-    fireEvent.mouseEnter(dcRow);
-    fireEvent.click(dcHitArea);
-    expect(dcHitArea).toHaveAttribute('aria-pressed', 'false');
-    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
-    expect(emoRow).not.toHaveAttribute('data-marker-row-dimmed');
-
-    // Pressing Escape clears pinned spotlight
-    fireEvent.click(dcHitArea);
-    expect(dcHitArea).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(dcHitArea).toHaveAttribute('aria-pressed', 'false');
     expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
 
-    // Keyboard Enter toggles pin and pointerDown outside clears pin
-    fireEvent.keyDown(dcHitArea, { key: 'Enter' });
-    expect(dcHitArea).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.pointerDown(document.body);
-    expect(dcHitArea).toHaveAttribute('aria-pressed', 'false');
+    // Keyboard Enter toggles solo focus, and genuine outside tap (pointerdown -> pointerup) clears it
+    fireEvent.keyDown(foundedLoop, { key: 'Enter' });
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    fireEvent.pointerDown(document.body, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(document.body, { pointerId: 1, clientX: 10, clientY: 10 });
     expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
 
-    // Synthetic touch hover is ignored after a touch pointerDown
-    fireEvent.pointerDown(dcRow, { pointerType: 'touch' });
-    fireEvent.mouseEnter(dcRow);
-    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+    // Mobile scroll drag (> 8px) and pointercancel NEVER drop solo focus
+    fireEvent.click(foundedLoop);
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    fireEvent.pointerDown(document.body, { pointerId: 2, clientX: 10, clientY: 20 });
+    fireEvent.pointerMove(document.body, { pointerId: 2, clientX: 10, clientY: 60 });
+    fireEvent.pointerUp(document.body, { pointerId: 2, clientX: 10, clientY: 60 });
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    fireEvent.pointerDown(document.body, { pointerId: 3, clientX: 10, clientY: 20 });
+    fireEvent.pointerCancel(document.body, { pointerId: 3 });
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
 
     // BIO composes searchQuery highlight with MarkerUnderline (search match takes visual precedence)
     const bioContainer = container.querySelector('.markdown-bio') as HTMLElement;
@@ -571,50 +555,45 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(dischordUnderlines).toHaveLength(1);
     expect(dischordUnderlines[0]).toHaveAttribute('data-visible-strokes', '2');
 
-    // Pinning m-dc on Card 1 (Fugazi) spotlights the ENTIRE Zine, dims m-emo rows on BOTH cards,
-    // and anchors aria-pressed="true" strictly to Card 1 (Card 2 stays false)
+    // Tapping overlapping ink on Card 1 opens MarkerInkPopover listing both matching profiles;
+    // selecting DC Post-Hardcore solos across the ENTIRE Zine (both cards & essays).
     const fugaziCard = container.querySelector(`[data-node-id="${fugaziNode.id}"]`) as HTMLElement;
-    const jawboxCard = container.querySelector(`[data-node-id="${jawboxNode.id}"]`) as HTMLElement;
-    const fugaziDcHit = within(fugaziCard).getByTestId('marker-bar-hit-area-m-dc');
-    const jawboxDcHit = within(jawboxCard).getByTestId('marker-bar-hit-area-m-dc');
-    const fugaziEmoRow = within(fugaziCard).getByText('Midwest Emo').closest('.zcene-marker-row') as HTMLElement;
-    const jawboxEmoRow = within(jawboxCard).getByText('Midwest Emo').closest('.zcene-marker-row') as HTMLElement;
-    const fugaziDcRow = within(fugaziCard).getByText('DC Post-Hardcore').closest('.zcene-marker-row') as HTMLElement;
+    const fugaziLabelLoop = within(fugaziCard).getByTestId('metadata-loop-label');
+    const fugaziFoundedLoop = within(fugaziCard).getByTestId('metadata-loop-founded');
 
-    fireEvent.click(fugaziDcHit);
+    fireEvent.click(fugaziLabelLoop);
+    const overlapPopover = screen.getByTestId('marker-ink-popover');
+    expect(within(overlapPopover).getByText('Overlapping Markers')).toBeInTheDocument();
+    const dcOption = screen.getByTestId('marker-popover-option-m-dc');
+    fireEvent.click(dcOption);
     expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-dc');
-    expect(fugaziDcHit).toHaveAttribute('aria-pressed', 'true');
-    expect(jawboxDcHit).toHaveAttribute('aria-pressed', 'false');
-    expect(fugaziEmoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
-    expect(jawboxEmoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
 
-    // Clicking the pinned bar again immediately clears spotlight even while pointer hovers
-    fireEvent.mouseEnter(fugaziDcRow);
-    fireEvent.click(fugaziDcHit);
+    // Re-tapping single-marker ink immediately clears solo focus
+    fireEvent.click(fugaziFoundedLoop);
     expect(zineSurface).not.toHaveAttribute('data-marker-spotlight');
-    expect(fugaziDcHit).toHaveAttribute('aria-pressed', 'false');
-    expect(jawboxEmoRow).not.toHaveAttribute('data-marker-row-dimmed');
 
-    // Re-pin then verify document-level Escape and outside pointerdown clear cleanly
-    fireEvent.click(fugaziDcHit);
+    // Re-solo then verify Escape and tap-verified outside gesture clear cleanly
+    fireEvent.click(fugaziFoundedLoop);
     expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-dc');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(zineSurface).not.toHaveAttribute('data-marker-spotlight');
 
-    fireEvent.click(fugaziDcHit);
+    fireEvent.click(fugaziFoundedLoop);
     expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-dc');
-    fireEvent.pointerDown(document.body);
+    fireEvent.pointerDown(document.body, { pointerId: 10, clientX: 5, clientY: 5 });
+    fireEvent.pointerUp(document.body, { pointerId: 10, clientX: 5, clientY: 5 });
     expect(zineSurface).not.toHaveAttribute('data-marker-spotlight');
     expect(onUpdateTasteProfile).not.toHaveBeenCalled();
   });
 
   it('keeps print CSS contracts, locked V49.0 / 50 Laws headings, and zero em-dashes in Phase 2 docs', () => {
     const cssSrc = readRepoFile('index.css');
-    expect(cssSrc).toContain('.zine-print-root .zine-print-marker-bar[data-matched="true"]');
     expect(cssSrc).toContain('.zine-print-root .zcene-marker-chip-dot');
-    expect(cssSrc).toContain('.zine-print-root .zine-print-marker-hit-count');
-    expect(cssSrc).toContain('.zcene-marker-row[data-marker-row-dimmed="true"]');
-    expect(cssSrc).toContain('.zine-print-root .zcene-marker-row');
+    expect(cssSrc).toContain('.zine-print-root .zcene-marker-stroke');
+    expect(cssSrc).toContain('opacity: 0 !important;');
+    expect(cssSrc).toContain('pointer-events: none !important;');
+    expect(cssSrc).not.toContain('.zcene-marker-row');
+    expect(cssSrc).not.toContain('.zine-print-marker-bar');
 
     const detailsSrc = readRepoFile('components/DetailsPanel.tsx');
     expect(detailsSrc).toContain('-mx-2.5 px-2.5 pt-6 pb-6 overflow-x-clip');
@@ -629,11 +608,12 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(truthSrc).toContain('V49.0, 50 Laws');
     expect(truthSrc).toContain('v50.1');
     expect(truthSrc).toContain('v50.2');
+    expect(truthSrc).toContain('v50.9');
     expect(engineSrc).toContain('Zcene V49.0 Blueprint');
     expect(engineSrc).toContain('50 Laws');
     expect(engineSrc).toContain('V50.2');
-    expect(helpSrc).toContain('hand-drawn pen loops');
-    expect(dsSrc).toContain('v50.2');
+    expect(helpSrc).toContain('hand-drawn loops');
+    expect(dsSrc).toContain('v50.9');
     expect(runbookSrc).toContain('# V49.0 Regression Suite (Full-Stack)');
     expect(matcherSrc).not.toContain('\u2014');
   });

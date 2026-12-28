@@ -33,7 +33,21 @@ export interface MarkerAnnotationLayer {
   color: MarkerColorKey | string;
 }
 
-const MarkerSpotlightContext = createContext<string | null>(null);
+export interface MarkerInkActivatePayload {
+  anchorEl: HTMLElement;
+  markers: MarkerAnnotationLayer[];
+  seedText: string;
+}
+
+interface MarkerSpotlightContextValue {
+  spotlightMarkerId: string | null;
+  onMarkerInkActivate?: (payload: MarkerInkActivatePayload) => void;
+}
+
+const MarkerSpotlightContext = createContext<MarkerSpotlightContextValue>({
+  spotlightMarkerId: null,
+  onMarkerInkActivate: undefined,
+});
 
 function deduplicateMarkers(
   markers: readonly MarkerAnnotationLayer[]
@@ -48,6 +62,29 @@ function deduplicateMarkers(
   return unique;
 }
 
+/**
+ * Caps visible strokes at MAX_VISIBLE_MARKER_STROKES (2), while promoting the
+ * currently soloed marker into slot 0 so a 3rd+ overlapping marker is always
+ * visible when soloed.
+ */
+export function selectVisibleMarkers(
+  uniqueMarkers: readonly MarkerAnnotationLayer[],
+  spotlightMarkerId: string | null
+): MarkerAnnotationLayer[] {
+  if (!spotlightMarkerId || uniqueMarkers.length <= MAX_VISIBLE_MARKER_STROKES) {
+    return uniqueMarkers.slice(0, MAX_VISIBLE_MARKER_STROKES);
+  }
+  const soloIdx = uniqueMarkers.findIndex((m) => m.id === spotlightMarkerId);
+  if (soloIdx < MAX_VISIBLE_MARKER_STROKES) {
+    return uniqueMarkers.slice(0, MAX_VISIBLE_MARKER_STROKES);
+  }
+  const promoted = [
+    uniqueMarkers[soloIdx],
+    ...uniqueMarkers.filter((_, idx) => idx !== soloIdx),
+  ];
+  return promoted.slice(0, MAX_VISIBLE_MARKER_STROKES);
+}
+
 function buildMarkerTitle(markers: readonly MarkerAnnotationLayer[]): string {
   return `Marked by: ${markers.map((m) => m.name).join(', ')}`;
 }
@@ -55,6 +92,7 @@ function buildMarkerTitle(markers: readonly MarkerAnnotationLayer[]): string {
 export interface MarkerAnnotationSurfaceProps {
   surface?: 'dark' | 'paper';
   spotlightMarkerId?: string | null;
+  onMarkerInkActivate?: (payload: MarkerInkActivatePayload) => void;
   className?: string;
   testId?: string;
   children: React.ReactNode;
@@ -62,11 +100,13 @@ export interface MarkerAnnotationSurfaceProps {
 
 /**
  * Scope wrapper that switches Marker ink between dark-mode and white-paper PDF tokens
- * and propagates hover-spotlighting state to nested MarkerLoop and MarkerUnderline primitives.
+ * and propagates solo-focus + on-ink activation handlers to nested MarkerLoop and
+ * MarkerUnderline primitives.
  */
 export const MarkerAnnotationSurface: React.FC<MarkerAnnotationSurfaceProps> = ({
   surface = 'dark',
   spotlightMarkerId = null,
+  onMarkerInkActivate,
   className = '',
   testId,
   children,
@@ -75,7 +115,12 @@ export const MarkerAnnotationSurface: React.FC<MarkerAnnotationSurfaceProps> = (
   const combinedClass = [paperClass, className].filter(Boolean).join(' ');
 
   return (
-    <MarkerSpotlightContext.Provider value={spotlightMarkerId ?? null}>
+    <MarkerSpotlightContext.Provider
+      value={{
+        spotlightMarkerId: spotlightMarkerId ?? null,
+        onMarkerInkActivate,
+      }}
+    >
       <div
         data-testid={testId}
         data-marker-surface={surface}
@@ -124,7 +169,7 @@ export const MarkerLoop: React.FC<MarkerLoopProps> = ({
   className = '',
   testId,
 }) => {
-  const spotlightMarkerId = useContext(MarkerSpotlightContext);
+  const { spotlightMarkerId, onMarkerInkActivate } = useContext(MarkerSpotlightContext);
   const textRef = useRef<HTMLSpanElement | null>(null);
   const [isMultiLine, setIsMultiLine] = useState(false);
 
@@ -172,9 +217,41 @@ export const MarkerLoop: React.FC<MarkerLoopProps> = ({
     );
   }
 
-  const visibleMarkers = uniqueMarkers.slice(0, MAX_VISIBLE_MARKER_STROKES);
+  const visibleMarkers = selectVisibleMarkers(uniqueMarkers, spotlightMarkerId);
+  const isHiddenBySpotlight = Boolean(
+    spotlightMarkerId && !uniqueMarkers.some((m) => m.id === spotlightMarkerId)
+  );
+  const isInteractive = Boolean(onMarkerInkActivate) && !isHiddenBySpotlight;
   const primaryVariant = selectMarkerPathVariant(seedText, MARKER_LOOP_PATHS.length, 0);
   const secondaryVariant = selectMarkerPathVariant(seedText, MARKER_LOOP_PATHS.length, 1);
+
+  const interactiveProps = isInteractive
+    ? {
+        'data-marker-interactive': 'true' as const,
+        role: 'button' as const,
+        tabIndex: 0,
+        'aria-label': buildMarkerTitle(uniqueMarkers),
+        onClick: (e: React.MouseEvent<HTMLSpanElement>) => {
+          e.stopPropagation();
+          onMarkerInkActivate?.({
+            anchorEl: e.currentTarget,
+            markers: uniqueMarkers,
+            seedText,
+          });
+        },
+        onKeyDown: (e: React.KeyboardEvent<HTMLSpanElement>) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            onMarkerInkActivate?.({
+              anchorEl: e.currentTarget,
+              markers: uniqueMarkers,
+              seedText,
+            });
+          }
+        },
+      }
+    : {};
 
   return (
     <span
@@ -183,8 +260,13 @@ export const MarkerLoop: React.FC<MarkerLoopProps> = ({
       data-marker-count={uniqueMarkers.length}
       data-visible-strokes={visibleMarkers.length}
       data-marker-names={uniqueMarkers.map((m) => m.name).join(', ')}
-      title={buildMarkerTitle(uniqueMarkers)}
-      className={`relative inline-block max-w-full align-baseline${className ? ` ${className}` : ''}`}
+      title={isHiddenBySpotlight ? undefined : buildMarkerTitle(uniqueMarkers)}
+      className={`relative inline-block max-w-full align-baseline${
+        isInteractive
+          ? ' cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 rounded-sm'
+          : ''
+      }${className ? ` ${className}` : ''}`}
+      {...interactiveProps}
     >
       <span ref={textRef} className="relative z-[1]">{children}</span>
       <svg
@@ -314,17 +396,58 @@ export const MarkerUnderline: React.FC<MarkerUnderlineProps> = ({
   className = '',
   testId,
 }) => {
-  const spotlightMarkerId = useContext(MarkerSpotlightContext);
+  const { spotlightMarkerId, onMarkerInkActivate } = useContext(MarkerSpotlightContext);
   const uniqueMarkers = deduplicateMarkers(markers);
   if (uniqueMarkers.length === 0) {
     return <>{children}</>;
   }
 
-  const visibleMarkers = uniqueMarkers.slice(0, MAX_VISIBLE_MARKER_STROKES);
+  const visibleMarkers = selectVisibleMarkers(uniqueMarkers, spotlightMarkerId);
+  const isHiddenBySpotlight = Boolean(
+    spotlightMarkerId && !uniqueMarkers.some((m) => m.id === spotlightMarkerId)
+  );
+  const isInteractive = Boolean(onMarkerInkActivate) && !isHiddenBySpotlight;
   const shouldWrapPerWord =
     typeof children === 'string' &&
     children.trim().length > LONG_UNDERLINE_WRAP_THRESHOLD &&
     /\s+/.test(children.trim());
+
+  const interactiveProps = isInteractive
+    ? {
+        'data-marker-interactive': 'true' as const,
+        role: 'button' as const,
+        tabIndex: 0,
+        'aria-label': buildMarkerTitle(uniqueMarkers),
+        onClick: (e: React.MouseEvent<HTMLSpanElement>) => {
+          e.stopPropagation();
+          onMarkerInkActivate?.({
+            anchorEl: e.currentTarget,
+            markers: uniqueMarkers,
+            seedText,
+          });
+        },
+        onKeyDown: (e: React.KeyboardEvent<HTMLSpanElement>) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            onMarkerInkActivate?.({
+              anchorEl: e.currentTarget,
+              markers: uniqueMarkers,
+              seedText,
+            });
+          }
+        },
+      }
+    : {};
+
+  const combinedClass = [
+    isInteractive
+      ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 rounded-sm'
+      : '',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   if (shouldWrapPerWord) {
     const parts = (children as string).split(/(\s+)/);
@@ -336,8 +459,9 @@ export const MarkerUnderline: React.FC<MarkerUnderlineProps> = ({
         data-visible-strokes={visibleMarkers.length}
         data-marker-names={uniqueMarkers.map((m) => m.name).join(', ')}
         data-marker-wrapped="per-word"
-        title={buildMarkerTitle(uniqueMarkers)}
-        className={className || undefined}
+        title={isHiddenBySpotlight ? undefined : buildMarkerTitle(uniqueMarkers)}
+        className={combinedClass || undefined}
+        {...interactiveProps}
       >
         {parts.map((part, idx) => {
           if (!part) return null;
@@ -367,8 +491,9 @@ export const MarkerUnderline: React.FC<MarkerUnderlineProps> = ({
       data-marker-count={uniqueMarkers.length}
       data-visible-strokes={visibleMarkers.length}
       data-marker-names={uniqueMarkers.map((m) => m.name).join(', ')}
-      title={buildMarkerTitle(uniqueMarkers)}
-      className={className || undefined}
+      title={isHiddenBySpotlight ? undefined : buildMarkerTitle(uniqueMarkers)}
+      className={combinedClass || undefined}
+      {...interactiveProps}
     >
       <UnderlineSegment
         seedText={seedText}

@@ -9,7 +9,9 @@ import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from './isoCountries';
 import { cleanCanonicalLabelDisplayName } from './labelNormalization';
 import { type MarkerColorKey, resolveMarkerInkToken } from './markerInkTokens';
 
-export type MarkerCriterionSlot = 'label' | 'genre' | 'style' | 'origin' | 'era';
+export type MarkerCriterionSlot = 'label' | 'genre' | 'style' | 'origin' | 'era' | 'keyword';
+
+export const MAX_MARKER_KEYWORDS = 12;
 
 export interface MarkerAnnotationLayerRef {
   id: string;
@@ -28,6 +30,7 @@ export interface MarkerProfileInput {
   favoriteOrigin?: string;
   eraMin: number | null;
   eraMax: number | null;
+  keywords?: string;
 }
 
 export interface MarkerProseRule {
@@ -36,6 +39,7 @@ export interface MarkerProseRule {
   markerColor: MarkerColorKey;
   markerIndex: number;
   slot: MarkerCriterionSlot;
+  ruleKey?: string;
   terms: string[];
   eraMin: number | null;
   eraMax: number | null;
@@ -123,6 +127,29 @@ function dedupeTermsLongestFirst(rawTerms: readonly string[]): string[] {
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(trimmed);
+  }
+  unique.sort((a, b) => b.length - a.length);
+  return unique;
+}
+
+/**
+ * Parses comma-separated custom Marker keywords into deduplicated, longest-first
+ * terms (min 2 chars, capped at MAX_MARKER_KEYWORDS per Marker).
+ */
+export function parseMarkerKeywords(raw?: string | null): string[] {
+  if (!raw || typeof raw !== 'string') return [];
+  const rawParts = raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 2);
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const part of rawParts) {
+    const key = part.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(part);
+    if (unique.length >= MAX_MARKER_KEYWORDS) break;
   }
   unique.sort((a, b) => b.length - a.length);
   return unique;
@@ -271,17 +298,43 @@ export function buildMarkerProseRules(
         eraMax: profile.eraMax,
       });
     }
+
+    // 6. Keywords (one rule per distinct term so each gets its own first-occurrence budget)
+    const keywordTerms = parseMarkerKeywords(profile.keywords);
+    for (const kw of keywordTerms) {
+      rules.push({
+        markerId: profile.id,
+        markerName,
+        markerColor: token.key,
+        markerIndex,
+        slot: 'keyword',
+        ruleKey: `${profile.id}::keyword::${kw.toLowerCase()}`,
+        terms: [kw],
+        eraMin: null,
+        eraMax: null,
+      });
+    }
   });
 
   return rules;
+}
+
+/**
+ * Returns only explicit `keyword` rules so MEMBERS text underlines custom
+ * keyword hits without accidentally matching genre/style/origin parentheticals.
+ */
+export function buildMarkerKeywordOnlyRules(
+  profiles: readonly MarkerProfileInput[]
+): MarkerProseRule[] {
+  return buildMarkerProseRules(profiles).filter((rule) => rule.slot === 'keyword');
 }
 
 export function createMarkerSectionSeenSet(): Set<string> {
   return new Set<string>();
 }
 
-function makeRuleKey(markerId: string, slot: MarkerCriterionSlot): string {
-  return `${markerId}::${slot}`;
+function makeRuleKey(rule: MarkerProseRule): string {
+  return rule.ruleKey ?? `${rule.markerId}::${rule.slot}`;
 }
 
 interface CandidateMatch {
@@ -301,7 +354,7 @@ function collectCandidateMatches(
   const candidates: CandidateMatch[] = [];
 
   for (const rule of rules) {
-    const key = makeRuleKey(rule.markerId, rule.slot);
+    const key = makeRuleKey(rule);
     if (seenKeys.has(key)) continue;
     if (allowedKeys && !allowedKeys.has(key)) continue;
 

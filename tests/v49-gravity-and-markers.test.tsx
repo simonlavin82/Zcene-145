@@ -1053,7 +1053,8 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
 
       // User-facing Markers copy (zero em-dashes in updated strings)
       expect(detailsSrc).toContain('title="Add to Markers"');
-      expect(detailsSrc).toContain('title="Remove Marker"');
+      expect(detailsSrc).not.toContain('title="Remove Marker"');
+      expect(detailsSrc).toContain('<MarkerInkPopover');
       expect(detailsSrc).toContain('Maximum 5 markers reached');
       expect(detailsSrc).not.toContain('Add to Style');
       expect(detailsSrc).not.toContain('Remove Profile');
@@ -1161,10 +1162,10 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       },
     ];
 
-    it('renders DOM in exact order: Artwork -> Metadata Grid (Label/Genre/Style/Origin/Founded) -> Markers -> Bio with zero metadata tinting', async () => {
+    it('renders Artwork -> Metadata Grid (Label/Genre/Style/Origin/Founded) -> Bio with organic MarkerLoop ink, zero bar meter, zero metadata tinting, and decoupled quick-add', async () => {
       const onUpdateTasteProfile = vi.fn().mockResolvedValue(undefined);
       const onShowToast = vi.fn();
-      const { container } = render(
+      render(
         <NodeDetailsCard
           node={sampleNode as any}
           details={sampleDetails as any}
@@ -1198,13 +1199,12 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       const metadataGridQueries = within(metadataGrid);
       const metadataOriginValue = metadataGridQueries.getByText('USA');
       const metadataStyleValue = metadataGridQueries.getByText('Melodic');
-      const markersSection = screen.getByTestId('markers-meter-section');
       const bioHeading = screen.getByText('Bio');
 
-      // Exact vertical DOM order: Artwork < Metadata Grid < Markers < Bio
+      // Exact vertical DOM order: Artwork < Metadata Grid < Bio (no Markers bar block)
       expect(artworkImg.compareDocumentPosition(metadataGrid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(metadataGrid.compareDocumentPosition(markersSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(markersSection.compareDocumentPosition(bioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(metadataGrid.compareDocumentPosition(bioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByTestId('markers-meter-section')).toBeNull();
 
       // Zero text tinting on metadata values (pure text-zinc-200 on enclosing <p>, zero inline color style)
       // Matched metadata fields render tactile <MarkerLoop /> SVG overlays around neutral text
@@ -1224,38 +1224,9 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       expect(metadataGridQueries.getByTestId('metadata-loop-origin')).toHaveAttribute('data-marker-annotation', 'loop');
       expect(metadataGridQueries.getByTestId('metadata-loop-origin').textContent).toBe('USA');
       expect(metadataGridQueries.getByTestId('metadata-loop-founded')).toHaveAttribute('data-marker-annotation', 'loop');
-
-      // Uppercase MARKERS section heading renders as first child of markers-meter-section
-      const markersHeading = within(markersSection).getByRole('heading', { name: 'Markers' });
-      expect(markersSection.firstElementChild).toBe(markersHeading);
-      expect(markersHeading.className).toContain('text-[10px]');
-      expect(markersHeading.className).toContain('uppercase');
-      expect(markersHeading.className).toContain('tracking-[0.2em]');
-
-      // Print safeguard classes & slimline 6px (h-1.5) bars with invisible vertical hit-area padding
-      expect(markersSection.className).toContain('zine-print-keep');
-      const markerBars = container.querySelectorAll('.zine-print-marker-bar');
-      expect(markerBars.length).toBe(5);
-      markerBars.forEach((bar) => {
-        expect(bar.className).toContain('h-1.5');
-        expect(bar.className).not.toContain('h-2');
-      });
-      const hitArea = screen.getByTestId('marker-bar-hit-area-m-1');
-      expect(hitArea.className).toContain('py-1');
-      expect(hitArea.className).toContain('-my-1');
-      expect(hitArea.className).toContain('print:py-0');
-      expect(hitArea.className).toContain('print:my-0');
-
-      // Country-only Origin alias ("United States" <-> "Syracuse, USA") hits alongside Genre, Style, Founded -> 4/4 Hits
-      expect(screen.getByText('4/4 Hits')).toBeInTheDocument();
-
-      // Slot #3 master sub-label stays STYLE, slot #5 renamed to ERA (Metadata Grid keeps Founded)
-      expect(markersSection.textContent).toContain('STYLE');
-      expect(markersSection.textContent).toContain('ERA');
-      expect(markersSection.textContent).not.toContain('FOUNDED');
       expect(metadataGridQueries.getByText('Founded')).toBeInTheDocument();
 
-      // Option A: Stateless Add to Markers fires toast without toggling active highlight; inline × removal fires toast
+      // Option A: Stateless Add to Markers fires toast with blank keywords and zero implicit lineage stamping
       const addMarkerBtn = screen.getByTitle('Add to Markers');
       expect(addMarkerBtn.className).not.toContain('text-primary');
       fireEvent.click(addMarkerBtn);
@@ -1263,19 +1234,20 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
         expect(onUpdateTasteProfile).toHaveBeenCalledTimes(1);
         expect(onShowToast).toHaveBeenCalledWith('Marker added for Title Fight');
       });
-      // Title Fight founded 2003 -> centered ±5 year Era window [1998, 2008]
+      // Title Fight founded 2003 -> centered ±5 year Era window [1998, 2008], keywords empty, no lineageMembers/Producers
       const updatedProfiles = onUpdateTasteProfile.mock.calls[0][0];
       const addedProfile = updatedProfiles[updatedProfiles.length - 1];
       expect(addedProfile.eraMin).toBe(1998);
       expect(addedProfile.eraMax).toBe(2008);
+      expect(addedProfile.keywords).toBe('');
+      expect(addedProfile.lineageMembers).toBeUndefined();
+      expect(addedProfile.lineageProducers).toBeUndefined();
+      expect(addedProfile.seedArtistId).toBeUndefined();
       expect(screen.getByTitle('Add to Markers').className).not.toContain('text-primary');
 
-      fireEvent.click(screen.getByTitle('Remove Marker'));
-      expect(onShowToast).toHaveBeenCalledWith('Marker removed for US Melodic');
-
-      // index.css enforces exact print color adjust for .zine-print-marker-bar
+      // index.css enforces exact print color adjust for .zcene-marker-stroke
       const cssSrc = readRepoFile('index.css');
-      expect(cssSrc).toContain('.zine-print-marker-bar');
+      expect(cssSrc).toContain('.zcene-marker-stroke');
       expect(cssSrc).toContain('print-color-adjust: exact');
     });
 
@@ -3886,18 +3858,13 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         />
       );
 
-      const hitArea = screen.getByTestId('marker-bar-hit-area-m-mobile');
-      expect(hitArea.className).toContain('py-1.5');
-      expect(hitArea.className).toContain('-my-1.5');
-      expect(hitArea.getAttribute('aria-expanded')).toBe('false');
-
-      const bars = container.querySelectorAll('.zine-print-marker-bar');
-      expect(bars.length).toBe(5);
-      bars.forEach((b) => expect(b.className).toContain('h-1.5'));
-
-      fireEvent.click(hitArea);
-      expect(hitArea.getAttribute('aria-expanded')).toBe('true');
-      expect(within(hitArea).getByText('Post-Hardcore')).toBeInTheDocument();
+      expect(screen.queryByTestId('markers-meter-section')).toBeNull();
+      const genreLoop = screen.getByTestId('metadata-loop-genre');
+      expect(genreLoop).toHaveAttribute('data-marker-interactive', 'true');
+      fireEvent.click(genreLoop);
+      const popover = screen.getByTestId('marker-ink-popover');
+      expect(popover).toBeInTheDocument();
+      expect(within(popover).getByText('US Melodic')).toBeInTheDocument();
     });
   });
 
@@ -4796,14 +4763,13 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         />
       );
 
-      const markersSection = screen.getByTestId('markers-meter-section');
-      const nameEl = within(markersSection).getByText(longMarkerName);
+      const genreLoop = screen.getByTestId('metadata-loop-genre');
+      fireEvent.click(genreLoop);
+      const popover = screen.getByTestId('marker-ink-popover');
+      const nameEl = within(popover).getByText(longMarkerName);
       expect(nameEl.className).toContain('truncate');
       expect(nameEl.className).toContain('min-w-0');
       expect(nameEl).toHaveAttribute('title', longMarkerName);
-      const hitsEl = within(markersSection).getByText(/\/3 Hits/);
-      expect(hitsEl.className).toContain('whitespace-nowrap');
-      expect(hitsEl.parentElement?.className).toContain('shrink-0');
       unmount();
 
       const onSave = vi.fn().mockResolvedValue(undefined);

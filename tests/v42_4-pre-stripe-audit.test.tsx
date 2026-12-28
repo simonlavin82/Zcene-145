@@ -262,7 +262,9 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(detailsPanelSrc).toContain('StackIcon');
     expect(detailsPanelSrc).toContain('stylus_highlighter');
     expect(detailsPanelSrc).toContain('Pin');
-    expect(detailsPanelSrc).toContain('{data.matches}/{data.totalActive} Hits');
+    expect(detailsPanelSrc).toContain('<MarkerLoop');
+    expect(detailsPanelSrc).toContain('<MarkerInkPopover');
+    expect(detailsPanelSrc).not.toContain('{data.matches}/{data.totalActive} Hits');
     expect(detailsPanelSrc).toContain('!isStaticMockup && links.purchase.length > 0');
     expect(detailsPanelSrc).toContain('!isStaticMockup && !isMagazineViewOpen && isProfileGenuinelyDisplayed');
   });

@@ -230,6 +230,8 @@ describe('V50.2 Phase 1: Governed Marker Ink Tokens & Annotation Primitives', ()
     const cssSrc = readRepoFile('index.css');
     expect(cssSrc).toContain('.marker-surface-paper .zcene-marker-stroke');
     expect(cssSrc).toContain('[data-marker-spotlight] .zcene-marker-stroke[data-marker-dimmed="true"]');
+    expect(cssSrc).toContain('opacity: 0 !important;');
+    expect(cssSrc).toContain('pointer-events: none !important;');
     expect(cssSrc).toContain('@media (prefers-reduced-motion: reduce)');
     expect(cssSrc).toContain('.zine-print-root .zcene-marker-stroke');
     expect(cssSrc).toContain('.zcene-print-root .zcene-marker-stroke:not(.print-preserve-surface, .print-preserve-surface *)');
@@ -242,6 +244,8 @@ describe('V50.2 Phase 1: Governed Marker Ink Tokens & Annotation Primitives', ()
 
     const tokenSrc = readRepoFile('shared/markerInkTokens.ts');
     const primitiveSrc = readRepoFile('components/ui/MarkerAnnotation.tsx');
+    const popoverSrc = readRepoFile('components/ui/MarkerInkPopover.tsx');
+    const sharedMemberPopoverSrc = readRepoFile('components/ui/SharedMemberPopover.tsx');
     const labStart = dsSrc.indexOf('const INK_LAB_BASE_LAYERS');
     const labEnd = dsSrc.indexOf('const InteractiveFilterableSelectDemo');
     expect(labStart).toBeGreaterThan(-1);
@@ -250,6 +254,8 @@ describe('V50.2 Phase 1: Governed Marker Ink Tokens & Annotation Primitives', ()
 
     expect(tokenSrc).not.toContain('\u2014');
     expect(primitiveSrc).not.toContain('\u2014');
+    expect(popoverSrc).not.toContain('\u2014');
+    expect(sharedMemberPopoverSrc).not.toContain('\u2014');
     expect(labSrc).not.toContain('\u2014');
   });
 

@@ -164,6 +164,9 @@ npx vitest run tests/v50_2-marker-ink-primitives.test.tsx
 # Run V50.2 Phase 2 Tactile Markers Live Wiring & Full Doc Sync tests
 npx vitest run tests/v50_2-tactile-markers-wiring.test.tsx
 
+# Run V50.9 Organic On-Ink Markers, KEYWORDS Field & Native MEMBERS Shared-Member Discovery tests
+npx vitest run tests/v50_9-organic-markers-and-shared-members.test.tsx
+
 # Run Sprint 1 Backend & Rules Lockdown tests (ALLOW_SIMULATED_TOPUP=false, TTS/JIT eligibility & caps, CORS/maxInstances, server.js XSS/SSRF/proxy hardening, DetailsPanel https link guard)
 cd functions && npx vitest run tests/sprint1SecurityLockdown.test.ts
 npx vitest run tests/v50_4-sprint1-security-lockdown.test.tsx
