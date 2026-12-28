@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resolveGenreFamilies = exports.CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS = exports.normalizeGenreText = exports.isGenericPlaceholderRelease = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.generateElasticBridgeGraphBackend = exports.GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE = exports.ELASTIC_BRIDGE_RESPONSE_SCHEMA = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.findCorroboratedSoundtrackCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.areLabelProfilesGenreCompatible = exports.doesLabelProfileMatchSceneContext = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = void 0;
+exports.CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS = exports.normalizeGenreText = exports.isGenericPlaceholderRelease = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtistNotes = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.generateElasticBridgeGraphBackend = exports.GENERATE_ELASTIC_BRIDGE_PROMPT_TEMPLATE = exports.ELASTIC_BRIDGE_RESPONSE_SCHEMA = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.findCorroboratedSoundtrackCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.areLabelProfilesGenreCompatible = exports.doesLabelProfileMatchSceneContext = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = void 0;
 exports.sanitizeElasticBridgeTopology = sanitizeElasticBridgeTopology;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
@@ -3494,13 +3494,25 @@ exports.ARTIST_NODE_DETAILS_SCHEMA = {
                     items: { type: genai_1.Type.STRING },
                     description: "Array of 2 to 6 authentic PEER OR CONTEMPORARY BANDS/ARTISTS from the same era/scene (e.g. ['Deftones', 'Korn', 'Slipknot']). STRICT NEGATIVE CONSTRAINT: NEVER include individual band members of this artist (e.g. for System of a Down, NEVER return Serj Tankian or Daron Malakian; return peer bands). NEVER include the artist themselves. For solo artists, list peer solo artists or contemporary bands (e.g. for Jeff Buckley, return ['Elliott Smith', 'Fiona Apple', 'Chris Cornell']). NEVER output sentences or scene summaries."
                 },
+                notableArtistNotes: {
+                    type: genai_1.Type.ARRAY,
+                    description: "Array of concise 1-sentence factual connection notes (1 per entry in notableArtists, max 18 words each, zero em-dashes) explaining why each peer sits in this artist's Scene Circle (shared scene/era, tours, members, labels, or sonic lineage).",
+                    items: {
+                        type: genai_1.Type.OBJECT,
+                        properties: {
+                            artist: { type: genai_1.Type.STRING, description: "Exact peer name matching an entry in notableArtists." },
+                            reason: { type: genai_1.Type.STRING, description: "Concise 1-sentence factual explanation (max 18 words, zero em-dashes)." }
+                        },
+                        required: ["artist", "reason"]
+                    }
+                },
                 labels: {
                     type: genai_1.Type.ARRAY,
                     items: { type: genai_1.Type.STRING },
                     description: "Optional array of 1 to 3 authentic primary record labels or imprints that released the artist's key studio recordings (e.g. ['Creation', 'Whaam!'], ['Sub Pop', 'Matador']). Return [] if uncertain or self-released. NEVER invent labels or include generic words like 'Independent' or 'Unknown'."
                 }
             },
-            required: ["genre", "style", "origin", "founded", "notableArtists"]
+            required: ["genre", "style", "origin", "founded", "notableArtists", "notableArtistNotes"]
         },
         links: {
             type: genai_1.Type.ARRAY,
@@ -3627,9 +3639,21 @@ exports.LABEL_NODE_DETAILS_SCHEMA = {
                     type: genai_1.Type.ARRAY,
                     items: { type: genai_1.Type.STRING },
                     description: "Array of 2 to 6 authentic artist names signed to or released by this label. NEVER output sentences or phrases. If uncertain, return []."
+                },
+                notableArtistNotes: {
+                    type: genai_1.Type.ARRAY,
+                    description: "Array of concise 1-sentence factual significance notes (1 per entry in notableArtists, max 18 words each, zero em-dashes) explaining why each artist or signing mattered to this record label's catalog and identity.",
+                    items: {
+                        type: genai_1.Type.OBJECT,
+                        properties: {
+                            artist: { type: genai_1.Type.STRING, description: "Exact roster artist name matching an entry in notableArtists." },
+                            reason: { type: genai_1.Type.STRING, description: "Concise 1-sentence factual explanation of why this signing mattered to the label (max 18 words, zero em-dashes)." }
+                        },
+                        required: ["artist", "reason"]
+                    }
                 }
             },
-            required: ["genre", "origin", "founded", "parentLabel", "notableArtists"]
+            required: ["genre", "origin", "founded", "parentLabel", "notableArtists", "notableArtistNotes"]
         },
         links: {
             type: genai_1.Type.ARRAY,
@@ -3733,7 +3757,8 @@ exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed informatio
         "origin": "Use 'City, Country' format (e.g. 'Baltimore, USA') when a well-established hometown city is known, or 'Country' alone (e.g. 'France') when a solo project or artist has no well-established hometown city. NEVER guess a city or substitute a founder's or member's name as a city. NEVER append parenthetical modern-border glosses like '(now ...)' or '(formerly ...)'. NEVER return the literal string 'Unknown', 'N/A', or leave this empty.",
         "founded": "YYYY",
         "labels": ["[ARTISTS ONLY] 1 to 3 primary record labels/imprints; OMIT for record labels; return [] if uncertain"],
-        "notableArtists": ["Artist Name", ...]
+        "notableArtists": ["Artist Name", ...],
+        "notableArtistNotes": [{"artist": "Artist Name", "reason": "Concise 1-sentence connection or label significance note."}]
       },
       "links": [
         {"site": "Wikipedia", "url": "https://en.wikipedia.org/wiki/..."}
@@ -3781,6 +3806,7 @@ exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed informatio
     - For solo artists, return peer solo artists or contemporary bands from their era (e.g. for Jeff Buckley, return ["Elliott Smith", "Fiona Apple", "Chris Cornell", "Rufus Wainwright"]).
     - NEVER output explanatory sentences, scene summaries, or generic phrases.
     - If no specific peer bands are verified, return [].
+    - "notableArtistNotes": Provide one factual 1-sentence note (max ~18 words, zero em-dashes, no citations) per entry in "notableArtists". Match "artist" verbatim to each entry in "notableArtists". For ARTISTS, explain why that peer connects to the subject artist (shared scene/era, tours, members, labels, or sonic lineage). For RECORD LABELS, explain why that signing or release mattered to the label's catalog and legacy. Return [] if "notableArtists" is empty.
 
     WIKIPEDIA ORDERING RULE (MANDATORY):
     If a Wikipedia link is found, it MUST be the very first item (index 0) in the links array.`;
@@ -3928,6 +3954,82 @@ const sanitizeNotableArtists = (artists, members, currentArtistName) => {
     });
 };
 exports.sanitizeNotableArtists = sanitizeNotableArtists;
+/**
+ * Deterministically sanitizes `details.notableArtistNotes`:
+ * - Accepts either the Gemini schema array shape (`Array<{ artist, reason }>`)
+ *   or an already-normalized slug-keyed object (`Record<string, string>`).
+ * - Strips inline citations, em-dashes, and excessive whitespace; clamps to <= 180 chars
+ *   and ensures clean terminal punctuation.
+ * - Keys entries by `normalizeArtistId(artist)` (safe for dotted names like `R.E.M.` / `Vein.fm`).
+ * - When `sanitizedNotableArtists` is provided, drops any key not present in that surviving
+ *   list so member/self leaks stripped by `sanitizeNotableArtists` never leak into notes.
+ */
+const sanitizeNotableArtistNotes = (rawNotes, sanitizedNotableArtists) => {
+    if (!rawNotes || typeof rawNotes !== 'object')
+        return undefined;
+    const allowedSlugs = Array.isArray(sanitizedNotableArtists) && sanitizedNotableArtists.length > 0
+        ? new Set(sanitizedNotableArtists
+            .map((name) => (0, exports.normalizeArtistId)(String(name || '')))
+            .filter(Boolean))
+        : null;
+    const INVALID_REASONS = new Set(['unknown', 'n/a', 'none', 'not available']);
+    const cleanReason = (val) => {
+        if (typeof val !== 'string')
+            return '';
+        let s = val
+            .replace(/\[\s*\d+(?:\s*,\s*\d+)*\s*\]/g, '')
+            .replace(/\(\s*\d+(?:\s*,\s*\d+)*\s*\)/g, '')
+            .replace(/\[\s*(?:cite|citation)[^\]]*\]/gi, '')
+            .replace(/""/g, '');
+        s = (0, genreNormalization_1.stripEmDashes)(s).replace(/\s+/g, ' ').trim();
+        if (!s || s.length < 8 || INVALID_REASONS.has(s.toLowerCase().replace(/[.!?]+$/, ''))) {
+            return '';
+        }
+        const sentenceMatches = s.match(/[^.!?]+[.!?]*/g);
+        if (sentenceMatches && sentenceMatches.length > 2) {
+            s = sentenceMatches.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim();
+        }
+        if (s.length > 180) {
+            const cut = s.slice(0, 177);
+            const lastSpace = cut.lastIndexOf(' ');
+            s = (lastSpace > 100 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\s]+$/, '').trim();
+        }
+        if (!/[.!?]$/.test(s)) {
+            s += '.';
+        }
+        return s;
+    };
+    const out = {};
+    const addEntry = (rawArtist, rawReason) => {
+        if (typeof rawArtist !== 'string')
+            return;
+        const slug = (0, exports.normalizeArtistId)(rawArtist);
+        if (!slug)
+            return;
+        if (allowedSlugs && !allowedSlugs.has(slug))
+            return;
+        if (out[slug])
+            return;
+        const cleaned = cleanReason(rawReason);
+        if (!cleaned)
+            return;
+        out[slug] = cleaned;
+    };
+    if (Array.isArray(rawNotes)) {
+        for (const item of rawNotes) {
+            if (!item || typeof item !== 'object')
+                continue;
+            addEntry(item.artist, item.reason);
+        }
+    }
+    else {
+        for (const [k, v] of Object.entries(rawNotes)) {
+            addEntry(k, v);
+        }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+};
+exports.sanitizeNotableArtistNotes = sanitizeNotableArtistNotes;
 /**
  * Normalizes an album title to ensure proper punctuation, citation stripping,
  * and deterministic parenthesis balancing for label releases with artist attributions.
@@ -4232,13 +4334,21 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
             if (originCheck.wasStripped) {
                 console.warn(`[OriginGeoVerifier] Stripped unverified origin city for "${sanitizeString(d.artist) || searchArtistName}": "${rawOriginField}" -> "${originCheck.sanitizedOrigin}" (reason: ${originCheck.reason || 'unverified'}${originCheck.detectedCountries.length > 0 ? `, city_found_in=${originCheck.detectedCountries.join(',')}` : ''})`);
             }
+            const sanitizedNotable = (0, exports.sanitizeNotableArtists)(d.notableArtists, rawMembers, searchArtistName);
+            const sanitizedNotableNotes = (0, exports.sanitizeNotableArtistNotes)(d.notableArtistNotes, sanitizedNotable);
             const cleanedDetails = {
                 ...d,
                 genre: sanitizeMetaField(d.genre),
                 origin: originCheck.sanitizedOrigin,
                 founded: sanitizeString(d.founded),
-                notableArtists: (0, exports.sanitizeNotableArtists)(d.notableArtists, rawMembers, searchArtistName)
+                notableArtists: sanitizedNotable
             };
+            if (sanitizedNotableNotes) {
+                cleanedDetails.notableArtistNotes = sanitizedNotableNotes;
+            }
+            else {
+                delete cleanedDetails.notableArtistNotes;
+            }
             if (isLabelNode) {
                 delete cleanedDetails.style;
                 delete cleanedDetails.labels;

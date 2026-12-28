@@ -40,7 +40,7 @@ import {
   matchesAllArtistQueryWords,
   rankGlobalArtistSuggestions,
 } from '../shared/artistSearchTokens';
-import { sanitizeNotableArtists, sanitizeAlbumName } from './geminiService';
+import { sanitizeNotableArtists, sanitizeNotableArtistNotes, sanitizeAlbumName } from './geminiService';
 
 // ─── JIT ASSET HEALER DEDUPLICATION & COOLDOWN (V22) ──────────────────────────
 const healingInFlight = new Set<string>();
@@ -1690,13 +1690,16 @@ export const sanitizeLabelProfile = (details: any): any => {
   if (!parsed || typeof parsed !== 'object') return null;
   const labelIdHint = normalizeLabelId(parsed.details?.artist || parsed.artist || parsed.name || '');
   const labelOntology = sanitizeLabelOntology(parsed.details?.parentLabel, parsed.founders, labelIdHint);
-  const cleanDetails = {
+  const cleanNotableArtists = sanitizeNotableArtists(parsed.details?.notableArtists);
+  const cleanNotableArtistNotes = sanitizeNotableArtistNotes(parsed.details?.notableArtistNotes, cleanNotableArtists);
+  const cleanDetails: Record<string, any> = {
     genre: parsed.details?.genre || null,
     origin: parsed.details?.origin || null,
     founded: parsed.details?.founded || null,
     parentLabel: labelOntology.parentLabel,
     parentLabelSlug: labelOntology.parentLabelSlug,
-    notableArtists: sanitizeNotableArtists(parsed.details?.notableArtists),
+    notableArtists: cleanNotableArtists,
+    ...(cleanNotableArtistNotes ? { notableArtistNotes: cleanNotableArtistNotes } : {}),
   };
   return {
     summary: parsed.summary || parsed.bio || parsed.description || "",
@@ -1804,6 +1807,17 @@ export const enforceArtistCacheSchema = (payload: any): void => {
           throw new Error("[Schema Enforcement] detailsCache.details has invalid notableArtists array.");
         }
         parsed.details.notableArtists = sanitizeNotableArtists(notableArtists);
+      }
+      if (parsed.details.notableArtistNotes !== undefined) {
+        const sanitizedNotes = sanitizeNotableArtistNotes(
+          parsed.details.notableArtistNotes,
+          parsed.details.notableArtists
+        );
+        if (sanitizedNotes) {
+          parsed.details.notableArtistNotes = sanitizedNotes;
+        } else {
+          delete parsed.details.notableArtistNotes;
+        }
       }
 
       // Check for discography array (Rule 40: must be non-empty for artists)

@@ -6348,19 +6348,18 @@ describe('DetailsPanel', () => {
                 expect(answer).not.toContain('\u2014');
 
                 const cardBjork = { id: 'bjork-is', canonicalId: 'bjork-is', type: 'artist', group: 1, label: 'Björk' } as Node;
-                const labelAnswer = await actualGemini.streamLocalHeuristicChat(
+                const bjorkCircleFallback = await actualGemini.streamLocalHeuristicChat(
                     cardBjork,
-                    'What labels are they on?',
+                    "Who's in their Scene Circle?",
                     detailsCache,
                     graphData,
                     vi.fn(),
                     { scenes, seedArtists: ['Radiohead'] }
                 );
-                expect(labelAnswer).toContain('One Little Independent');
-                expect(labelAnswer).toContain('fiercely independent UK and Icelandic visionaries');
-                expect(labelAnswer).not.toContain('various independent labels');
+                expect(bjorkCircleFallback).toContain('Scene Circle');
+                expect(bjorkCircleFallback).not.toContain('\u2014');
 
-                // Label Q&A: contextual label hook, Tier-1 genre definition, on-map vs catalog roster, zero "Key catalog releases?"
+                // Label Q&A: contextual label hook, Tier-1 genre definition, on-map vs catalog roster (legacy fallback), zero "Key catalog releases?"
                 const labelDetailsMap = new Map<string, NodeDetails>([
                     ['one-little-independent', {
                         summary: 'London-based independent label founded by Derek Birkett.',
@@ -6371,8 +6370,12 @@ describe('DetailsPanel', () => {
                 ]);
                 const cardLabel = { id: 'one-little-independent', canonicalId: 'one-little-independent', type: 'label', group: 2, label: 'One Little Independent' } as Node;
                 const labelChips = buildQaChipPlan(cardLabel, labelDetailsMap.get('one-little-independent')!, graphData, labelDetailsMap, { scenes });
-                expect(labelChips.eligibleChips).not.toContain('Key catalog releases?');
-                expect(labelChips.eligibleChips).toContain('What genres do they specialize in?');
+                expect(labelChips.eligibleChips).toEqual([
+                    'What is their legacy in the scene?',
+                    'Who are their most notable artists?',
+                    'What genres do they specialize in?',
+                ]);
+                expect(labelChips.overflowChips).toEqual([]);
                 const labelRosterAns = await actualGemini.streamLocalHeuristicChat(
                     cardLabel,
                     'Who are their most notable artists?',
@@ -6383,6 +6386,38 @@ describe('DetailsPanel', () => {
                 );
                 expect(labelRosterAns).toContain('In this Zcene, One Little Independent is tied to Björk');
                 expect(labelRosterAns).toContain('Beyond this collection, their broader catalog includes The Sugarcubes and Crass.');
+
+                // Label Q&A with stored notableArtistNotes enriches per-artist significance
+                const enrichedLabelMap = new Map<string, NodeDetails>([
+                    ['one-little-independent', {
+                        summary: 'London-based independent label founded by Derek Birkett.',
+                        details: {
+                            notableArtists: ['Björk', 'The Sugarcubes', 'Crass'],
+                            notableArtistNotes: {
+                                bjork: 'Breakout avant-pop flagship who anchored the imprint globally.',
+                                'the-sugarcubes': 'Early Icelandic signing that introduced the label to international alt-rock.',
+                            },
+                            genre: 'Art Pop',
+                            origin: 'United Kingdom',
+                            founded: '1986',
+                        },
+                        links: [],
+                        recommendationReason: 'Championed boundary-pushing UK and Icelandic experimental pop.',
+                    }],
+                ]);
+                const enrichedLabelRosterAns = await actualGemini.streamLocalHeuristicChat(
+                    cardLabel,
+                    'Who are their most notable artists?',
+                    enrichedLabelMap,
+                    graphData,
+                    vi.fn(),
+                    { scenes }
+                );
+                expect(enrichedLabelRosterAns).toContain('In this Zcene, One Little Independent is tied to Björk.');
+                expect(enrichedLabelRosterAns).toContain('Björk: Breakout avant-pop flagship who anchored the imprint globally.');
+                expect(enrichedLabelRosterAns).toContain('The Sugarcubes: Early Icelandic signing that introduced the label to international alt-rock.');
+                expect(enrichedLabelRosterAns).toContain('Also on their broader roster: Crass.');
+                expect(enrichedLabelRosterAns).not.toContain('\u2014');
             });
 
             it('traces 1-bridge (3-scene) and 2-bridge (5-scene) stepping-stone paths cleanly', () => {
@@ -6449,7 +6484,7 @@ describe('DetailsPanel', () => {
                     links: [],
                 };
 
-                // 1-scene sole root (no Markers): exactly 4 visible chips, 0 overflow
+                // 1-scene sole root (no notableArtists): 2 pills, 0 overflow, no fold
                 const solePlan = buildQaChipPlan(
                     { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead', isSeed: true },
                     soleDetails,
@@ -6463,12 +6498,28 @@ describe('DetailsPanel', () => {
                 expect(solePlan.visibleChips).toEqual([
                     'What sound do they have?',
                     'Their role here?',
-                    'What labels are they on?',
-                    'Where are they from?',
                 ]);
                 expect(solePlan.overflowChips).toEqual([]);
 
-                // Multi-scene Bridge artist with Markers promotes Bridge + Gravity into top 4 + Show N more
+                // 1-scene sole root WITH notableArtists shows "Who's in their Scene Circle?" directly (no fold)
+                const soleWithCirclePlan = buildQaChipPlan(
+                    { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead', isSeed: true },
+                    { ...soleDetails, details: { ...soleDetails.details, notableArtists: ['Björk', 'Radiohead'] } },
+                    { nodes: [s1Root, s1Peer], links: [] },
+                    new Map(),
+                    {
+                        scenes: [{ sceneId: 'scene-1', sceneIndex: 0, title: 'Radiohead', seedArtists: 'Radiohead', seedIds: ['radiohead-gb'], discoveryFilters: {}, graphData: { nodes: [s1Root, s1Peer], links: [] }, synthesisRationale: 'S1', artistSnippets: {}, centerOffset: { x: 1000, y: 1000 }, status: 'completed', updatedAt: 1 }],
+                        seedArtists: ['Radiohead'],
+                    }
+                );
+                expect(soleWithCirclePlan.eligibleChips).toEqual([
+                    'What sound do they have?',
+                    'Their role here?',
+                    "Who's in their Scene Circle?",
+                ]);
+                expect(soleWithCirclePlan.overflowChips).toEqual([]);
+
+                // Multi-scene Bridge artist with Scene Circle shows all 5 pills directly (0 overflow, no fold)
                 const s2Fugazi = { id: 'scene-2::fugazi-us', canonicalId: 'fugazi-us', sceneId: 'scene-2', type: 'artist', label: 'Fugazi' } as Node;
                 const s2Madball = { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', type: 'artist', label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
                 const s3Madball = { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', type: 'artist', label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
@@ -6486,7 +6537,7 @@ describe('DetailsPanel', () => {
                 };
                 const multiPlan = buildQaChipPlan(
                     { id: 'fugazi-us', canonicalId: 'fugazi-us', type: 'artist', group: 1, label: 'Fugazi' },
-                    { summary: 'DC post-hardcore.', details: { artist: 'Fugazi', genre: 'Post-Hardcore', style: 'DIY', origin: 'USA', founded: '1987' }, links: [] },
+                    { summary: 'DC post-hardcore.', details: { artist: 'Fugazi', genre: 'Post-Hardcore', style: 'DIY', origin: 'USA', founded: '1987', notableArtists: ['Jawbox', 'Unwound'] }, links: [] },
                     multiGraph,
                     new Map(),
                     {
@@ -6500,12 +6551,9 @@ describe('DetailsPanel', () => {
                     'Gravity vs. roots?',
                     'What sound do they have?',
                     'Their role here?',
+                    "Who's in their Scene Circle?",
                 ]);
-                expect(multiPlan.overflowChips).toEqual([
-                    'What labels are they on?',
-                    'Where are they from?',
-                    'How do they match my Markers?',
-                ]);
+                expect(multiPlan.overflowChips).toEqual([]);
 
                 // Grouped Artist dropdown vs empty on Label
                 const groups = buildConnectionDropdownGroups(
@@ -6519,11 +6567,11 @@ describe('DetailsPanel', () => {
                 expect(groups[2].peers).toContain('Björk');
                 expect(buildConnectionDropdownGroups({ id: 'dischord', type: 'label', group: 2, label: 'Dischord' }, multiGraph, multiScenes)).toEqual([]);
 
-                // UI progressive disclosure toggle + reset on node.id change
+                // UI renders all 5 Artist pills directly with zero Show more / Show less fold button
                 const { rerender } = render(
                     <NodeDetailsCard
                         node={{ id: 'fugazi-us', canonicalId: 'fugazi-us', type: 'artist', group: 1, label: 'Fugazi' }}
-                        details={{ summary: 'DC post-hardcore.', details: { artist: 'Fugazi', genre: 'Post-Hardcore', style: 'DIY', origin: 'USA', founded: '1987' }, links: [] }}
+                        details={{ summary: 'DC post-hardcore.', details: { artist: 'Fugazi', genre: 'Post-Hardcore', style: 'DIY', origin: 'USA', founded: '1987', notableArtists: ['Jawbox', 'Unwound'] }, links: [] }}
                         isLoading={false}
                         isGlobalLoading={false}
                         graphData={multiGraph}
@@ -6548,17 +6596,14 @@ describe('DetailsPanel', () => {
                     />
                 );
 
-                const toggleBtn = screen.getByTestId('qa-chips-toggle');
-                expect(toggleBtn).toHaveTextContent('Show 3 more');
-                fireEvent.click(toggleBtn);
-                expect(screen.getByText('How do they match my Markers?')).toBeInTheDocument();
-                expect(screen.getByTestId('qa-chips-toggle')).toHaveTextContent('Show less');
+                expect(screen.getByText("Who's in their Scene Circle?")).toBeInTheDocument();
+                expect(screen.queryByTestId('qa-chips-toggle')).not.toBeInTheDocument();
 
-                // Switching cards resets isChipsExpanded
+                // Label card displays "Released Artists" (not "Released Artists / Scene Circle") and renders no fold toggle
                 rerender(
                     <NodeDetailsCard
-                        node={{ id: 'madball-us', canonicalId: 'madball-us', type: 'artist', group: 1, label: 'Madball', isSeed: true }}
-                        details={{ summary: 'NYHC pioneers.', details: { artist: 'Madball', genre: 'Hardcore', style: 'Groove-Heavy', origin: 'USA', founded: '1988' }, links: [] }}
+                        node={{ id: 'dischord', canonicalId: 'dischord', type: 'label', group: 2, label: 'Dischord' }}
+                        details={{ summary: 'DC indie label.', details: { artist: 'Dischord', genre: 'Post-Hardcore', origin: 'USA', founded: '1980', notableArtists: ['Fugazi'] }, links: [] }}
                         isLoading={false}
                         isGlobalLoading={false}
                         graphData={multiGraph}
@@ -6579,11 +6624,13 @@ describe('DetailsPanel', () => {
                         liveMessageCount={0}
                         onAddToStack={vi.fn()}
                         isGuest={false}
-                        userTaste={[{ id: 'm1', name: 'DIY Punk', color: 'purple', isActive: true, favoriteGenre: 'Post-Hardcore', style: '', favoriteOrigin: '', eraMin: null, eraMax: null }]}
                     />
                 );
-                expect(screen.queryByText('How do they match my Markers?')).not.toBeInTheDocument();
-                expect(screen.getByTestId('qa-chips-toggle')).toHaveAttribute('aria-expanded', 'false');
+                expect(screen.getByText('Released Artists')).toBeInTheDocument();
+                expect(screen.queryByText('Released Artists / Scene Circle')).not.toBeInTheDocument();
+                expect(screen.queryByTestId('qa-chips-toggle')).not.toBeInTheDocument();
+                expect(screen.queryByText('When were they founded and where?')).not.toBeInTheDocument();
+                expect(screen.getByText('Who are their most notable artists?')).toBeInTheDocument();
             });
 
             it('builds a bounded 5-scene Deep Web Project Brief fixing Record Label bug and isolating Instant turns from live history', async () => {
@@ -6849,25 +6896,20 @@ describe('DetailsPanel', () => {
                 expect(gravAns).not.toContain('(9 vs.');
             }, 15000);
 
-            it('formats Artist labels, origin peers, Markers (0/5 and positive), and all Label chips cleanly', async () => {
+            it("formats Scene Circle (stored notes, fallback, auto-link), legacy Label chips, and strips legacy prompts", async () => {
                 const actualGemini = await vi.importActual<typeof import('../services/geminiService')>('../services/geminiService');
 
                 const s1Rh = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Radiohead', isSeed: true } as Node;
                 const s1Blur = { id: 'scene-1::blur-gb', canonicalId: 'blur-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Blur' } as Node;
                 const s1Coldplay = { id: 'scene-1::coldplay-gb', canonicalId: 'coldplay-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Coldplay' } as Node;
                 const s1Label = { id: 'scene-1::parlophone', canonicalId: 'parlophone', sceneId: 'scene-1', type: 'label', group: 2, label: 'Parlophone' } as Node;
-                const s1Country = { id: 'scene-1::united-kingdom', canonicalId: 'united-kingdom', sceneId: 'scene-1', type: 'country', group: 4, label: 'United Kingdom' } as Node;
                 const s1Genre = { id: 'scene-1::alternative-rock', canonicalId: 'alternative-rock', sceneId: 'scene-1', type: 'genre', group: 3, label: 'Alternative Rock', narrativeSnippet: 'Born from 1980s post-punk, alternative rock traded arena gloss for jagged guitars.' } as Node;
 
                 const graphData = {
-                    nodes: [s1Rh, s1Blur, s1Coldplay, s1Label, s1Country, s1Genre],
+                    nodes: [s1Rh, s1Blur, s1Coldplay, s1Label, s1Genre],
                     links: [
+                        { source: 'scene-1::radiohead-gb', target: 'scene-1::blur-gb', value: 1, weight: 0.7, forwardContext: 'shared 1990s UK alt-rock charts with' },
                         { source: 'scene-1::radiohead-gb', target: 'scene-1::parlophone', value: 1, weight: 0.7 },
-                        { source: 'scene-1::blur-gb', target: 'scene-1::parlophone', value: 1, weight: 0.7 },
-                        { source: 'scene-1::coldplay-gb', target: 'scene-1::parlophone', value: 1, weight: 0.7 },
-                        { source: 'scene-1::radiohead-gb', target: 'scene-1::united-kingdom', value: 1, weight: 0.2 },
-                        { source: 'scene-1::blur-gb', target: 'scene-1::united-kingdom', value: 1, weight: 0.2 },
-                        { source: 'scene-1::coldplay-gb', target: 'scene-1::united-kingdom', value: 1, weight: 0.2 },
                         { source: 'scene-1::parlophone', target: 'scene-1::alternative-rock', value: 1, weight: 0.8 },
                     ],
                 };
@@ -6893,7 +6935,26 @@ describe('DetailsPanel', () => {
                 ];
 
                 const detailsCache = new Map<string, NodeDetails>([
-                    ['radiohead-gb', { summary: 'British rock.', details: { artist: 'Radiohead', genre: 'Alternative Rock', style: 'Experimental', origin: 'Abingdon, United Kingdom', founded: '1985' }, links: [] }],
+                    [
+                        'radiohead-gb',
+                        {
+                            summary: 'British rock.',
+                            members: ['Thom Yorke (Vocals)'],
+                            details: {
+                                artist: 'Radiohead',
+                                genre: 'Alternative Rock',
+                                style: 'Experimental',
+                                origin: 'Abingdon, United Kingdom',
+                                founded: '1985',
+                                notableArtists: ['Blur', 'Thom Yorke', 'Radiohead', 'Portishead'],
+                                notableArtistNotes: {
+                                    blur: 'Shared 1990s Parlophone billing and British guitar-rock tension.',
+                                    portishead: 'Parallel 1990s UK act blending dark mood with electronic textures.',
+                                },
+                            },
+                            links: [],
+                        },
+                    ],
                     ['blur-gb', { summary: 'Britpop icons.', details: { artist: 'Blur', genre: 'Alternative Rock', origin: 'London, United Kingdom', founded: '1988' }, links: [] }],
                     ['coldplay-gb', { summary: 'British alt-rock.', details: { artist: 'Coldplay', genre: 'Alternative Rock', origin: 'London, United Kingdom', founded: '1997' }, links: [] }],
                     ['parlophone', { summary: 'Historic British label founded in 1896.', details: { genre: 'Alternative Rock', origin: 'London, United Kingdom', founded: '1896', notableArtists: ['Radiohead', 'The Beatles', 'Pet Shop Boys'] }, links: [], recommendationReason: 'Parlophone acted as the engine for British alt-rock\'s global dominance.' }],
@@ -6901,40 +6962,87 @@ describe('DetailsPanel', () => {
 
                 const cardRh = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead' } as Node;
 
-                const labelsAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'What labels are they on?', detailsCache, graphData, vi.fn(), { scenes });
-                expect(labelsAns).toContain('through Parlophone alongside Blur and Coldplay.');
-                expect(labelsAns).toContain('Parlophone acted as the engine for British alt-rock\'s global dominance.');
-                expect(labelsAns).not.toContain('map peers');
-                expect(labelsAns).not.toContain('.).');
+                // Scene Circle with stored notes filters out self and band members
+                const circleAns = await actualGemini.streamLocalHeuristicChat(cardRh, "Who's in their Scene Circle?", detailsCache, graphData, vi.fn(), { scenes });
+                expect(circleAns).toContain('Blur: Shared 1990s Parlophone billing and British guitar-rock tension.');
+                expect(circleAns).toContain('Portishead: Parallel 1990s UK act blending dark mood with electronic textures.');
+                expect(circleAns).not.toContain('Thom Yorke');
+                expect(circleAns).not.toContain('Radiohead:');
+                expect(circleAns).not.toContain('\u2014');
 
-                const originAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'Where are they from?', detailsCache, graphData, vi.fn(), { scenes });
-                expect(originAns).toContain('Radiohead formed in Abingdon, United Kingdom in 1985.');
-                expect(originAns).toContain('with Blur and Coldplay.');
+                // Auto-linking keeps ":" intact while turning on-board peer "Blur" into a clickable Deep Cut button
+                const onNodeClickSpy = vi.fn();
+                render(
+                    <NodeDetailsCard
+                        node={cardRh}
+                        details={detailsCache.get('radiohead-gb')!}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={graphData}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        scenes={scenes}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={onNodeClickSpy}
+                        onNavigate={vi.fn()}
+                        chatHistory={[{ role: 'model', text: circleAns, mode: 'instant' } as QaChatMessage]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+                const blurLink = screen.getByTestId('qa-artist-link-blur-gb');
+                expect(blurLink).toHaveTextContent('Blur');
+                expect(blurLink.parentElement?.textContent).toContain('Blur: Shared 1990s Parlophone billing');
+                fireEvent.click(blurLink);
+                expect(onNodeClickSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 'scene-1::blur-gb' }), true);
 
-                // Markers: 0/5 and positive
-                const zeroMarkerAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'How do they match my Markers?', detailsCache, graphData, vi.fn(), {
-                    scenes,
-                    userTaste: [{ id: 'm-mb', name: 'Madball', color: 'purple', isActive: true, favoriteLabel: 'Roadrunner', favoriteGenre: 'NYHC', style: 'Aggro', favoriteOrigin: 'New York', eraMin: 1990, eraMax: 2000 }],
+                // Scene Circle legacy fallback (no notableArtistNotes): uses direct edge predicate when available
+                const legacyCache = new Map(detailsCache);
+                legacyCache.set('radiohead-gb', {
+                    summary: 'British rock.',
+                    details: {
+                        artist: 'Radiohead',
+                        genre: 'Alternative Rock',
+                        origin: 'Abingdon, United Kingdom',
+                        founded: '1985',
+                        notableArtists: ['Blur', 'Portishead'],
+                    },
+                    links: [],
                 });
-                expect(zeroMarkerAns).toBe('Radiohead doesn\'t match any of the 5 criteria in your Madball Marker.');
+                const legacyEdgeCircleAns = await actualGemini.streamLocalHeuristicChat(cardRh, "Who's in their Scene Circle?", legacyCache, graphData, vi.fn(), { scenes });
+                expect(legacyEdgeCircleAns).toContain('Blur: Radiohead shared 1990s UK alt-rock charts with Blur.');
+                expect(legacyEdgeCircleAns).toContain('Also in their circle: Portishead.');
 
-                const posMarkerAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'How do they match my Markers?', detailsCache, graphData, vi.fn(), {
-                    scenes,
-                    userTaste: [{ id: 'm-90s', name: '90s Art Rock', color: 'teal', isActive: true, favoriteLabel: 'Parlophone', favoriteGenre: 'Alternative Rock', style: 'Experimental', favoriteOrigin: 'United Kingdom', eraMin: 1980, eraMax: 1995 }],
-                });
-                expect(posMarkerAns).toBe('Radiohead matches 5 of 5 criteria in your 90s Art Rock Marker, lining up on label (Parlophone), genre (Alternative Rock), style (Experimental), origin (United Kingdom), and founding era (1985).');
-
+                // Kept Label chips continue working cleanly
                 const cardLabel = { id: 'parlophone', canonicalId: 'parlophone', type: 'label', group: 2, label: 'Parlophone' } as Node;
                 const lblLegacy = await actualGemini.streamLocalHeuristicChat(cardLabel, 'What is their legacy in the scene?', detailsCache, graphData, vi.fn(), { scenes });
                 const lblGenres = await actualGemini.streamLocalHeuristicChat(cardLabel, 'What genres do they specialize in?', detailsCache, graphData, vi.fn(), { scenes });
-                const lblFounded = await actualGemini.streamLocalHeuristicChat(cardLabel, 'When were they founded and where?', detailsCache, graphData, vi.fn(), { scenes });
-
                 expect(lblLegacy).toContain('Parlophone acted as the engine for British alt-rock\'s global dominance.');
                 expect(lblLegacy).not.toContain('On this board');
                 expect(lblGenres).toContain('Parlophone specializes in Alternative Rock. Born from 1980s post-punk');
                 expect(lblGenres).not.toContain('Alternative Rock:');
-                expect(lblFounded).toContain('Parlophone was founded in London, United Kingdom in 1896.');
-                expect(lblFounded).toContain('supporting acts active from the 1980s through the 1990s');
+
+                // Legacy untagged prompt filter excludes both new and retired Instant prompts
+                const filteredLive = filterLiveChatHistory([
+                    { role: 'user', text: "Who's in their Scene Circle?" },
+                    { role: 'model', text: 'Blur: Shared bills.' },
+                    { role: 'user', text: 'Where are they from?' },
+                    { role: 'model', text: 'Abingdon, UK.' },
+                    { role: 'user', text: 'Who produced OK Computer?' },
+                    { role: 'model', text: 'Nigel Godrich.' },
+                ]);
+                expect(filteredLive).toEqual([
+                    { role: 'user', text: 'Who produced OK Computer?', timestamp: undefined },
+                    { role: 'model', text: 'Nigel Godrich.', timestamp: undefined },
+                ]);
             }, 15000);
 
             it('serializePersistedChatHistories strips ephemeral Instant turns while preserving Deep Web and legacy untagged turns', () => {
@@ -7107,21 +7215,7 @@ describe('DetailsPanel', () => {
                 expect(gorillazRole).toContain('Within that circle, they were conceived as a virtual side project of Blur and influenced by Massive Attack.');
                 expect(gorillazRole).not.toContain('Inside their home scene');
 
-                // 2. PJ Harvey "How do they match my Markers?": lowercase "founding era"
-                const pjMarker = await actualGemini.streamLocalHeuristicChat(
-                    { id: 'pj-harvey-gb', canonicalId: 'pj-harvey-gb', type: 'artist', group: 1, label: 'PJ Harvey' },
-                    'How do they match my Markers?',
-                    detailsCache,
-                    graphData,
-                    vi.fn(),
-                    {
-                        scenes,
-                        userTaste: [{ id: 'm-uk', name: '90s UK', color: 'teal', isActive: true, favoriteGenre: 'Shoegaze', style: '', favoriteOrigin: 'Ireland', eraMin: 1990, eraMax: 1995 }],
-                    }
-                );
-                expect(pjMarker).toBe('PJ Harvey matches 1 of 3 criteria in your 90s UK Marker, lining up on founding era (1991).');
-
-                // 3. R.E.M. "What sound do they have?": natural low-axis phrasing
+                // 2. R.E.M. "What sound do they have?": natural low-axis phrasing
                 const remSound = await actualGemini.streamLocalHeuristicChat(
                     { id: 'rem-us', canonicalId: 'rem-us', type: 'artist', group: 1, label: 'R.E.M.' },
                     'What sound do they have?',
@@ -7460,20 +7554,6 @@ describe('DetailsPanel', () => {
                 expect(multiHop).toContain("They sit at the far edge of Biohazard's lineage.");
                 expect(multiHop).toContain('The two occupy opposite ends of the sonic spectrum');
                 expect(multiHop).not.toContain("Portishead sits at the far edge of Biohazard's lineage.");
-
-                // Multi-style Marker narrows parenthetical to only the matched style token
-                const markerAns = await actualGemini.streamLocalHeuristicChat(
-                    { id: 'portishead-gb', canonicalId: 'portishead-gb', type: 'artist', group: 1, label: 'Portishead' },
-                    'How do they match my Markers?',
-                    detailsCache,
-                    graphData,
-                    vi.fn(),
-                    {
-                        scenes,
-                        userTaste: [{ id: 'm-1', name: 'Trip-Hop', color: 'teal', isActive: true, favoriteGenre: '', style: 'Atmospheric, Shoegaze, Noise', favoriteOrigin: '', eraMin: null, eraMax: null }],
-                    }
-                );
-                expect(markerAns).toBe('Portishead matches 1 of 1 criteria in your Trip-Hop Marker, lining up on style (Atmospheric).');
             }, 15000);
         });
 

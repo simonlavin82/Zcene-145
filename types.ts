@@ -78,6 +78,7 @@ export interface NodeDetails {
     founded?: string;
     labels?: string[];
     notableArtists?: string[];
+    notableArtistNotes?: Record<string, string>;
     parentLabel?: string | null;
     parentLabelSlug?: string | null;
   };

@@ -7,7 +7,7 @@ import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug, extractTrailingCountryIso } from '../shared/isoCountries';
 import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
-import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups } from '../services/qaContextBuilder';
+import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups, getFilteredNotableArtists } from '../services/qaContextBuilder';
 import { normalizeArtistId, normalizeArtistMatchKey, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
 import { analyticsService } from '../services/analyticsService';
 import { trackZinePdfExported } from '../services/analyticsEvents';
@@ -1275,7 +1275,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const [chatInput, setChatInput] = useState('');
 
     const [clickedChips, setClickedChips] = useState<Set<string>>(new Set());
-    const [isChipsExpanded, setIsChipsExpanded] = useState(false);
     const [isConnectionMenuOpen, setIsConnectionMenuOpen] = useState(false);
     const [connectionMenuFlipUp, setConnectionMenuFlipUp] = useState(false);
     const connectionMenuRef = useRef<HTMLDivElement>(null);
@@ -1293,7 +1292,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     }, [node.id, isFullScreenMode]);
 
     useEffect(() => {
-        setIsChipsExpanded(false);
         setClickedChips(new Set());
         setIsConnectionMenuOpen(false);
     }, [node.id]);
@@ -3083,54 +3081,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             )}
 
                             {(() => {
-                                const rawNotable = details.details?.notableArtists;
-                                if (!rawNotable || !Array.isArray(rawNotable) || rawNotable.length === 0) {
-                                    return null;
-                                }
-
-                                const filteredNotableArtists = isLabelNode ? rawNotable : (() => {
-                                    const currentArtistLower = String(details.details?.artist || details.artist || node?.label || node?.id || '').trim().toLowerCase();
-                                    const currentArtistNorm = normalizeArtistId(currentArtistLower);
-
-                                    const memberNamesSet = new Set<string>();
-                                    const memberNormsSet = new Set<string>();
-
-                                    if (Array.isArray(details.members)) {
-                                        details.members.forEach((m: any) => {
-                                            const raw = typeof m === 'string' ? m : (typeof m?.name === 'string' ? m.name : '');
-                                            const clean = raw.replace(/\s*\(.*?\)/g, '').trim().toLowerCase();
-                                            if (clean) {
-                                                memberNamesSet.add(clean);
-                                                memberNormsSet.add(normalizeArtistId(clean));
-                                            }
-                                        });
-                                    }
-
-                                    return rawNotable.filter(artistName => {
-                                        if (typeof artistName !== 'string' || !artistName.trim()) return false;
-                                        const lower = artistName.trim().toLowerCase();
-                                        const norm = normalizeArtistId(artistName);
-
-                                        // Filter out self-reference (e.g. PJ Harvey in her own scene circle)
-                                        if (lower === currentArtistLower || (norm && norm === currentArtistNorm)) {
-                                            return false;
-                                        }
-
-                                        // Filter out any name matching a band member
-                                        if (memberNamesSet.has(lower) || (norm && memberNormsSet.has(norm))) {
-                                            return false;
-                                        }
-
-                                        return true;
-                                    });
-                                })();
-
+                                const filteredNotableArtists = getFilteredNotableArtists(details, node, isLabelNode);
                                 if (filteredNotableArtists.length === 0) return null;
 
                                 return (
                                     <div className="zine-print-keep">
                                         <h4 className="font-semibold text-zinc-500 mb-3 text-[10px] uppercase tracking-widest">
-                                            {isLabelNode ? 'Released Artists / Scene Circle' : 'Scene Circle'}
+                                            {isLabelNode ? 'Released Artists' : 'Scene Circle'}
                                         </h4>
                                         <div className="flex flex-wrap gap-2">
                                             {filteredNotableArtists.map(artistName => {
@@ -3788,7 +3745,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                         </div>
                                                                     )}
                                                                     <div className="flex flex-wrap gap-2 w-full">
-                                                                        {(isChipsExpanded ? qaChipPlan.eligibleChips : qaChipPlan.visibleChips).map((chip, idx) => {
+                                                                        {qaChipPlan.eligibleChips.map((chip, idx) => {
                                                                             const isClicked = clickedChips.has(chip);
                                                                             return (
                                                                                 <button
@@ -3813,18 +3770,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                             );
                                                                         })}
                                                                     </div>
-                                                                    {qaChipPlan.overflowChips.length > 0 && (
-                                                                        <Button
-                                                                            type="button"
-                                                                            variant="secondary"
-                                                                            size="sm"
-                                                                            data-testid="qa-chips-toggle"
-                                                                            aria-expanded={isChipsExpanded}
-                                                                            onClick={() => setIsChipsExpanded(prev => !prev)}
-                                                                        >
-                                                                            {isChipsExpanded ? 'Show less' : `Show ${qaChipPlan.overflowChips.length} more`}
-                                                                        </Button>
-                                                                    )}
                                                                 </div>
                                                             )}
                                                         </div>

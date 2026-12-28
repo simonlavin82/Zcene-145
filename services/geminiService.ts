@@ -6,7 +6,7 @@ import { computeSoundSimilarity } from '../shared/gravity';
 import { stripSceneNamespace } from '../shared/multiSceneUtils';
 import { stripEmDashes } from '../shared/genreNormalization';
 import { sanitizeEntityOrigin, extractTrailingCountryIso } from '../shared/isoCountries';
-import { findReceiptsBetweenEntities, filterReceiptsForEntity } from '../shared/ontology';
+import { findReceiptsBetweenEntities } from '../shared/ontology';
 import {
   QaChatContextInput,
   QaChatMessage,
@@ -24,10 +24,10 @@ import {
   narrateSonicComparison,
   narrateLineageProximity,
   formatMultiHopChainClause,
-  extractRosterEraSpan,
   formatSubjectPredicate,
   formatPairedPredicates,
-  formatMarkerCriterionLabel,
+  getFilteredNotableArtists,
+  lookupNotableArtistNote,
 } from './qaContextBuilder';
 import {
   hasActiveDiscoveryFilters,
@@ -311,9 +311,21 @@ export const ARTIST_NODE_DETAILS_SCHEMA = {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description: "Array of 2 to 6 authentic PEER OR CONTEMPORARY BANDS/ARTISTS from the same era/scene (e.g. ['Deftones', 'Korn', 'Slipknot']). STRICT NEGATIVE CONSTRAINT: NEVER include individual band members of this artist (e.g. for System of a Down, NEVER return Serj Tankian or Daron Malakian; return peer bands). NEVER include the artist themselves. For solo artists, list peer solo artists or contemporary bands (e.g. for Jeff Buckley, return ['Elliott Smith', 'Fiona Apple', 'Chris Cornell']). NEVER output sentences or scene summaries."
+        },
+        notableArtistNotes: {
+          type: Type.ARRAY,
+          description: "Array of concise 1-sentence factual connection notes (1 per entry in notableArtists, max 18 words each, zero em-dashes) explaining why each peer sits in this artist's Scene Circle (shared scene/era, tours, members, labels, or sonic lineage).",
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              artist: { type: Type.STRING, description: "Exact peer name matching an entry in notableArtists." },
+              reason: { type: Type.STRING, description: "Concise 1-sentence factual explanation (max 18 words, zero em-dashes)." }
+            },
+            required: ["artist", "reason"]
+          }
         }
       },
-      required: ["genre", "style", "origin", "founded", "notableArtists"]
+      required: ["genre", "style", "origin", "founded", "notableArtists", "notableArtistNotes"]
     },
 
     discography: {
@@ -382,9 +394,21 @@ export const LABEL_NODE_DETAILS_SCHEMA = {
         notableArtists: {
           type: Type.ARRAY,
           items: { type: Type.STRING }
+        },
+        notableArtistNotes: {
+          type: Type.ARRAY,
+          description: "Array of concise 1-sentence factual significance notes (1 per entry in notableArtists, max 18 words each, zero em-dashes) explaining why each artist or signing mattered to this record label's catalog and identity.",
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              artist: { type: Type.STRING, description: "Exact roster artist name matching an entry in notableArtists." },
+              reason: { type: Type.STRING, description: "Concise 1-sentence factual explanation of why this signing mattered to the label (max 18 words, zero em-dashes)." }
+            },
+            required: ["artist", "reason"]
+          }
         }
       },
-      required: ["genre", "origin", "founded", "parentLabel", "notableArtists"]
+      required: ["genre", "origin", "founded", "parentLabel", "notableArtists", "notableArtistNotes"]
     },
 
     discography: {
@@ -592,7 +616,8 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
         "genre": "The primary music genre(s) as a plain string (e.g. 'Hardcore Punk', 'Post-Hardcore', 'Metalcore'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the genre from the bio summary text and the connected scene context provided.",
         "origin": "Use 'City, Country' format (e.g. 'Baltimore, USA') when a well-established hometown city is known, or 'Country' alone (e.g. 'France') when a solo project or artist has no well-established hometown city. NEVER guess a city or substitute a founder's or member's name as a city. NEVER return the literal string 'Unknown', 'N/A', or leave this empty.",
         "founded": "YYYY",
-        "notableArtists": ["Artist Name", ...]
+        "notableArtists": ["Artist Name", ...],
+        "notableArtistNotes": [{"artist": "Artist Name", "reason": "Concise 1-sentence connection or label significance note."}]
       },
 
       "discography": [{"albumName": "Name", "releaseYear": "YYYY"}],
@@ -633,6 +658,7 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
     - For solo artists, return peer solo artists or contemporary bands from their era (e.g. for Jeff Buckley, return ["Elliott Smith", "Fiona Apple", "Chris Cornell", "Rufus Wainwright"]).
     - NEVER output explanatory sentences, scene summaries, or generic phrases.
     - If no specific peer bands are verified, return [].
+    - "notableArtistNotes": Provide one factual 1-sentence note (max ~18 words, zero em-dashes, no citations) per entry in "notableArtists". Match "artist" verbatim to each entry in "notableArtists". For ARTISTS, explain why that peer connects to the subject artist (shared scene/era, tours, members, labels, or sonic lineage). For RECORD LABELS, explain why that signing or release mattered to the label's catalog and legacy. Return [] if "notableArtists" is empty.
 
     CURATOR TONE & VARIETY (CRITICAL):
     - BREVITY: Max 25 words. Use exactly ONE snappy, high-impact sentence.
@@ -1657,6 +1683,85 @@ export const sanitizeNotableArtists = (
 };
 
 /**
+ * Deterministically sanitizes `details.notableArtistNotes`:
+ * - Accepts either the Gemini schema array shape (`Array<{ artist, reason }>`)
+ *   or an already-normalized slug-keyed object (`Record<string, string>`).
+ * - Strips inline citations, em-dashes, and excessive whitespace; clamps to <= 180 chars
+ *   and ensures clean terminal punctuation.
+ * - Keys entries by `normalizeArtistId(artist)` (safe for dotted names like `R.E.M.` / `Vein.fm`).
+ * - When `sanitizedNotableArtists` is provided, drops any key not present in that surviving
+ *   list so member/self leaks stripped by `sanitizeNotableArtists` never leak into notes.
+ */
+export const sanitizeNotableArtistNotes = (
+  rawNotes: any,
+  sanitizedNotableArtists?: string[]
+): Record<string, string> | undefined => {
+  if (!rawNotes || typeof rawNotes !== 'object') return undefined;
+
+  const allowedSlugs =
+    Array.isArray(sanitizedNotableArtists) && sanitizedNotableArtists.length > 0
+      ? new Set(
+          sanitizedNotableArtists
+            .map((name) => normalizeArtistId(String(name || '')))
+            .filter(Boolean)
+        )
+      : null;
+
+  const INVALID_REASONS = new Set(['unknown', 'n/a', 'none', 'not available']);
+
+  const cleanReason = (val: unknown): string => {
+    if (typeof val !== 'string') return '';
+    let s = val
+      .replace(/\[\s*\d+(?:\s*,\s*\d+)*\s*\]/g, '')
+      .replace(/\(\s*\d+(?:\s*,\s*\d+)*\s*\)/g, '')
+      .replace(/\[\s*(?:cite|citation)[^\]]*\]/gi, '')
+      .replace(/""/g, '');
+    s = stripEmDashes(s).replace(/\s+/g, ' ').trim();
+    if (!s || s.length < 8 || INVALID_REASONS.has(s.toLowerCase().replace(/[.!?]+$/, ''))) {
+      return '';
+    }
+    const sentenceMatches = s.match(/[^.!?]+[.!?]*/g);
+    if (sentenceMatches && sentenceMatches.length > 2) {
+      s = sentenceMatches.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim();
+    }
+    if (s.length > 180) {
+      const cut = s.slice(0, 177);
+      const lastSpace = cut.lastIndexOf(' ');
+      s = (lastSpace > 100 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\s]+$/, '').trim();
+    }
+    if (!/[.!?]$/.test(s)) {
+      s += '.';
+    }
+    return s;
+  };
+
+  const out: Record<string, string> = {};
+  const addEntry = (rawArtist: unknown, rawReason: unknown) => {
+    if (typeof rawArtist !== 'string') return;
+    const slug = normalizeArtistId(rawArtist);
+    if (!slug) return;
+    if (allowedSlugs && !allowedSlugs.has(slug)) return;
+    if (out[slug]) return;
+    const cleaned = cleanReason(rawReason);
+    if (!cleaned) return;
+    out[slug] = cleaned;
+  };
+
+  if (Array.isArray(rawNotes)) {
+    for (const item of rawNotes) {
+      if (!item || typeof item !== 'object') continue;
+      addEntry((item as any).artist, (item as any).reason);
+    }
+  } else {
+    for (const [k, v] of Object.entries(rawNotes)) {
+      addEntry(k, v);
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
+/**
  * Normalizes an album title to ensure proper punctuation, citation stripping,
  * and deterministic parenthesis balancing for label releases with artist attributions.
  * Prevents LLM decoder conflation where an artist name ending with closing parentheses
@@ -2040,7 +2145,9 @@ export const fetchNodeDetails = async (node: Node, graphData: GraphData, seedArt
             };
             const searchArtistName = (node.label && node.label !== node.id) ? node.label : stripCountrySlug(node.id);
             const rawMembers = Array.isArray(details.members) ? details.members.map(sanitizeString) : [];
-            return {
+            const sanitizedNotable = sanitizeNotableArtists(d.notableArtists, rawMembers, searchArtistName);
+            const sanitizedNotableNotes = sanitizeNotableArtistNotes(d.notableArtistNotes, sanitizedNotable);
+            const nextDetails: any = {
                 ...d,
                 genre: sanitizeMetaField(d.genre),
                 origin: sanitizeEntityOrigin(
@@ -2050,8 +2157,14 @@ export const fetchNodeDetails = async (node: Node, graphData: GraphData, seedArt
                     extractTrailingCountryIso(node.id)
                 ),
                 founded: sanitizeString(d.founded),
-                notableArtists: sanitizeNotableArtists(d.notableArtists, rawMembers, searchArtistName)
+                notableArtists: sanitizedNotable
             };
+            if (sanitizedNotableNotes) {
+                nextDetails.notableArtistNotes = sanitizedNotableNotes;
+            } else {
+                delete nextDetails.notableArtistNotes;
+            }
+            return nextDetails;
         })(),
         links: sanitisedLinks,
         discography: (details.discography || []).map((album: any) => ({
@@ -2119,19 +2232,15 @@ export const streamLocalHeuristicChat = async (
         details,
         genre,
         style,
-        origin,
         founded,
         primaryHook,
         scenePresences,
         directArtistEdges,
         crossSceneBridgeEdges,
-        connectedLabels,
         connectedGenres,
-        sameOriginPeers,
         onMapRoster,
         sonicDna,
         rootGravity,
-        markerMatches,
         populatedScenes,
         crossSceneLinks,
     } = ctx;
@@ -2428,94 +2537,45 @@ export const streamLocalHeuristicChat = async (
 
         fullText = parts.join(' ').trim() || `${nodeName} holds a key position inside this Zcene.`;
     }
-    else if (msg === "what labels are they on?") {
-        if (connectedLabels.length === 0) {
-            fullText = `${nodeName} has no specific record label linked on this Zcene map${origin ? ` (${origin})` : ''}.`;
+    else if (msg === "who's in their scene circle?") {
+        const peers = getFilteredNotableArtists(details, currentNode, false).slice(0, 6);
+        if (peers.length === 0) {
+            fullText = `${nodeName} doesn't have listed Scene Circle peers on this profile yet.`;
         } else {
-            const topLabels = connectedLabels.slice(0, 3);
-            const labelNames = formatNaturalList(topLabels.map((l) => l.name));
-            const allMates = Array.from(
-                new Set(topLabels.flatMap((l) => l.labelMates))
-            ).slice(0, 4);
-            const mateClause = allMates.length > 0 ? ` alongside ${formatNaturalList(allMates)}` : '';
-            const parts: string[] = [
-                `${nodeName} released key catalog work through ${labelNames}${mateClause}.`,
-            ];
-            for (const lbl of topLabels) {
-                if (lbl.hook) {
-                    parts.push(ensureSentence(lbl.hook));
-                    break;
+            const notes = details?.details?.notableArtistNotes;
+            const notedEntries: string[] = [];
+            const unnotedPeers: string[] = [];
+
+            for (const peer of peers) {
+                const storedNote = lookupNotableArtistNote(notes, peer);
+                if (storedNote) {
+                    notedEntries.push(`${peer}: ${ensureSentence(storedNote)}`);
+                    continue;
+                }
+                const peerNorm = normalizeArtistId(peer);
+                const directEdge = directArtistEdges.find(
+                    (e) =>
+                        e.peerName.toLowerCase() === peer.toLowerCase() ||
+                        normalizeArtistId(e.peerName) === peerNorm ||
+                        normalizeArtistId(e.peerCanonicalId) === peerNorm
+                );
+                if (directEdge?.forwardPredicate) {
+                    notedEntries.push(`${peer}: ${ensureSentence(formatSubjectPredicate(nodeName, directEdge.forwardPredicate, peer))}`);
+                } else {
+                    unnotedPeers.push(peer);
                 }
             }
-            const labelReceipts = filterReceiptsForEntity(ctx.entityOntologyReceipts, ctx.canonicalId)
-                .filter((r) => r.type === 'artist_founded_label' || r.type === 'label_family')
-                .slice(0, 1);
-            for (const r of labelReceipts) {
-                if (r.type === 'artist_founded_label') {
-                    parts.push(`${r.viaLabel} of ${r.entityAName} founded ${r.entityBName}.`);
-                } else {
-                    parts.push(ensureSentence(r.summary));
+
+            if (notedEntries.length > 0) {
+                const blocks = [...notedEntries];
+                if (unnotedPeers.length > 0) {
+                    blocks.push(`Also in their circle: ${formatNaturalList(unnotedPeers)}.`);
                 }
-            }
-            fullText = parts.join(' ');
-        }
-    }
-    else if (msg === "where are they from?") {
-        const parts: string[] = [];
-        if (origin && founded) {
-            parts.push(`${nodeName} formed in ${origin} in ${founded}.`);
-        } else if (origin) {
-            parts.push(`${nodeName} comes from ${origin}.`);
-        } else if (founded) {
-            parts.push(`${nodeName} formed in ${founded}.`);
-        }
-        if (sameOriginPeers.length > 0) {
-            parts.push(
-                `They share regional roots in this Zcene with ${formatNaturalList(sameOriginPeers.slice(0, 4))}.`
-            );
-        }
-        const originMarker = markerMatches.find((m) =>
-            m.matchedCriteria.some((c) => c.startsWith('Origin') || c.startsWith('Founded'))
-        );
-        if (originMarker) {
-            parts.push(`That regional background aligns with your ${originMarker.profileName} Marker.`);
-        }
-        fullText = parts.join(' ').trim() || `${nodeName} is part of this Zcene's regional lineage.`;
-    }
-    else if (msg === "how do they match my markers?") {
-        if (markerMatches.length === 0) {
-            fullText = `You don't have any active Markers configured to score against ${nodeName}.`;
-        } else {
-            const ordered = [...markerMatches].sort((a, b) => b.matches - a.matches);
-            const hits = ordered.filter((m) => m.matches > 0);
-            if (hits.length === 0) {
-                const lineageOnly = ordered.find((m) => m.lineageHits && m.lineageHits.length > 0);
-                if (lineageOnly) {
-                    const hitText = formatNaturalList(lineageOnly.lineageHits.slice(0, 2).map((h) => h.label));
-                    fullText = `${nodeName} misses the core filter bars in your ${lineageOnly.profileName} Marker, but connects directly through ${hitText}.`;
-                } else if (ordered.length === 1) {
-                    const m = ordered[0];
-                    fullText = `${nodeName} doesn't match any of the ${m.totalActive} criteria in your ${m.profileName} Marker.`;
-                } else {
-                    const names = formatNaturalList(ordered.map((m) => m.profileName));
-                    fullText = `${nodeName} doesn't match any criteria across your active Markers (${names}).`;
-                }
+                fullText = blocks.join('\n\n');
             } else {
-                const top = hits[0];
-                const criteriaNames = top.matchedCriteria.map((c) => formatMarkerCriterionLabel(c));
-                const sentences = [
-                    `${nodeName} matches ${top.matches} of ${top.totalActive} criteria in your ${top.profileName} Marker, lining up on ${formatNaturalList(criteriaNames)}.`,
-                ];
-                if (top.lineageHits && top.lineageHits.length > 0) {
-                    sentences.push(`Verified lineage links include ${formatNaturalList(top.lineageHits.slice(0, 2).map((h) => h.label))}.`);
-                }
-                if (hits.length > 1) {
-                    const others = hits
-                        .slice(1, 3)
-                        .map((m) => `${m.profileName} (${m.matches} of ${m.totalActive})`);
-                    sentences.push(`They also score on ${formatNaturalList(others)}.`);
-                }
-                fullText = sentences.join(' ');
+                const orbitLabel = genre ? `${genre} ` : '';
+                const eraClause = founded ? ` around the ${founded} era` : '';
+                fullText = `${nodeName}'s Scene Circle includes ${formatNaturalList(peers)}, sharing a close ${orbitLabel}orbit${eraClause}.`;
             }
         }
     }
@@ -2536,21 +2596,45 @@ export const streamLocalHeuristicChat = async (
         fullText = parts.join(' ').trim() || `${nodeName} helped shape the core identity of ${genre || 'this'} scene.`;
     }
     else if (msg === "who are their most notable artists?") {
-        const parts: string[] = [];
+        const blocks: string[] = [];
         if (onMapRoster.length > 0) {
-            parts.push(
+            blocks.push(
                 `In this Zcene, ${nodeName} is tied to ${formatNaturalList(
                     onMapRoster.slice(0, 5).map((r) => r.name)
                 )}.`
             );
         }
-        const broader = Array.isArray(details?.details?.notableArtists) ? details!.details!.notableArtists! : [];
+        const broader = getFilteredNotableArtists(details, currentNode, true).slice(0, 6);
         const onMapLower = new Set(onMapRoster.map((r) => r.name.toLowerCase()));
-        const extraCatalog = broader.filter((a) => !onMapLower.has(a.toLowerCase())).slice(0, 5);
-        if (extraCatalog.length > 0) {
-            parts.push(`Beyond this collection, their broader catalog includes ${formatNaturalList(extraCatalog)}.`);
+        const orderedRoster = [
+            ...broader.filter((a) => onMapLower.has(a.toLowerCase())),
+            ...broader.filter((a) => !onMapLower.has(a.toLowerCase())),
+        ];
+        const notes = details?.details?.notableArtistNotes;
+        const notedEntries: string[] = [];
+        const unnotedExtra: string[] = [];
+
+        for (const artist of orderedRoster) {
+            const storedNote = lookupNotableArtistNote(notes, artist);
+            if (storedNote) {
+                notedEntries.push(`${artist}: ${ensureSentence(storedNote)}`);
+            } else if (!onMapLower.has(artist.toLowerCase())) {
+                unnotedExtra.push(artist);
+            }
         }
-        fullText = parts.join(' ').trim() || `${nodeName} curated a key roster across ${genre || 'its'} scene.`;
+
+        if (notedEntries.length > 0) {
+            blocks.push(...notedEntries);
+            if (unnotedExtra.length > 0) {
+                blocks.push(`Also on their broader roster: ${formatNaturalList(unnotedExtra)}.`);
+            }
+        } else {
+            const extraCatalog = broader.filter((a) => !onMapLower.has(a.toLowerCase())).slice(0, 5);
+            if (extraCatalog.length > 0) {
+                blocks.push(`Beyond this collection, their broader catalog includes ${formatNaturalList(extraCatalog)}.`);
+            }
+        }
+        fullText = blocks.join('\n\n').trim() || `${nodeName} curated a key roster across ${genre || 'its'} scene.`;
     }
     else if (msg === "what genres do they specialize in?") {
         const parts: string[] = [];
@@ -2565,36 +2649,6 @@ export const streamLocalHeuristicChat = async (
             parts.push(ensureSentence(g.description!));
         }
         fullText = parts.join(' ').trim() || `${nodeName} focuses on ${genre || 'independent releases'}.`;
-    }
-    else if (msg === "when were they founded and where?") {
-        const parts: string[] = [];
-        if (origin && founded) {
-            parts.push(`${nodeName} was founded in ${origin} in ${founded}.`);
-        } else if (founded) {
-            parts.push(`${nodeName} was founded in ${founded}.`);
-        } else if (origin) {
-            parts.push(`${nodeName} is based in ${origin}.`);
-        }
-        if (isLabel && Array.isArray(details?.founders) && details!.founders!.length > 0) {
-            parts.push(`It was founded by ${formatNaturalList(details!.founders!.slice(0, 3))}.`);
-        }
-        if (isLabel && typeof details?.details?.parentLabel === 'string' && details.details.parentLabel.trim()) {
-            parts.push(`The imprint operates under ${details.details.parentLabel.trim()}.`);
-        }
-        const eraSpan = extractRosterEraSpan(currentNode, graphData, detailsCache);
-        if (scenePresences.length > 0) {
-            const sceneLabels = formatNaturalList(
-                scenePresences.map((p) => formatSceneLabel(p.sceneName, p.isBridgeScene, { withArticle: true }))
-            );
-            parts.push(
-                `Across this Zcene, they anchor ${sceneLabels}${
-                    eraSpan ? `, supporting acts active from ${eraSpan}` : ''
-                }.`
-            );
-        } else if (eraSpan) {
-            parts.push(`Their roster on this map spans acts active from ${eraSpan}.`);
-        }
-        fullText = parts.join(' ').trim() || `${nodeName} is a key imprint in this Zcene.`;
     }
     else {
         fullText = primaryHook ? ensureSentence(primaryHook) : `${nodeName} is connected within ${genre || 'this'} scene on your Zcene map.`;

@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ARTIST_NODE_DETAILS_SCHEMA,
   LABEL_NODE_DETAILS_SCHEMA,
+  sanitizeNotableArtistNotes,
 } from '../src/services/curatorService';
 import {
   isFullyQualifiedEntityProfile,
@@ -84,13 +85,35 @@ describe('v50.1 Tier 1 Ontology Backend Contracts', () => {
     expect(ARTIST_NODE_DETAILS_SCHEMA.required).toContain('producers');
     expect((ARTIST_NODE_DETAILS_SCHEMA.properties as any).founders).toBeUndefined();
     expect((ARTIST_NODE_DETAILS_SCHEMA.properties.details.properties as any).parentLabel).toBeUndefined();
+    expect((ARTIST_NODE_DETAILS_SCHEMA.properties.details.properties as any).notableArtistNotes).toBeDefined();
+    expect(ARTIST_NODE_DETAILS_SCHEMA.properties.details.required).toContain('notableArtistNotes');
 
     expect(LABEL_NODE_DETAILS_SCHEMA.properties.founders).toBeDefined();
     expect(LABEL_NODE_DETAILS_SCHEMA.required).toContain('founders');
     expect(LABEL_NODE_DETAILS_SCHEMA.properties.details.properties.parentLabel).toBeDefined();
     expect(LABEL_NODE_DETAILS_SCHEMA.properties.details.required).toContain('parentLabel');
+    expect((LABEL_NODE_DETAILS_SCHEMA.properties.details.properties as any).notableArtistNotes).toBeDefined();
+    expect(LABEL_NODE_DETAILS_SCHEMA.properties.details.required).toContain('notableArtistNotes');
     expect((LABEL_NODE_DETAILS_SCHEMA.properties as any).producers).toBeUndefined();
     expect((LABEL_NODE_DETAILS_SCHEMA.properties as any).sonicDna).toBeUndefined();
+  });
+
+  it('sanitizes notableArtistNotes from Gemini array or slug map, strips em-dashes, and drops leaked non-peers', () => {
+    const cleaned = sanitizeNotableArtistNotes(
+      [
+        { artist: 'R.E.M.', reason: 'Shared college-radio touring circuits — shaping indie guitar tones [1]' },
+        { artist: 'Black Francis', reason: 'Band member who should be stripped from notes.' },
+        { artist: 'The Breeders', reason: 'Co-founded by Kim Deal alongside Pixies lineage' },
+      ],
+      ['R.E.M.', 'The Breeders']
+    );
+    expect(cleaned).toEqual({
+      'r-e-m': 'Shared college-radio touring circuits, shaping indie guitar tones.',
+      'the-breeders': 'Co-founded by Kim Deal alongside Pixies lineage.',
+    });
+    expect(sanitizeNotableArtistNotes(cleaned, ['R.E.M.', 'The Breeders'])).toEqual(cleaned);
+    expect(Object.values(cleaned!).join(' ')).not.toContain('\u2014');
+    expect(sanitizeNotableArtistNotes([], ['The Breeders'])).toBeUndefined();
   });
 
   it('strictly enforces ontology presence in isFullyQualifiedEntityProfile, qualifyCacheEntry, validateArtistDetailsSchema, and enforceArtistCacheSchema', () => {
@@ -139,8 +162,16 @@ describe('v50.1 Tier 1 Ontology Backend Contracts', () => {
   });
 
   it('preserves label ontology and strips artist-only fields in sanitizeLabelProfile across backend and client', () => {
+    const baseLabel = makeQualifiedLabel();
     const raw = {
-      ...makeQualifiedLabel(),
+      ...baseLabel,
+      details: {
+        ...baseLabel.details,
+        notableArtistNotes: [
+          { artist: 'Cocteau Twins', reason: 'Defined the ethereal dream-pop signature of 4AD.' },
+          { artist: 'Pixies', reason: 'Launched American alt-rock dynamics onto the label roster.' },
+        ],
+      },
       memberSlugs: ['bad-leak'],
       producers: ['Should Strip'],
       producerSlugs: ['should-strip'],
@@ -152,6 +183,10 @@ describe('v50.1 Tier 1 Ontology Backend Contracts', () => {
     for (const sanitized of [fromHeal, fromClient]) {
       expect(sanitized.details.parentLabel).toBe('Beggars Group');
       expect(sanitized.details.parentLabelSlug).toBe('beggars');
+      expect(sanitized.details.notableArtistNotes).toEqual({
+        'cocteau-twins': 'Defined the ethereal dream-pop signature of 4AD.',
+        pixies: 'Launched American alt-rock dynamics onto the label roster.',
+      });
       expect(sanitized.founders).toEqual(['Ivo Watts-Russell', 'Peter Kent']);
       expect(sanitized.founderSlugs).toEqual(['ivo-watts-russell', 'peter-kent']);
       expect(sanitized.memberSlugs).toBeUndefined();

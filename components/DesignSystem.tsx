@@ -2654,7 +2654,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="text-xs font-semibold uppercase tracking-wider">Inline List Expansion</span>
                                         </div>
                                         <p className="text-xs text-zinc-400 leading-relaxed">
-                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Selected Works</strong>, <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>). Connections mobile top-drop banners replace button expansion with an overflow-only bottom drag handle and top <code className="text-zinc-300">&lt; ... &gt;</code> entity paging rail.
+                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Selected Works</strong> and <strong>Key Catalog Releases</strong>, and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>). Connections mobile top-drop banners replace button expansion with an overflow-only bottom drag handle and top <code className="text-zinc-300">&lt; ... &gt;</code> entity paging rail.
                                         </p>
                                     </div>
                                 </div>
@@ -2995,7 +2995,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Spent / Clicked Status</p>
                                         <button className="px-4 py-1.5 text-xs text-zinc-600 border border-zinc-800 rounded-full bg-zinc-950 flex items-center gap-1.5 cursor-default">
-                                            Where are they from?
+                                            Their role here?
                                             <span className="material-symbols-outlined !text-[12px]">check</span>
                                         </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">

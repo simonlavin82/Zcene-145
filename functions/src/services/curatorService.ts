@@ -4053,13 +4053,25 @@ export const ARTIST_NODE_DETAILS_SCHEMA = {
           items: { type: Type.STRING },
           description: "Array of 2 to 6 authentic PEER OR CONTEMPORARY BANDS/ARTISTS from the same era/scene (e.g. ['Deftones', 'Korn', 'Slipknot']). STRICT NEGATIVE CONSTRAINT: NEVER include individual band members of this artist (e.g. for System of a Down, NEVER return Serj Tankian or Daron Malakian; return peer bands). NEVER include the artist themselves. For solo artists, list peer solo artists or contemporary bands (e.g. for Jeff Buckley, return ['Elliott Smith', 'Fiona Apple', 'Chris Cornell']). NEVER output sentences or scene summaries."
         },
+        notableArtistNotes: {
+          type: Type.ARRAY,
+          description: "Array of concise 1-sentence factual connection notes (1 per entry in notableArtists, max 18 words each, zero em-dashes) explaining why each peer sits in this artist's Scene Circle (shared scene/era, tours, members, labels, or sonic lineage).",
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              artist: { type: Type.STRING, description: "Exact peer name matching an entry in notableArtists." },
+              reason: { type: Type.STRING, description: "Concise 1-sentence factual explanation (max 18 words, zero em-dashes)." }
+            },
+            required: ["artist", "reason"]
+          }
+        },
         labels: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description: "Optional array of 1 to 3 authentic primary record labels or imprints that released the artist's key studio recordings (e.g. ['Creation', 'Whaam!'], ['Sub Pop', 'Matador']). Return [] if uncertain or self-released. NEVER invent labels or include generic words like 'Independent' or 'Unknown'."
         }
       },
-      required: ["genre", "style", "origin", "founded", "notableArtists"]
+      required: ["genre", "style", "origin", "founded", "notableArtists", "notableArtistNotes"]
     },
     links: {
       type: Type.ARRAY,
@@ -4187,9 +4199,21 @@ export const LABEL_NODE_DETAILS_SCHEMA = {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description: "Array of 2 to 6 authentic artist names signed to or released by this label. NEVER output sentences or phrases. If uncertain, return []."
+        },
+        notableArtistNotes: {
+          type: Type.ARRAY,
+          description: "Array of concise 1-sentence factual significance notes (1 per entry in notableArtists, max 18 words each, zero em-dashes) explaining why each artist or signing mattered to this record label's catalog and identity.",
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              artist: { type: Type.STRING, description: "Exact roster artist name matching an entry in notableArtists." },
+              reason: { type: Type.STRING, description: "Concise 1-sentence factual explanation of why this signing mattered to the label (max 18 words, zero em-dashes)." }
+            },
+            required: ["artist", "reason"]
+          }
         }
       },
-      required: ["genre", "origin", "founded", "parentLabel", "notableArtists"]
+      required: ["genre", "origin", "founded", "parentLabel", "notableArtists", "notableArtistNotes"]
     },
     links: {
       type: Type.ARRAY,
@@ -4295,7 +4319,8 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
         "origin": "Use 'City, Country' format (e.g. 'Baltimore, USA') when a well-established hometown city is known, or 'Country' alone (e.g. 'France') when a solo project or artist has no well-established hometown city. NEVER guess a city or substitute a founder's or member's name as a city. NEVER append parenthetical modern-border glosses like '(now ...)' or '(formerly ...)'. NEVER return the literal string 'Unknown', 'N/A', or leave this empty.",
         "founded": "YYYY",
         "labels": ["[ARTISTS ONLY] 1 to 3 primary record labels/imprints; OMIT for record labels; return [] if uncertain"],
-        "notableArtists": ["Artist Name", ...]
+        "notableArtists": ["Artist Name", ...],
+        "notableArtistNotes": [{"artist": "Artist Name", "reason": "Concise 1-sentence connection or label significance note."}]
       },
       "links": [
         {"site": "Wikipedia", "url": "https://en.wikipedia.org/wiki/..."}
@@ -4343,6 +4368,7 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
     - For solo artists, return peer solo artists or contemporary bands from their era (e.g. for Jeff Buckley, return ["Elliott Smith", "Fiona Apple", "Chris Cornell", "Rufus Wainwright"]).
     - NEVER output explanatory sentences, scene summaries, or generic phrases.
     - If no specific peer bands are verified, return [].
+    - "notableArtistNotes": Provide one factual 1-sentence note (max ~18 words, zero em-dashes, no citations) per entry in "notableArtists". Match "artist" verbatim to each entry in "notableArtists". For ARTISTS, explain why that peer connects to the subject artist (shared scene/era, tours, members, labels, or sonic lineage). For RECORD LABELS, explain why that signing or release mattered to the label's catalog and legacy. Return [] if "notableArtists" is empty.
 
     WIKIPEDIA ORDERING RULE (MANDATORY):
     If a Wikipedia link is found, it MUST be the very first item (index 0) in the links array.`;
@@ -4515,6 +4541,85 @@ export const sanitizeNotableArtists = (
 
       return true;
     });
+};
+
+/**
+ * Deterministically sanitizes `details.notableArtistNotes`:
+ * - Accepts either the Gemini schema array shape (`Array<{ artist, reason }>`)
+ *   or an already-normalized slug-keyed object (`Record<string, string>`).
+ * - Strips inline citations, em-dashes, and excessive whitespace; clamps to <= 180 chars
+ *   and ensures clean terminal punctuation.
+ * - Keys entries by `normalizeArtistId(artist)` (safe for dotted names like `R.E.M.` / `Vein.fm`).
+ * - When `sanitizedNotableArtists` is provided, drops any key not present in that surviving
+ *   list so member/self leaks stripped by `sanitizeNotableArtists` never leak into notes.
+ */
+export const sanitizeNotableArtistNotes = (
+  rawNotes: any,
+  sanitizedNotableArtists?: string[]
+): Record<string, string> | undefined => {
+  if (!rawNotes || typeof rawNotes !== 'object') return undefined;
+
+  const allowedSlugs =
+    Array.isArray(sanitizedNotableArtists) && sanitizedNotableArtists.length > 0
+      ? new Set(
+          sanitizedNotableArtists
+            .map((name) => normalizeArtistId(String(name || '')))
+            .filter(Boolean)
+        )
+      : null;
+
+  const INVALID_REASONS = new Set(['unknown', 'n/a', 'none', 'not available']);
+
+  const cleanReason = (val: unknown): string => {
+    if (typeof val !== 'string') return '';
+    let s = val
+      .replace(/\[\s*\d+(?:\s*,\s*\d+)*\s*\]/g, '')
+      .replace(/\(\s*\d+(?:\s*,\s*\d+)*\s*\)/g, '')
+      .replace(/\[\s*(?:cite|citation)[^\]]*\]/gi, '')
+      .replace(/""/g, '');
+    s = stripEmDashes(s).replace(/\s+/g, ' ').trim();
+    if (!s || s.length < 8 || INVALID_REASONS.has(s.toLowerCase().replace(/[.!?]+$/, ''))) {
+      return '';
+    }
+    const sentenceMatches = s.match(/[^.!?]+[.!?]*/g);
+    if (sentenceMatches && sentenceMatches.length > 2) {
+      s = sentenceMatches.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim();
+    }
+    if (s.length > 180) {
+      const cut = s.slice(0, 177);
+      const lastSpace = cut.lastIndexOf(' ');
+      s = (lastSpace > 100 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\s]+$/, '').trim();
+    }
+    if (!/[.!?]$/.test(s)) {
+      s += '.';
+    }
+    return s;
+  };
+
+  const out: Record<string, string> = {};
+  const addEntry = (rawArtist: unknown, rawReason: unknown) => {
+    if (typeof rawArtist !== 'string') return;
+    const slug = normalizeArtistId(rawArtist);
+    if (!slug) return;
+    if (allowedSlugs && !allowedSlugs.has(slug)) return;
+    if (out[slug]) return;
+    const cleaned = cleanReason(rawReason);
+    if (!cleaned) return;
+    out[slug] = cleaned;
+  };
+
+  if (Array.isArray(rawNotes)) {
+    for (const item of rawNotes) {
+      if (!item || typeof item !== 'object') continue;
+      addEntry((item as any).artist, (item as any).reason);
+    }
+  } else {
+    for (const [k, v] of Object.entries(rawNotes)) {
+      addEntry(k, v);
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
 };
 
 /**
@@ -4876,13 +4981,20 @@ export const fetchNodeDetailsBackend = async (
           `[OriginGeoVerifier] Stripped unverified origin city for "${sanitizeString(d.artist) || searchArtistName}": "${rawOriginField}" -> "${originCheck.sanitizedOrigin}" (reason: ${originCheck.reason || 'unverified'}${originCheck.detectedCountries.length > 0 ? `, city_found_in=${originCheck.detectedCountries.join(',')}` : ''})`
         );
       }
+      const sanitizedNotable = sanitizeNotableArtists(d.notableArtists, rawMembers, searchArtistName);
+      const sanitizedNotableNotes = sanitizeNotableArtistNotes(d.notableArtistNotes, sanitizedNotable);
       const cleanedDetails: any = {
         ...d,
         genre: sanitizeMetaField(d.genre),
         origin: originCheck.sanitizedOrigin,
         founded: sanitizeString(d.founded),
-        notableArtists: sanitizeNotableArtists(d.notableArtists, rawMembers, searchArtistName)
+        notableArtists: sanitizedNotable
       };
+      if (sanitizedNotableNotes) {
+        cleanedDetails.notableArtistNotes = sanitizedNotableNotes;
+      } else {
+        delete cleanedDetails.notableArtistNotes;
+      }
       if (isLabelNode) {
         delete cleanedDetails.style;
         delete cleanedDetails.labels;

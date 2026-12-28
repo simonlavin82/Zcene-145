@@ -33,6 +33,7 @@ import {
   cleanArtistDisplayName,
   cleanLabelDisplayName,
   sanitizeNotableArtists,
+  sanitizeNotableArtistNotes,
   sanitizeAlbumName,
   titleCaseArtistId
 } from "./services/curatorService";
@@ -2130,13 +2131,16 @@ function sanitizeLabelProfile(details: any): any {
   if (!parsed || typeof parsed !== 'object') return null;
   const labelIdHint = normalizeLabelId(parsed.details?.artist || parsed.artist || parsed.name || '');
   const labelOntology = sanitizeLabelOntology(parsed.details?.parentLabel, parsed.founders, labelIdHint);
-  const cleanDetails = {
+  const cleanNotableArtists = sanitizeNotableArtists(parsed.details?.notableArtists);
+  const cleanNotableArtistNotes = sanitizeNotableArtistNotes(parsed.details?.notableArtistNotes, cleanNotableArtists);
+  const cleanDetails: Record<string, any> = {
     genre: parsed.details?.genre || null,
     origin: parsed.details?.origin || null,
     founded: parsed.details?.founded || null,
     parentLabel: labelOntology.parentLabel,
     parentLabelSlug: labelOntology.parentLabelSlug,
-    notableArtists: sanitizeNotableArtists(parsed.details?.notableArtists),
+    notableArtists: cleanNotableArtists,
+    ...(cleanNotableArtistNotes ? { notableArtistNotes: cleanNotableArtistNotes } : {}),
   };
   return {
     summary: stripEmDashes(parsed.summary || parsed.bio || parsed.description || ""),

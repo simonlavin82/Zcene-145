@@ -1466,6 +1466,92 @@ export function buildQaEntityContext(
   };
 }
 
+const toNotableArtistKey = (name: string): string =>
+  stripSceneNamespace(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 256);
+
+export function getFilteredNotableArtists(
+  details: NodeDetails | null | undefined,
+  node?: Node | null,
+  isLabel = false
+): string[] {
+  const rawNotable = details?.details?.notableArtists;
+  if (!Array.isArray(rawNotable) || rawNotable.length === 0) return [];
+
+  if (isLabel) {
+    return rawNotable
+      .filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
+      .map((name) => name.trim());
+  }
+
+  const currentArtistLower = String(
+    details?.details?.artist || (details as any)?.artist || node?.label || node?.id || ''
+  )
+    .trim()
+    .toLowerCase();
+  const currentArtistNorm = toNotableArtistKey(currentArtistLower);
+
+  const memberNamesSet = new Set<string>();
+  const memberNormsSet = new Set<string>();
+
+  if (Array.isArray(details?.members)) {
+    details!.members!.forEach((m: any) => {
+      const raw = typeof m === 'string' ? m : (typeof m?.name === 'string' ? m.name : '');
+      const clean = raw.replace(/\s*\(.*?\)/g, '').trim().toLowerCase();
+      if (clean) {
+        memberNamesSet.add(clean);
+        memberNormsSet.add(toNotableArtistKey(clean));
+      }
+    });
+  }
+
+  return rawNotable
+    .filter((artistName): artistName is string => {
+      if (typeof artistName !== 'string' || !artistName.trim()) return false;
+      const lower = artistName.trim().toLowerCase();
+      const norm = toNotableArtistKey(artistName);
+
+      if (lower === currentArtistLower || (norm && norm === currentArtistNorm)) {
+        return false;
+      }
+      if (memberNamesSet.has(lower) || (norm && memberNormsSet.has(norm))) {
+        return false;
+      }
+      return true;
+    })
+    .map((name) => name.trim());
+}
+
+export function lookupNotableArtistNote(
+  notes: Record<string, string> | undefined | null,
+  artistName: string
+): string | undefined {
+  if (!notes || typeof notes !== 'object' || Array.isArray(notes) || !artistName) return undefined;
+  const slug = toNotableArtistKey(artistName);
+  if (slug && typeof notes[slug] === 'string' && notes[slug].trim()) {
+    return notes[slug].trim();
+  }
+  const exact = notes[artistName];
+  if (typeof exact === 'string' && exact.trim()) {
+    return exact.trim();
+  }
+  const lowerTarget = artistName.trim().toLowerCase();
+  for (const [k, v] of Object.entries(notes)) {
+    if (typeof v !== 'string' || !v.trim()) continue;
+    if (k.trim().toLowerCase() === lowerTarget || toNotableArtistKey(k) === slug) {
+      return v.trim();
+    }
+  }
+  return undefined;
+}
+
 export function buildQaChipPlan(
   node: Node,
   details: NodeDetails | null,
@@ -1496,7 +1582,6 @@ export function buildQaChipPlan(
     eligibleChips.push('What is their legacy in the scene?');
     eligibleChips.push('Who are their most notable artists?');
     eligibleChips.push('What genres do they specialize in?');
-    eligibleChips.push('When were they founded and where?');
   } else {
     if (bridgesScenes) {
       eligibleChips.push('How do they bridge the scenes?');
@@ -1521,26 +1606,16 @@ export function buildQaChipPlan(
 
     eligibleChips.push('What sound do they have?');
     eligibleChips.push('Their role here?');
-    eligibleChips.push('What labels are they on?');
-    eligibleChips.push('Where are they from?');
 
-    const markerMatches = evaluateEntityMarkers(
-      node,
-      details,
-      edgeBundle.connectedLabels.map((l) => l.name),
-      qaContext?.userTaste,
-      detailsCache,
-      graphData
-    );
-    if (markerMatches.length > 0) {
-      eligibleChips.push('How do they match my Markers?');
+    if (getFilteredNotableArtists(details, node, false).length > 0) {
+      eligibleChips.push("Who's in their Scene Circle?");
     }
   }
 
   return {
     eligibleChips,
-    visibleChips: eligibleChips.slice(0, 4),
-    overflowChips: eligibleChips.slice(4),
+    visibleChips: eligibleChips,
+    overflowChips: [],
   };
 }
 
@@ -1611,6 +1686,7 @@ const LEGACY_AND_CURRENT_INSTANT_PROMPTS = new Set([
   'what labels are they on?',
   'recent history?',
   'their role here?',
+  "who's in their scene circle?",
   'how do they bridge the scenes?',
   'gravity vs. roots?',
   'how do they match my markers?',

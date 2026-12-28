@@ -1772,13 +1772,16 @@ function sanitizeLabelProfile(details) {
         return null;
     const labelIdHint = (0, curatorService_1.normalizeLabelId)(parsed.details?.artist || parsed.artist || parsed.name || '');
     const labelOntology = (0, ontology_1.sanitizeLabelOntology)(parsed.details?.parentLabel, parsed.founders, labelIdHint);
+    const cleanNotableArtists = (0, curatorService_1.sanitizeNotableArtists)(parsed.details?.notableArtists);
+    const cleanNotableArtistNotes = (0, curatorService_1.sanitizeNotableArtistNotes)(parsed.details?.notableArtistNotes, cleanNotableArtists);
     const cleanDetails = {
         genre: parsed.details?.genre || null,
         origin: parsed.details?.origin || null,
         founded: parsed.details?.founded || null,
         parentLabel: labelOntology.parentLabel,
         parentLabelSlug: labelOntology.parentLabelSlug,
-        notableArtists: (0, curatorService_1.sanitizeNotableArtists)(parsed.details?.notableArtists),
+        notableArtists: cleanNotableArtists,
+        ...(cleanNotableArtistNotes ? { notableArtistNotes: cleanNotableArtistNotes } : {}),
     };
     return {
         summary: (0, genreNormalization_1.stripEmDashes)(parsed.summary || parsed.bio || parsed.description || ""),

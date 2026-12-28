@@ -237,7 +237,16 @@ describe('v50.1 Lightweight Tier 1 Music Ontology & 3-Col Balancing', () => {
       const artist = normalizeHealedAssetPayload(
         {
           summary: 'Artist summary long enough for qualification checks across client and server.',
-          details: { artist: 'Nails', genre: 'Powerviolence', style: 'Heavy', origin: 'Oxnard, USA', founded: '2009', labels: ['Closed Casket Activities'], notableArtists: [] },
+          details: {
+            artist: 'Nails',
+            genre: 'Powerviolence',
+            style: 'Heavy',
+            origin: 'Oxnard, USA',
+            founded: '2009',
+            labels: ['Closed Casket Activities'],
+            notableArtists: ['Full of Hell'],
+            notableArtistNotes: { 'full-of-hell': 'Shared extreme grind and powerviolence touring circuits.' },
+          },
           members: ['Todd Jones (Vocals)'],
           memberSlugs: ['todd-jones'],
           producers: ['Kurt Ballou'],
@@ -252,13 +261,25 @@ describe('v50.1 Lightweight Tier 1 Music Ontology & 3-Col Balancing', () => {
       expect(artist.memberSlugs).toEqual(['todd-jones']);
       expect(artist.producers).toEqual(['Kurt Ballou']);
       expect(artist.producerSlugs).toEqual(['kurt-ballou']);
+      expect(artist.details.notableArtistNotes).toEqual({
+        'full-of-hell': 'Shared extreme grind and powerviolence touring circuits.',
+      });
       expect(artist.founders).toBeUndefined();
       expect(artist.details.parentLabel).toBeUndefined();
 
       const label = normalizeHealedAssetPayload(
         {
           summary: 'Label summary long enough for qualification checks across client and server.',
-          details: { artist: 'Fueled By Ramen', genre: 'Pop Punk', origin: 'Gainesville, USA', founded: '1996', parentLabel: 'Atlantic', parentLabelSlug: 'atlantic', notableArtists: ['Paramore'] },
+          details: {
+            artist: 'Fueled By Ramen',
+            genre: 'Pop Punk',
+            origin: 'Gainesville, USA',
+            founded: '1996',
+            parentLabel: 'Atlantic',
+            parentLabelSlug: 'atlantic',
+            notableArtists: ['Paramore'],
+            notableArtistNotes: { paramore: 'Breakout flagship signing that drove the label mainstream.' },
+          },
           founders: ['John Janick'],
           founderSlugs: ['john-janick'],
           memberSlugs: ['bad-leak'],
@@ -270,6 +291,9 @@ describe('v50.1 Lightweight Tier 1 Music Ontology & 3-Col Balancing', () => {
       );
       expect(label.details.parentLabel).toBe('Atlantic');
       expect(label.details.parentLabelSlug).toBe('atlantic');
+      expect(label.details.notableArtistNotes).toEqual({
+        paramore: 'Breakout flagship signing that drove the label mainstream.',
+      });
       expect(label.founders).toEqual(['John Janick']);
       expect(label.founderSlugs).toEqual(['john-janick']);
       expect(label.memberSlugs).toBeUndefined();

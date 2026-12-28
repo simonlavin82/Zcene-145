@@ -1371,6 +1371,14 @@ export const normalizeHealedAssetPayload = (
     ? (Array.isArray(payload?.founderSlugs) ? payload.founderSlugs : [])
     : undefined;
 
+  const notableArtistNotes =
+    payload?.details?.notableArtistNotes &&
+    typeof payload.details.notableArtistNotes === 'object' &&
+    !Array.isArray(payload.details.notableArtistNotes) &&
+    Object.keys(payload.details.notableArtistNotes).length > 0
+      ? payload.details.notableArtistNotes
+      : undefined;
+
   return {
     summary: bio,
     imageUrl,
@@ -1382,7 +1390,8 @@ export const normalizeHealedAssetPayload = (
       ...(isLabel ? { parentLabel, parentLabelSlug } : {}),
       origin,
       founded,
-      notableArtists: payload?.details?.notableArtists || []
+      notableArtists: payload?.details?.notableArtists || [],
+      ...(notableArtistNotes ? { notableArtistNotes } : {})
     },
     members: payload?.members || [],
     ...(isLabel
@@ -5745,6 +5754,11 @@ const App: React.FC = () => {
                 const founded = parsed?.details?.founded || parsed?.founded || parsed?.formed || parsed?.year || "";
                 const artistName = parsed?.details?.artist || parsed?.artist || parsed?.name || data.seedArtists || data.artistId || titleCaseArtistId(node.id);
                 const notableArtists = parsed?.details?.notableArtists || parsed?.notableArtists || [];
+                const rawNotableNotes = parsed?.details?.notableArtistNotes;
+                const notableArtistNotes =
+                    rawNotableNotes && typeof rawNotableNotes === 'object' && !Array.isArray(rawNotableNotes) && Object.keys(rawNotableNotes).length > 0
+                        ? rawNotableNotes
+                        : undefined;
                 const members = parsed?.members || [];
                 const links = parsed?.links || [];
                 const discography = parsed?.discography || [];
@@ -5777,7 +5791,8 @@ const App: React.FC = () => {
                         style,
                         origin,
                         founded,
-                        notableArtists
+                        notableArtists,
+                        ...(notableArtistNotes ? { notableArtistNotes } : {})
                     },
                     members,
                     links,
@@ -6451,7 +6466,10 @@ const App: React.FC = () => {
                      style: parsedDetails?.details?.style || parsedDetails?.style || "",
                      origin: parsedDetails?.details?.origin || parsedDetails?.origin || parsedDetails?.location || parsedDetails?.country || "",
                      founded: parsedDetails?.details?.founded || parsedDetails?.founded || parsedDetails?.formed || parsedDetails?.year || "",
-                     notableArtists: parsedDetails?.details?.notableArtists || parsedDetails?.notableArtists || []
+                     notableArtists: parsedDetails?.details?.notableArtists || parsedDetails?.notableArtists || [],
+                     ...(parsedDetails?.details?.notableArtistNotes && typeof parsedDetails.details.notableArtistNotes === 'object' && !Array.isArray(parsedDetails.details.notableArtistNotes) && Object.keys(parsedDetails.details.notableArtistNotes).length > 0
+                       ? { notableArtistNotes: parsedDetails.details.notableArtistNotes }
+                       : {})
                   },
                   members: parsedDetails?.members || [],
                   links: parsedDetails?.links || [],
@@ -8459,7 +8477,10 @@ const App: React.FC = () => {
                       origin: parsedData?.details?.origin || parsedData?.origin || "",
                       founded: parsedData?.details?.founded || parsedData?.founded || "",
                       artist: parsedData?.details?.artist || entry.seedArtists || key,
-                      notableArtists: parsedData?.details?.notableArtists || []
+                      notableArtists: parsedData?.details?.notableArtists || [],
+                      ...(parsedData?.details?.notableArtistNotes && typeof parsedData.details.notableArtistNotes === 'object' && !Array.isArray(parsedData.details.notableArtistNotes) && Object.keys(parsedData.details.notableArtistNotes).length > 0
+                        ? { notableArtistNotes: parsedData.details.notableArtistNotes }
+                        : {})
                     },
                     members: parsedData?.members || [],
                     links: parsedData?.links || [],
@@ -8827,7 +8848,10 @@ const App: React.FC = () => {
                       origin: entryOrigin,
                       founded: entryFounded,
                       artist: entryArtistName,
-                      notableArtists: parsedData?.details?.notableArtists || parsedData?.notableArtists || []
+                      notableArtists: parsedData?.details?.notableArtists || parsedData?.notableArtists || [],
+                      ...(parsedData?.details?.notableArtistNotes && typeof parsedData.details.notableArtistNotes === 'object' && !Array.isArray(parsedData.details.notableArtistNotes) && Object.keys(parsedData.details.notableArtistNotes).length > 0
+                        ? { notableArtistNotes: parsedData.details.notableArtistNotes }
+                        : {})
                     },
                     members: parsedData?.members || [],
                     links: parsedData?.links || [],
@@ -9128,7 +9152,10 @@ const App: React.FC = () => {
                     origin: entryOrigin,
                     founded: entryFounded,
                     artist: entryArtistName,
-                    notableArtists: parsedData?.details?.notableArtists || parsedData?.notableArtists || []
+                    notableArtists: parsedData?.details?.notableArtists || parsedData?.notableArtists || [],
+                    ...(parsedData?.details?.notableArtistNotes && typeof parsedData.details.notableArtistNotes === 'object' && !Array.isArray(parsedData.details.notableArtistNotes) && Object.keys(parsedData.details.notableArtistNotes).length > 0
+                      ? { notableArtistNotes: parsedData.details.notableArtistNotes }
+                      : {})
                   },
                   members: parsedData?.members || [],
                   links: parsedData?.links || [],
@@ -10737,6 +10764,13 @@ const App: React.FC = () => {
             ? titleCaseArtistId(rawArtistName)
             : rawArtistName;
         const notableArtists = parsed?.details?.notableArtists || parsed?.notableArtists || [];
+        const batchNotableNotes =
+          parsed?.details?.notableArtistNotes &&
+          typeof parsed.details.notableArtistNotes === 'object' &&
+          !Array.isArray(parsed.details.notableArtistNotes) &&
+          Object.keys(parsed.details.notableArtistNotes).length > 0
+            ? parsed.details.notableArtistNotes
+            : undefined;
         const members = parsed?.members || [];
         const links = parsed?.links || [];
         const discography = parsed?.discography || [];
@@ -10764,7 +10798,7 @@ const App: React.FC = () => {
         const payload: NodeDetails = {
           summary: effectiveBio,
           imageUrl: isLabel ? null : (imageUrl || null),
-          details: { artist: artistName, genre, style, origin, founded, notableArtists },
+          details: { artist: artistName, genre, style, origin, founded, notableArtists, ...(batchNotableNotes ? { notableArtistNotes: batchNotableNotes } : {}) },
           members,
           links,
           discography,
@@ -13592,6 +13626,13 @@ const App: React.FC = () => {
                                const founded = parsed.details?.founded || parsed.founded || parsed.formed || parsed.year || "";
                                const artistName = parsed.details?.artist || parsed.artist || parsed.name || data.seedArtists || data.artistId || node.id;
                                const notableArtists = parsed.details?.notableArtists || parsed.notableArtists || [];
+                               const fallbackNotableNotes =
+                                 parsed.details?.notableArtistNotes &&
+                                 typeof parsed.details.notableArtistNotes === 'object' &&
+                                 !Array.isArray(parsed.details.notableArtistNotes) &&
+                                 Object.keys(parsed.details.notableArtistNotes).length > 0
+                                   ? parsed.details.notableArtistNotes
+                                   : undefined;
                                const members = parsed.members || [];
                                const links = parsed.links || [];
                                const discography = parsed.discography || [];
@@ -13610,7 +13651,8 @@ const App: React.FC = () => {
                                       style,
                                       origin,
                                       founded,
-                                      notableArtists
+                                      notableArtists,
+                                      ...(fallbackNotableNotes ? { notableArtistNotes: fallbackNotableNotes } : {})
                                   },
                                   members,
                                   links,
