@@ -1157,7 +1157,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     );
 
     const { qaChipPlan, connectionDropdownGroups } = useMemo(() => {
-        if (!isConnectionsOpen || isGuest || isStaticMockup) {
+        if (!isConnectionsOpen || isStaticMockup) {
             return {
                 qaChipPlan: EMPTY_QA_CHIP_PLAN,
                 connectionDropdownGroups: EMPTY_CONNECTION_DROPDOWN_GROUPS,
@@ -1184,7 +1184,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             crossSceneLinks
         );
         return { qaChipPlan: chipPlan, connectionDropdownGroups: dropdownGroups };
-    }, [isConnectionsOpen, isGuest, isStaticMockup, node, details, graphData, detailsCache, scenes, crossSceneLinks, activeSceneId, seedArtists, userTaste]);
+    }, [isConnectionsOpen, isStaticMockup, node, details, graphData, detailsCache, scenes, crossSceneLinks, activeSceneId, seedArtists, userTaste]);
 
     const associatedLabels = useMemo(() => {
         if (!isArtistNode) return '';
@@ -3192,54 +3192,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         </span>
                                     </button>
                                     {isConnectionsOpen && (
-                                        <>
-                                            {isGuest ? (
-                                                <div className="flex flex-col items-center justify-center text-center p-6 bg-zinc-900/50 rounded-xl border border-zinc-800/80">
-                                                    <span className="material-symbols-outlined !text-4xl text-primary/50 mb-3">lock</span>
-                                                    <h5 className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-200 mb-2">Q&A</h5>
-                                                    <p className="text-sm text-zinc-400 leading-relaxed max-w-xs mx-auto mb-4">
-                                                        Unlock our advanced AI assistant features to map deeper relationships across your music canvas.
-                                                    </p>
-                                                    {user ? (
-                                                        <Button
-                                                            type="button"
-                                                            variant="primary"
-                                                            size="md"
-                                                            fullWidth
-                                                            data-testid="guest-deep-connections-cta"
-                                                            onClick={() => onAuthRequest?.()}
-                                                        >
-                                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-                                                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                                                                <line x1="12" y1="11" x2="12" y2="17" />
-                                                                <line x1="9" y1="14" x2="15" y2="14" />
-                                                            </svg>
-                                                            <span>Save to my Zcenes</span>
-                                                        </Button>
-                                                    ) : (
-                                                        <Button
-                                                            type="button"
-                                                            variant="primary"
-                                                            size="md"
-                                                            fullWidth
-                                                            data-testid="guest-deep-connections-cta"
-                                                            onClick={() => onAuthRequest?.()}
-                                                        >
-                                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-                                                                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-                                                                <polyline points="10 17 15 12 10 7" />
-                                                                <line x1="15" y1="12" x2="3" y2="12" />
-                                                            </svg>
-                                                            <span>Sign in to save</span>
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <div className="flex flex-col">
-                                                    <div
-                                                        data-testid="deep-cuts-connections-container"
-                                                        className="flex flex-col p-4 rounded-xl bg-zinc-950/40 border border-zinc-800"
-                                                    >
+                                        <div className="flex flex-col">
+                                            <div
+                                                data-testid="deep-cuts-connections-container"
+                                                className="flex flex-col p-4 rounded-xl bg-zinc-950/40 border border-zinc-800"
+                                            >
                                                         <div ref={chatContainerRef} className={`max-h-80 sm:max-h-96 overflow-y-auto space-y-4 scrollbar-thin scrollbar-thumb-zinc-800 pr-1 ${chatHistory.length === 0 ? 'hidden' : 'mb-4'}`}>
                                                             {chatHistory.length === 0 ? null : (
                                                                 chatHistory.map((msg, i) => {
@@ -3336,6 +3293,51 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
                                                         <div className="relative min-h-[160px] flex flex-col">
                                                             {chatMode === 'live' ? (
+                                                                isGuest ? (
+                                                                    <div
+                                                                        data-testid="guest-deep-web-gate"
+                                                                        className="flex-1 flex flex-col justify-between gap-4 rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4"
+                                                                    >
+                                                                        <div className="space-y-1.5">
+                                                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+                                                                                Deep Web Q&amp;A
+                                                                            </p>
+                                                                            <p className="text-sm text-zinc-300 leading-relaxed">
+                                                                                {user
+                                                                                    ? 'Ask open-ended questions grounded in live web sources (3T for 3 messages). Save a copy of this Zcene to unlock Deep Web Q&A and keep your chat history.'
+                                                                                    : 'Ask open-ended questions grounded in live web sources. Sign in and save this Zcene to unlock Deep Web Q&A.'}
+                                                                            </p>
+                                                                        </div>
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="primary"
+                                                                            size="md"
+                                                                            fullWidth
+                                                                            data-testid="guest-deep-connections-cta"
+                                                                            onClick={() => onAuthRequest?.()}
+                                                                        >
+                                                                            {user ? (
+                                                                                <>
+                                                                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+                                                                                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                                                                                        <line x1="12" y1="11" x2="12" y2="17" />
+                                                                                        <line x1="9" y1="14" x2="15" y2="14" />
+                                                                                    </svg>
+                                                                                    <span>Save to my Zcenes</span>
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+                                                                                        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                                                                                        <polyline points="10 17 15 12 10 7" />
+                                                                                        <line x1="15" y1="12" x2="3" y2="12" />
+                                                                                    </svg>
+                                                                                    <span>Sign in to save</span>
+                                                                                </>
+                                                                            )}
+                                                                        </Button>
+                                                                    </div>
+                                                                ) : (
                                                                 <div className="flex flex-col flex-1 gap-2">
                                                                     <div className="relative flex-1 flex flex-col">
                                                                         <textarea
@@ -3431,6 +3433,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                         </div>
                                                                     </div>
                                                                 </div>
+                                                                )
                                                             ) : (
                                                                 <div className="flex flex-col items-start gap-2.5">
                                                                     {!isLabelNode && connectionDropdownGroups.length > 0 && (
@@ -3549,8 +3552,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                         </div>
                                                     </div>
                                                 </div>
-                                            )}
-                                        </>
                                     )}
                                 </div>
                             )}
@@ -5765,6 +5766,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     }, [onSelectGravityRootOverride]);
 
     const canEditZine = Boolean(!isGuest && user && !isStaticMockup && !isGlobalLoading && onUpdateZineImages);
+    const canSaveSharedZine = Boolean(isGuest && !isStaticMockup && !isGlobalLoading && onAuthRequest);
 
     const populatedZineScenes = useMemo(() => {
         return (scenes || [])
@@ -6601,6 +6603,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
     const handleSendMessage = async (nodeId: string, message: string, forceLive = false, overrideDeepWebSessionId?: string) => {
         const currentMode = getChatMode(nodeId);
+        if (currentMode === 'live' && isGuest) {
+            onAuthRequest?.();
+            return;
+        }
         if (currentMode === 'live' && liveMessageCount >= 3 && !forceLive) {
             if (isGuest) {
                 onAuthRequest?.();
@@ -8533,6 +8539,21 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     <span>{isEditingZine ? 'Done' : 'Edit'}</span>
                                 </Button>
                             )}
+                            {!canEditZine && canSaveSharedZine && (
+                                <Button
+                                    variant="secondary"
+                                    size="toolbar"
+                                    iconPosition="left"
+                                    type="button"
+                                    data-testid="zine-save-to-edit-btn-mobile"
+                                    onClick={() => onAuthRequest?.()}
+                                    className="whitespace-nowrap"
+                                    title={user ? 'Save a copy to your Zcenes to edit photos, titles, and notes' : 'Sign in to save a copy and edit this Zine'}
+                                >
+                                    <span className="material-symbols-outlined !text-[18px] -ml-0.5">edit_square</span>
+                                    <span>{user ? 'Save to edit' : 'Sign in to edit'}</span>
+                                </Button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -8606,6 +8627,21 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 {isEditingZine ? 'check' : 'edit_square'}
                                             </span>
                                             <span>{isEditingZine ? 'Done' : 'Edit'}</span>
+                                        </Button>
+                                    )}
+                                    {!canEditZine && canSaveSharedZine && (
+                                        <Button
+                                            variant="secondary"
+                                            size="toolbar"
+                                            iconPosition="left"
+                                            type="button"
+                                            data-testid="zine-save-to-edit-btn"
+                                            onClick={() => onAuthRequest?.()}
+                                            className="whitespace-nowrap"
+                                            title={user ? 'Save a copy to your Zcenes to edit photos, titles, and notes' : 'Sign in to save a copy and edit this Zine'}
+                                        >
+                                            <span className="material-symbols-outlined !text-[18px] -ml-0.5">edit_square</span>
+                                            <span>{user ? 'Save to edit' : 'Sign in to edit'}</span>
                                         </Button>
                                     )}
                                     <Button

@@ -7,7 +7,7 @@ import { audioController, stopGlobalAudio, AudioPreviewPlayer, AlbumAudioPreview
 import GraphPage from './GraphPage';
 import Header from './Header';
 import { clearPreviewMemoryCacheForTests } from '../services/itunesPreviewService';
-import { streamNodeChat } from '../services/geminiService';
+import { streamNodeChat, streamLocalHeuristicChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
 import { isArtistIdMatch } from '../services/artistCacheService';
@@ -6142,10 +6142,19 @@ describe('DetailsPanel', () => {
                     isFullScreenMode: false,
                 };
 
-                // Logged-in guest on desktop
+                // Default Instant Q&A is unlocked for guests (no padlock wall, no Deep Web gate)
                 const { rerender } = render(
                     <NodeDetailsCard {...baseGuestProps} user={{ uid: 'u1' }} isSmallScreen={false} />
                 );
+                expect(screen.getByTestId('deep-cuts-connections-container')).toBeInTheDocument();
+                expect(screen.queryByTestId('guest-deep-web-gate')).not.toBeInTheDocument();
+                expect(screen.queryByTestId('guest-deep-connections-cta')).not.toBeInTheDocument();
+
+                // Logged-in guest on desktop switching to Deep Web sees calm inline gate
+                rerender(
+                    <NodeDetailsCard {...baseGuestProps} user={{ uid: 'u1' }} isSmallScreen={false} chatMode="live" />
+                );
+                expect(screen.getByTestId('guest-deep-web-gate')).toBeInTheDocument();
                 const desktopCta = screen.getByTestId('guest-deep-connections-cta');
                 expect(desktopCta).toHaveTextContent('Save to my Zcenes');
                 expect(desktopCta.className).toContain('bg-white');
@@ -6159,7 +6168,7 @@ describe('DetailsPanel', () => {
 
                 // Logged-out guest on mobile inherits unified h-9 + before:-inset-y-1 halo from size="md" natively
                 rerender(
-                    <NodeDetailsCard {...baseGuestProps} user={null} isSmallScreen={true} />
+                    <NodeDetailsCard {...baseGuestProps} user={null} isSmallScreen={true} chatMode="live" />
                 );
                 const mobileCta = screen.getByTestId('guest-deep-connections-cta');
                 expect(mobileCta).toHaveTextContent('Sign in to save');
@@ -9606,8 +9615,13 @@ describe('DetailsPanel', () => {
                 expect(fallbackOnAdd).not.toHaveBeenCalled();
             });
 
-            it('keeps document read-only locks intact for signed-in viewer on /z/:id (no Zine Edit, no Artwork Swap, locked Q&A)', () => {
+            it('keeps document read-only locks intact for signed-in viewer on /z/:id, enables Instant Q&A, gates Deep Web inline even with an active pass, and exposes Zine Save to edit CTA', async () => {
+                vi.mocked(streamNodeChat).mockClear();
+                vi.mocked(streamLocalHeuristicChat).mockClear();
+                vi.mocked(streamLocalHeuristicChat).mockResolvedValue(undefined as any);
+
                 const viewer = { uid: 'viewer-1' };
+                const onAuthRequest = vi.fn();
                 const detailsCache = new Map<string, any>([
                     ['radiohead-gb', artistDetails],
                     ['scene-1::radiohead-gb', artistDetails],
@@ -9641,21 +9655,57 @@ describe('DetailsPanel', () => {
                     isActive: true,
                     onAddToStack: vi.fn(),
                     onStashArtist: vi.fn(),
-                    onAuthRequest: vi.fn(),
+                    onAuthRequest,
                     isGuest: true,
                     user: viewer,
+                    activeDeepWebSession: { sessionId: 'viewer-1_global_deepweb_pass', remainingMessages: 3 },
                     onUpdateZineImages: vi.fn(),
                     onSwapArtistArtwork: vi.fn(),
                 };
 
                 const { rerender } = render(<DetailsPanel {...sharedPanelProps} isMagazineViewOpen={false} />);
                 expect(screen.queryByTestId('artist-artwork-swap-btn')).not.toBeInTheDocument();
-                expect(screen.getByTestId('guest-deep-connections-cta')).toHaveTextContent('Save to my Zcenes');
+                expect(screen.getByTestId('deep-cuts-connections-container')).toBeInTheDocument();
+                expect(screen.queryByTestId('guest-deep-web-gate')).not.toBeInTheDocument();
 
+                // Instant Q&A executes locally on /z/:id with zero live AI calls
+                const firstChip = screen.getByRole('button', { name: /Scene Circle/i });
+                fireEvent.click(firstChip);
+                await waitFor(() => {
+                    expect(streamLocalHeuristicChat).toHaveBeenCalledTimes(1);
+                });
+                expect(streamNodeChat).not.toHaveBeenCalled();
+
+                // Switching to Deep Web shows calm inline gate (no padlock wall) and triggers onAuthRequest
+                fireEvent.click(screen.getByRole('button', { name: 'Deep Web' }));
+                expect(screen.getByTestId('guest-deep-web-gate')).toBeInTheDocument();
+                expect(screen.queryByText('lock')).not.toBeInTheDocument();
+                expect(screen.getByTestId('guest-deep-connections-cta')).toHaveTextContent('Save to my Zcenes');
+                expect(streamNodeChat).not.toHaveBeenCalled();
+
+                // Unconditional handleSendMessage guard blocks live send even when remainingMessages === 3
+                const detailsSrc = fs.readFileSync(path.resolve(__dirname, './DetailsPanel.tsx'), 'utf8');
+                const sendFnStart = detailsSrc.indexOf('const handleSendMessage = async');
+                const sendFnHead = detailsSrc.slice(sendFnStart, sendFnStart + 320);
+                expect(sendFnHead).toContain("if (currentMode === 'live' && isGuest)");
+
+                // Zine View desktop toolbar: Edit stays hidden, Save to edit appears and calls onAuthRequest
                 rerender(<DetailsPanel {...sharedPanelProps} isMagazineViewOpen={true} />);
                 expect(screen.queryByTestId('zine-edit-toggle-btn')).not.toBeInTheDocument();
                 expect(screen.queryByTestId('zine-edit-toggle-btn-mobile')).not.toBeInTheDocument();
                 expect(screen.queryByTestId('artist-artwork-swap-btn')).not.toBeInTheDocument();
+
+                const saveToEditBtn = screen.getByTestId('zine-save-to-edit-btn');
+                expect(saveToEditBtn).toHaveTextContent('Save to edit');
+                fireEvent.click(saveToEditBtn);
+                expect(onAuthRequest).toHaveBeenCalledTimes(1);
+
+                // Signed-out guest on mobile Zine View sees Sign in to edit
+                rerender(<DetailsPanel {...sharedPanelProps} user={null} isSmallScreen={true} isMagazineViewOpen={true} />);
+                const mobileSaveBtn = screen.getByTestId('zine-save-to-edit-btn-mobile');
+                expect(mobileSaveBtn).toHaveTextContent('Sign in to edit');
+                fireEvent.click(mobileSaveBtn);
+                expect(onAuthRequest).toHaveBeenCalledTimes(2);
             });
         });
     });

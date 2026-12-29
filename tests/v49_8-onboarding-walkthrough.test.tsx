@@ -1102,4 +1102,18 @@ describe('V49.8 5-Step Onboarding Walkthrough, Anchors & Empty-State Parity', ()
     expect(stripSection).toContain('5/5 Complete');
     expect(stripSection).not.toContain('\u2014');
   });
+
+  it('wires desktop compact-mode step3 tooltip anchoring to right-bottom on desktopFilterBtnRef to clear expanded ROOTS sidebar', () => {
+    const graphSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf8');
+    const musicGraphSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf8');
+
+    expect(musicGraphSrc).toContain('onCompactModeChange?: (isCompact: boolean) => void;');
+    expect(musicGraphSrc).toContain('onCompactModeChange?.(isCompactMode);');
+    expect(graphSrc).toContain('const desktopFilterBtnRef = useRef<HTMLButtonElement>(null);');
+    expect(graphSrc).toContain('const [isDesktopLegendCompact, setIsDesktopLegendCompact] = useState(false);');
+    expect(graphSrc).toContain('compactFilterBtnRef={desktopFilterBtnRef} onCompactModeChange={setIsDesktopLegendCompact}');
+    expect(graphSrc).toContain('position={isSmallScreen || isDesktopLegendCompact ? "right-bottom" : "bottom"}');
+    expect(graphSrc).toContain('anchorRef={isSmallScreen ? mobileFilterBtnRef : (isDesktopLegendCompact ? desktopFilterBtnRef : desktopLegendAreaRef)}');
+    expect(graphSrc).toContain('if (onSaveToDashboard) {');
+  });
 });

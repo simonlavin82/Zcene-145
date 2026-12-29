@@ -7016,6 +7016,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 Assistant replies in both <strong>Instant</strong> and <strong>Deep Web</strong> Q&amp;A automatically link the first mention of each canonical on-board artist per message using <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">text-primary font-normal hover:underline</code> (resetting cleanly on subsequent messages and deferred until streaming completes). Matching is case-sensitive, diacritic-aware, boundary-safe, and longest-match-first, excluding user messages and the current artist. Multi-scene resolution prioritizes bright, non-dimmed primary nodes (with a Deep Cuts-first fallback if an artist&apos;s only scene is dimmed or filtered out) and navigates directly via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">onNodeClick(node, true)</code>.
                                             </p>
                                         </div>
+                                        <div className="space-y-2">
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Shared View (/z/:id) Instant Access &amp; Deep Web Gate</h4>
+                                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                                On shared links (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/z/:id</code>), <strong>Instant</strong> Q&amp;A runs locally in session memory with zero LLM tokens and zero Firestore writes for both guests and signed-in viewers. Only the <strong>Deep Web</strong> tab shows a calm inline gate (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">guest-deep-web-gate</code>) with no padlock wall, pairing honest live-web copy with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Save to my Zcenes</code> or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Sign in to save</code> and an unconditional <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">handleSendMessage</code> guard.
+                                            </p>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -7765,9 +7771,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         title: 'Explore Map',
                                         trigger: 'Post-Graph',
                                         position: 'bottom (or right-bottom on mobile)',
-                                        anchor: 'desktopLegendAreaRef / mobileFilterBtnRef (Legend Ribbon / Mobile Filter Icon)',
+                                        anchor: 'desktopLegendAreaRef / desktopFilterBtnRef / mobileFilterBtnRef (Legend Ribbon / Compact Filter Icon)',
                                         content: 'Pan and zoom the map, or toggle filters to focus your view.',
-                                        description: 'Introduces pan/zoom navigation and node filtering while anchoring directly to the mobile filter icon to clear the scene switcher stack.'
+                                        description: 'Introduces pan/zoom navigation and node filtering while switching to right-bottom anchoring on compact desktop canvases and mobile filter icons to avoid overlapping the expanded ROOTS sidebar or scene switcher stack.'
                                     },
                                     {
                                         id: 'step5',
@@ -8627,7 +8633,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
                                     <h4 className="text-sm font-medium text-white">Adaptive Fallback CTA &amp; Print Safety</h4>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        The Google Images (<code className="text-zinc-300 font-mono">udm=2</code>) button reads <strong>More on Google Images</strong> when Wikimedia thumbnails are present and <strong>Search on Google Images</strong> when the strip is hidden. Entire <code className="text-zinc-300 font-mono">zine-slot-form-*</code> editor containers are suppressed during <code className="text-zinc-300 font-mono">@media print</code>.
+                                        The Google Images (<code className="text-zinc-300 font-mono">udm=2</code>) button reads <strong>More on Google Images</strong> when Wikimedia thumbnails are present and <strong>Search on Google Images</strong> when the strip is hidden. Entire <code className="text-zinc-300 font-mono">zine-slot-form-*</code> editor containers are suppressed during <code className="text-zinc-300 font-mono">@media print</code>. On shared <code className="text-zinc-300 font-mono">/z/:id</code> views, the Zine toolbar replaces the hidden <strong>Edit</strong> button with a secondary <code className="text-zinc-300 font-mono">edit_square</code> CTA (<strong>Save to edit</strong> for signed-in viewers, <strong>Sign in to edit</strong> for guests) routed through the post-auth auto-clone handoff.
                                     </p>
                                 </div>
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">

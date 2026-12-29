@@ -744,6 +744,7 @@ interface MusicGraphProps {
     legendOrder: FilterKeys[];
     legendRef?: React.RefObject<HTMLDivElement | null>;
     compactFilterBtnRef?: React.RefObject<HTMLButtonElement | null>;
+    onCompactModeChange?: (isCompact: boolean) => void;
     onInteraction?: () => void;
     onLegendInteraction?: () => void;
     isGuest?: boolean;
@@ -1459,7 +1460,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     isMagazineViewOpen = false,
     activeFilters, searchQuery, setSearchQuery, toggleFilter,
     legendConfig, legendOrder,
-    legendRef, compactFilterBtnRef, onInteraction, onLegendInteraction, isGuest,
+    legendRef, compactFilterBtnRef, onCompactModeChange, onInteraction, onLegendInteraction, isGuest,
     detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, crossSceneLinks, focusedSceneCluster, cameraFocusedSceneId = null, onCameraSceneFocusChange, onJumpToScene, sceneStopNumbers, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, dimmedDuplicateSceneIds = EMPTY_DIMMED_SCENE_IDS, sceneDuplicateCounts, onToggleDimScene, onToggleDimDuplicates, onSimulationComplete, onCoordinatesSettled
 }) => {
     const dimmedSceneIdsSet = useMemo(() => new Set(dimmedSceneIds), [dimmedSceneIds]);
@@ -2367,7 +2368,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const isCompactModeRef = useRef(isCompactMode);
     useEffect(() => {
         isCompactModeRef.current = isCompactMode;
-    }, [isCompactMode]);
+        onCompactModeChange?.(isCompactMode);
+    }, [isCompactMode, onCompactModeChange]);
 
     const isSmallScreenRef = useRef(isSmallScreen);
     useEffect(() => {
