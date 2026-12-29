@@ -826,7 +826,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Focus &amp; Hover Insights
                                 </h4>
                                 <p className="text-base text-zinc-400 leading-relaxed">
-                                    Hover any Artist or Label to read scene-specific editorial hooks, compact Gravity meters (<strong>Lineage</strong> and <strong>Sound</strong>) on artists, and direct connection bullets without losing your place, or click on desktop to pin the snippet card alongside Deep Cuts. Hover or click Genre, Origin, or Founded nodes to pin a cross-scene spotlight on the map (press Esc or click empty map space to clear) without disturbing your active Deep Cut.
+                                    Hover any Artist or Label to read scene-specific editorial hooks, compact Gravity meters (<strong>Lineage</strong> and <strong>Sound</strong>) on artists, and direct connection bullets without losing your place, or click on desktop to pin the snippet card alongside Deep Cuts. On any artist&apos;s pinned desktop snippet or mobile top snippet sheet, tap the artwork thumbnail to play a 30-second audio preview directly from the map (live-synced with Deep Cuts, Selected Works, and the Floating Audio Pill, with zero background fetches until tapped). Hover or click Genre, Origin, or Founded nodes to pin a cross-scene spotlight on the map (press Esc or click empty map space to clear) without disturbing your active Deep Cut.
                                 </p>
                             </div>
                             <div className="space-y-4">
@@ -858,7 +858,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             30-Second Audio Previews &amp; Selected Works
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Preview artists directly from their Deep Cuts header or tap compact cover-art thumbnails under Selected Works to play 30-second track snippets (with Essential badges highlighting 1 to 2 standout entry points on deeper catalogs, and clean text rows for pre-1920 classical composers), alongside direct Bandcamp and official links. Owners can also open Choose Cover Art on hover or tap on any verified artist in Deep Cuts or Zine View (Reading and Edit Modes) to pick another cover from that artist&apos;s Selected Works (sorted chronologically oldest-first) and sync its 30-second audio preview for that Zcene.
+                                            Tap Play lazily on demand from an artist&apos;s Map Snippet thumbnail, Deep Cuts Hero artwork, or compact cover-art thumbnails under Selected Works to play 30-second track snippets (zero background lookups on hover or selection). Playback, loading, countdown, and unavailable results stay live-synced across all surfaces and the <strong>Floating Audio Pill</strong> (with scrub slider and manual Next Artist skip); when no preview exists, overlays dim to a slash icon (<code>⊘</code>) alongside a quiet right-aligned <code>No preview</code> cue on Selected Works rows. Essential badges highlight 1 to 2 standout entry points on deeper catalogs alongside clean text rows for pre-1920 classical composers and direct Bandcamp and official links. Owners can also open Choose Cover Art on hover or tap on any verified artist in Deep Cuts or Zine View (Reading and Edit Modes) to pick another cover from that artist&apos;s Selected Works (sorted chronologically oldest-first) and sync its 30-second audio preview for that Zcene.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -985,6 +985,15 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             While a brand-new Zcene loads for the first time (cached or fresh), you can optionally write a top-level Project Personal Note (including hands-free browser voice dictation via the mic button) and dismiss or proceed with one click when it is ready. Click <strong>Edit</strong> in the Zine toolbar anytime to customize section titles and add or edit Personal Notes directly under the project title and under each individual scene heading on both single-scene and multi-scene Zines. On shared links, click <strong>Save to edit</strong> (or <strong>Sign in to edit</strong> as a guest) right from the Zine toolbar to save an editable copy to your Zcenes. Opening a fresh Zine as the owner automatically checks verified Wikimedia artist portraits (matching exact artist catalog IDs) with clean editable captions and compact CC micro-credits. You can curate up to <strong>8 custom https:// editorial photos per section</strong> with captions and slot reordering (moving a photo between blocks smoothly scrolls to follow it with a brief highlight). Tap any artist chip to pick from 1-tap free Wikimedia Commons photo suggestions inline, or tap a record label chip to jump straight to <strong>Search on Google Images</strong> with record-label phrasing alongside manual URL paste.
+                                        </p>
+                                    </div>
+                                    <div className="p-5 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-2">
+                                        <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3">
+                                            <span className="material-symbols-outlined !text-lg text-primary">headphones</span>
+                                            Zine Audio Narration (Listen)
+                                        </h5>
+                                        <p className="text-sm text-zinc-400 leading-relaxed">
+                                            Tap <strong>Listen</strong> beside any Zine chapter dateline to stream HD audio narration through the <strong>Floating Audio Pill</strong> with scrub controls, automatic chapter advance, and free cached replays on shared links.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-primary/10 border border-primary/20 rounded-xl space-y-2">
@@ -1271,7 +1280,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Audio Previews &amp; Voice Dictation
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Only one 30-second preview plays at a time across the app, and it keeps playing uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused on the card, replaced by another preview, silenced by an outbound YouTube or Bandcamp link, or stopped by Save as PDF. Continuous voice dictation in Zine Curator&apos;s Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
+                                    Only one audio stream (a 30-second artist preview or Zine Audio Narration) plays at a time through the <strong>Floating Audio Pill</strong>, staying uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused or closed, replaced by another track, silenced by an outbound YouTube or Bandcamp link, or stopped by Save as PDF. Continuous voice dictation in Zine Personal Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
                                 </p>
                             </div>
                             <div
