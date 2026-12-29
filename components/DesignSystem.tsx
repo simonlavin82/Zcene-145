@@ -8055,7 +8055,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </p>
                                     <div className="pt-2 border-t border-zinc-800/80 space-y-3">
                                         <h5 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Live MEMBERS Specimen</h5>
-                                        <ul className="space-y-2.5">
+                                        <ul className="space-y-2">
                                             <li>
                                                 <div className="text-sm leading-snug">
                                                     <span className="text-zinc-200">Thom Yorke</span>

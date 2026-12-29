@@ -450,4 +450,123 @@ describe('V50.9 Organic On-Ink Markers, KEYWORDS Field & Native Shared Members',
     expect(toggleBtn.textContent).toBe('Show 2 more');
     expect(screen.getByTestId('member-row-6').className).toBe('hidden print:block');
   });
+
+  it('orders Artist cards Bio -> Selected Works -> Members -> Scene Circle (with MEMBERS inside Marker surface) and preserves Label order', () => {
+    const artistNode = makeArtistNode('the-smile-gb', 'The Smile', 'scene-1');
+    const artistDetails = makeArtistDetails({
+      discography: [{ albumName: 'Wall of Eyes', releaseYear: '2024', itunesCollectionId: 123 }],
+    });
+    const kwMarker: UserTaste = [
+      {
+        id: 'm-kw',
+        name: 'Yorke Watch',
+        color: 'sky',
+        isActive: true,
+        favoriteLabel: '',
+        favoriteGenre: '',
+        style: '',
+        favoriteOrigin: '',
+        eraMin: null,
+        eraMax: null,
+        keywords: 'Thom Yorke',
+      },
+    ];
+
+    const { unmount } = render(
+      <NodeDetailsCard
+        node={artistNode}
+        details={artistDetails}
+        isLoading={false}
+        isGlobalLoading={false}
+        graphData={{ nodes: [artistNode], links: [] }}
+        libraryArtists={[]}
+        seedArtists={['The Smile']}
+        onAddArtist={vi.fn()}
+        isSmallScreen={false}
+        isPinned={false}
+        onNodeClick={vi.fn()}
+        onNavigate={vi.fn()}
+        chatHistory={[]}
+        isChatLoading={false}
+        chatMode="instant"
+        liveMessageCount={0}
+        onAddToStack={vi.fn()}
+        userTaste={kwMarker}
+      />
+    );
+
+    const bioHeading = screen.getByRole('heading', { name: 'Bio' });
+    const selectedWorksSection = screen.getByTestId('selected-works-section');
+    const membersSection = screen.getByTestId('members-section');
+    const sceneCircleHeading = screen.getByRole('heading', { name: 'Scene Circle' });
+
+    // Exact Artist order: Bio < Selected Works < Members < Scene Circle
+    expect(bioHeading.compareDocumentPosition(selectedWorksSection) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(selectedWorksSection.compareDocumentPosition(membersSection) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(membersSection.compareDocumentPosition(sceneCircleHeading) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // BIO and MEMBERS remain on the exact same single MarkerAnnotationSurface; zero marker annotations in Selected Works
+    const bioSurface = bioHeading.closest('[data-marker-surface]');
+    const membersSurface = membersSection.closest('[data-marker-surface]');
+    expect(bioSurface).not.toBeNull();
+    expect(membersSurface).toBe(bioSurface);
+    expect(selectedWorksSection.querySelector('[data-marker-annotation]')).toBeNull();
+
+    // Canonical MEMBERS spacing: mb-2 heading and space-y-2 list
+    expect(within(membersSection).getByRole('heading', { name: 'Members' }).className).toContain('mb-2');
+    expect(within(membersSection).getByRole('heading', { name: 'Members' }).className).not.toContain('mb-2.5');
+    expect(membersSection.querySelector('ul')?.className).toBe('space-y-2');
+    unmount();
+
+    // Label cards keep Bio < Released Artists < Key Catalog Releases
+    const labelNode: Node = {
+      id: 'scene-1::xl-recordings',
+      canonicalId: 'xl-recordings',
+      sceneId: 'scene-1',
+      label: 'XL Recordings',
+      type: 'label',
+      group: 2,
+    };
+    const labelDetails: NodeDetails = {
+      summary: 'Independent British record label founded in London.',
+      details: {
+        artist: 'XL Recordings',
+        genre: 'Electronic, Alternative',
+        origin: 'London, United Kingdom',
+        founded: '1989',
+        notableArtists: ['Radiohead'],
+      },
+      discography: [{ albumName: 'In Rainbows', releaseYear: '2007' }],
+      links: [],
+    };
+
+    render(
+      <NodeDetailsCard
+        node={labelNode}
+        details={labelDetails}
+        isLoading={false}
+        isGlobalLoading={false}
+        graphData={{ nodes: [labelNode], links: [] }}
+        libraryArtists={[]}
+        seedArtists={[]}
+        onAddArtist={vi.fn()}
+        isSmallScreen={false}
+        isPinned={false}
+        onNodeClick={vi.fn()}
+        onNavigate={vi.fn()}
+        chatHistory={[]}
+        isChatLoading={false}
+        chatMode="instant"
+        liveMessageCount={0}
+        onAddToStack={vi.fn()}
+        userTaste={[]}
+      />
+    );
+
+    const lblBioHeading = screen.getByRole('heading', { name: 'Bio' });
+    const releasedArtistsHeading = screen.getByRole('heading', { name: 'Released Artists' });
+    const keyCatalogSection = screen.getByTestId('selected-works-section');
+    expect(lblBioHeading.compareDocumentPosition(releasedArtistsHeading) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(releasedArtistsHeading.compareDocumentPosition(keyCatalogSection) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
