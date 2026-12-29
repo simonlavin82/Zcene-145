@@ -1654,6 +1654,7 @@ export interface AlbumAudioPreviewButtonProps {
   itunesCollectionId?: number | null;
   variant?: 'circle' | 'sleeve';
   className?: string;
+  onUnavailableChange?: (unavailable: boolean) => void;
 }
 
 /**
@@ -1671,6 +1672,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
   itunesCollectionId,
   variant = 'circle',
   className = '',
+  onUnavailableChange,
 }) => {
   const trackId = `${nodeId}::album::${albumIndex}`;
   const countryIso = extractTrailingCountryIso(nodeId);
@@ -1882,6 +1884,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
                 })
               ) {
                 setIsUnavailable(true);
+                onUnavailableChange?.(true);
               }
             })
             .catch(() => {
@@ -1890,7 +1893,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
         }
       }, trackPreviewName || albumName, { artistName, artworkUrl, collectionId: effectiveColId });
     },
-    [trackId, nodeId, artistName, albumName, artworkUrl, itunesArtistId, itunesCollectionId, countryIso]
+    [trackId, nodeId, artistName, albumName, artworkUrl, itunesArtistId, itunesCollectionId, countryIso, onUnavailableChange]
   );
 
   const handleTogglePlay = useCallback(
@@ -1946,6 +1949,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
           })
         ) {
           setIsUnavailable(true);
+          onUnavailableChange?.(true);
         }
       } catch {
         if (!ac.signal.aborted) {
@@ -1968,6 +1972,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
       itunesArtistId,
       itunesCollectionId,
       countryIso,
+      onUnavailableChange,
     ]
   );
 
@@ -2025,13 +2030,12 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
         aria-label={ariaLabel}
         title={titleText}
         data-testid={`album-preview-btn-${albumIndex}`}
-        className={`h-6 px-2 rounded-full inline-flex items-center gap-1 whitespace-nowrap shrink-0 bg-zinc-900/70 border border-zinc-800/80 text-zinc-500 text-[10px] font-medium cursor-not-allowed select-none print:hidden ${className}`}
+        className={`w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 bg-zinc-900/70 border border-zinc-800/80 text-zinc-500 cursor-not-allowed select-none print:hidden ${className}`}
       >
-        <svg className="w-2.5 h-2.5 shrink-0 stroke-current fill-none" viewBox="0 0 16 16" strokeWidth="1.6" aria-hidden="true">
+        <svg className="w-3.5 h-3.5 shrink-0 stroke-current fill-none" viewBox="0 0 16 16" strokeWidth="1.6" aria-hidden="true">
           <circle cx="8" cy="8" r="6" />
           <line x1="4" y1="12" x2="12" y2="4" />
         </svg>
-        <span className="leading-none tracking-tight">No preview</span>
       </button>
     );
   }

@@ -61,6 +61,7 @@ export interface CachedArtistCatalogEntry {
   normName: string;
   rawName: string;
   collectionId: number;
+  artistName?: string;
   artworkUrl100?: string;
   releaseDate?: string;
   primaryGenreName?: string;
@@ -103,6 +104,7 @@ const compactCatalogEntries = (entries: CachedArtistCatalogEntry[]): CachedArtis
       rawName: entry.rawName,
       collectionId: entry.collectionId,
     };
+    if (entry.artistName) compacted.artistName = entry.artistName;
     if (entry.artworkUrl100) compacted.artworkUrl100 = entry.artworkUrl100;
     if (entry.releaseDate) compacted.releaseDate = entry.releaseDate;
     if (entry.primaryGenreName) compacted.primaryGenreName = entry.primaryGenreName;
@@ -563,11 +565,13 @@ const fetchArtistAlbumCatalog = async (
         const colId = Number(item.collectionId);
         const rawName = String(item.collectionName || '');
         const normName = normalizeForAlbumMatch(rawName);
+        const artistName = typeof item.artistName === 'string' ? item.artistName.trim() : undefined;
         if (colId > 0 && !isNaN(colId) && normName) {
           entries.push({
             normName,
             rawName,
             collectionId: colId,
+            ...(artistName ? { artistName } : {}),
             artworkUrl100: typeof item.artworkUrl100 === 'string' ? item.artworkUrl100.trim() : undefined,
             releaseDate: typeof item.releaseDate === 'string' ? item.releaseDate : undefined,
             primaryGenreName: typeof item.primaryGenreName === 'string' ? item.primaryGenreName : undefined,
@@ -872,6 +876,57 @@ export async function prewarmArtistCatalogsInBackground(params: {
   return { fetchedCount, stoppedByCircuitBreaker: catalogPrewarmCircuitOpen };
 }
 
+const stripDiacritics = (raw: string): string =>
+  (raw || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+const normalizeArtistIdentity = (raw: string): string =>
+  stripDiacritics(raw)
+    .toLowerCase()
+    .replace(/^\s*the\s+/, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+
+const extractArtistIdentityTokens = (raw: string): string[] =>
+  stripDiacritics(raw)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((tok) => tok.length >= 2 && tok !== 'the' && tok !== 'and');
+
+const doesCatalogArtistMatchTarget = (catalogArtistName: string, targetArtistName: string): boolean => {
+  const normCat = normalizeArtistIdentity(catalogArtistName);
+  const normTarget = normalizeArtistIdentity(targetArtistName);
+  if (!normCat || !normTarget) return true;
+  if (normCat === normTarget) return true;
+  if (normTarget.length >= 3 && (normCat.includes(normTarget) || normTarget.includes(normCat))) {
+    return true;
+  }
+  const targetTokens = extractArtistIdentityTokens(targetArtistName);
+  const catTokens = new Set(extractArtistIdentityTokens(catalogArtistName));
+  if (targetTokens.length === 0 || catTokens.size === 0) return false;
+  if (targetTokens.every((t) => catTokens.has(t))) return true;
+  const sharedTokens = targetTokens.filter((t) => catTokens.has(t));
+  if (targetTokens.length >= 2 && (sharedTokens.length >= 2 || sharedTokens.some((t) => t.length >= 5))) {
+    return true;
+  }
+  return false;
+};
+
+const isCatalogArtistMismatchedForTarget = (
+  catalogEntries: CachedArtistCatalogEntry[],
+  artistName: string | undefined,
+  matchedCount: number
+): boolean => {
+  const cleanTarget = (artistName || '').trim();
+  if (!cleanTarget || matchedCount > 0) return false;
+  const namedEntries = catalogEntries.filter(
+    (entry) => typeof entry.artistName === 'string' && entry.artistName.trim().length > 0
+  );
+  if (namedEntries.length === 0) return false;
+  return !namedEntries.some((entry) => doesCatalogArtistMatchTarget(entry.artistName!, cleanTarget));
+};
+
 /**
  * Pure merger building a single unified, chronologically sorted `Selected Works` list:
  * - Preserves 100% of Gemini's curated `discography` spine (`isEssential`, titles, years).
@@ -1000,6 +1055,12 @@ export function buildUnifiedDiscographyWithCatalog(params: {
       ...(artworkUrl100 ? { artworkUrl100 } : {}),
     };
   });
+
+  // Guard against corrupted/wrong-artist catalogs: if zero spine items matched and no catalog
+  // entry loosely matches the target artistName, skip backfill and keep the curated spine clean.
+  if (isCatalogArtistMismatchedForTarget(rawCatalog, params.artistName, consumedCollectionIds.size)) {
+    return sortDiscographyChronologically(enrichedSpine);
+  }
 
   // Step B: Universal backfill filtering & deduplication on unmatched catalog entries
   const dedupedBackfill = new Map<string, CachedArtistCatalogEntry>();
@@ -1329,7 +1390,7 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
   }
 
   // 3. Safeguard 2: Sparse / single-only artist fallback (< 2 core covers) -> allow clean singles
-  if (covers.length < 2) {
+  if (covers.length < 2 && !isCatalogArtistMismatchedForTarget(chosenEntries, params.artistName, covers.length)) {
     for (const entry of postFormationEntries) {
       if (seenCollectionIds.has(entry.collectionId)) continue;
       if (seenNormNames.has(entry.normName)) continue;
@@ -1512,8 +1573,16 @@ export async function resolveAlbumAudioPreview(
     normIso && normIso !== 'us' ? [normIso.toUpperCase(), undefined] : [undefined];
   const normArtistTarget = normalizeArtistForMatch(cleanArtist);
 
-  const buildTrackResult = (track: any, fallbackCollectionId?: number): AudioPreviewResult => {
-    const resolvedArtistId = Number(track.artistId) || (hasArtistId ? numericArtistId : 0);
+  const buildTrackResult = (
+    track: any,
+    fallbackCollectionId?: number,
+    collectionArtistId?: number
+  ): AudioPreviewResult => {
+    const ownerArtistId =
+      hasArtistId
+        ? numericArtistId
+        : (collectionArtistId && collectionArtistId > 0 ? collectionArtistId : 0);
+    const resolvedArtistId = ownerArtistId > 0 ? ownerArtistId : (Number(track.artistId) || 0);
     const resolvedCollectionId = Number(track.collectionId) || fallbackCollectionId;
     return {
       previewUrl: track.previewUrl,
@@ -1535,11 +1604,19 @@ export async function resolveAlbumAudioPreview(
     if (!res.ok || !res.data) {
       return { result: null, ok: false, aborted: res.aborted };
     }
-    const track = (res.data.results || []).find(
+    const results = Array.isArray(res.data.results) ? res.data.results : [];
+    const collectionRow = results.find((r: any) => r?.wrapperType === 'collection');
+    const collectionArtistId = Number(collectionRow?.artistId) || 0;
+    const playableTracks = results.filter(
       (r: any) => r?.wrapperType === 'track' && r?.kind === 'song' && typeof r?.previewUrl === 'string' && r.previewUrl.length > 0
     );
+    const preferredArtistId = hasArtistId ? numericArtistId : collectionArtistId;
+    const track =
+      (preferredArtistId > 0
+        ? playableTracks.find((r: any) => Number(r.artistId) === preferredArtistId)
+        : undefined) || playableTracks[0];
     if (track) {
-      return { result: buildTrackResult(track, colId), ok: true, aborted: false };
+      return { result: buildTrackResult(track, colId, collectionArtistId), ok: true, aborted: false };
     }
     return { result: null, ok: true, aborted: false };
   };

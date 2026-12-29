@@ -2319,5 +2319,392 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       });
       expect(sparseCovers.map((c) => c.collectionId)).toEqual([2002, 2001]);
     });
+
+    it('renders unified zero-jump No preview cue across sleeved and sleeveless Selected Works rows with w-9 rail alignment', async () => {
+      clearPreviewMemoryCacheForTests();
+      const originalIO = (globalThis as any).IntersectionObserver;
+      let ioCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+      (globalThis as any).IntersectionObserver = class {
+        constructor(cb: any) {
+          ioCallback = cb;
+        }
+        observe() {}
+        disconnect() {}
+      };
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('id=555111&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 555111,
+                  artistName: 'Femi Kuti',
+                  collectionId: 101,
+                  collectionName: 'Shoki Remixed',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/fk/101/100x100bb.jpg',
+                  releaseDate: '1999-01-01T00:00:00Z',
+                  trackCount: 8,
+                },
+              ],
+            }),
+          } as any;
+        }
+        // Confirm no playable preview tracks for both albums
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      const node: Node = {
+        id: 'femi-kuti-ng',
+        canonicalId: 'femi-kuti-ng',
+        label: 'Femi Kuti',
+        type: 'artist',
+        group: 1,
+      };
+      const details: NodeDetails = {
+        summary: 'Nigerian Afrobeat musician.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/fk/hero/600x600bb.jpg',
+        itunesArtistId: 555111,
+        heroItunesCollectionId: 101,
+        details: { artist: 'Femi Kuti', genre: 'Afrobeat', style: 'Modern', origin: 'Nigeria', founded: '1986' },
+        discography: [
+          { albumName: 'Shoki Remixed', releaseYear: '1999', itunesCollectionId: 101 },
+          { albumName: 'Fight to Win', releaseYear: '2001', itunesCollectionId: 202, isEssential: true },
+        ],
+        links: [],
+      };
+
+      try {
+        render(
+          <NodeDetailsCard
+            node={node}
+            details={details}
+            isLoading={false}
+            isGlobalLoading={false}
+            graphData={{ nodes: [node], links: [] }}
+            libraryArtists={[]}
+            seedArtists={['Femi Kuti']}
+            onAddArtist={vi.fn()}
+            isSmallScreen={false}
+            isPinned={false}
+            onNodeClick={vi.fn()}
+            onNavigate={vi.fn()}
+            chatHistory={[]}
+            isChatLoading={false}
+            chatMode="instant"
+            liveMessageCount={0}
+            onAddToStack={vi.fn()}
+            isActive={true}
+          />
+        );
+
+        ioCallback?.([{ isIntersecting: true }]);
+        await waitFor(() => {
+          expect(screen.getByTestId('discography-sleeve-0')).toBeInTheDocument();
+        });
+
+        // Mixed sleeved + sleeveless rows share gap-2.5 and wrap the sleeveless circle button in w-9
+        expect(screen.getByTestId('essential-listening-row-0').className).toContain('gap-2.5');
+        expect(screen.getByTestId('essential-listening-row-1').className).toContain('gap-2.5');
+        const circleBtn = screen.getByTestId('album-preview-btn-1') as HTMLButtonElement;
+        expect(circleBtn.parentElement?.className).toContain('w-9');
+
+        fireEvent.click(screen.getByTestId('album-preview-btn-0'));
+        fireEvent.click(screen.getByTestId('album-preview-btn-1'));
+
+        await waitFor(() => {
+          const sleeveBtn = screen.getByTestId('album-preview-btn-0') as HTMLButtonElement;
+          const sleevelessBtn = screen.getByTestId('album-preview-btn-1') as HTMLButtonElement;
+          expect(sleeveBtn.disabled).toBe(true);
+          expect(sleeveBtn.textContent).toBe('');
+          expect(sleevelessBtn.disabled).toBe(true);
+          expect(sleevelessBtn.textContent).toBe('');
+          expect(sleevelessBtn.className).toContain('w-7 h-7');
+
+          const cue0 = screen.getByTestId('album-no-preview-0');
+          const cue1 = screen.getByTestId('album-no-preview-1');
+          expect(cue0.textContent).toBe('No preview');
+          expect(cue1.textContent).toBe('No preview');
+          expect(cue0.className).toContain('print:hidden');
+          expect(cue1.className).toContain('print:hidden');
+        });
+      } finally {
+        fetchSpy.mockRestore();
+        (globalThis as any).IntersectionObserver = originalIO;
+      }
+    });
+
+    it('protects details.itunesArtistId from guest Track 1 overwrite and keeps Tony Allen sleeves intact', async () => {
+      clearPreviewMemoryCacheForTests();
+      const originalIO = (globalThis as any).IntersectionObserver;
+      let ioCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+      (globalThis as any).IntersectionObserver = class {
+        constructor(cb: any) {
+          ioCallback = cb;
+        }
+        observe() {}
+        disconnect() {}
+      };
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('id=78950562&entity=song')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 172278322,
+                  artistName: 'Tony Allen',
+                  collectionId: 78950562,
+                  collectionName: 'HomeCooking',
+                },
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 42105591,
+                  artistName: 'Damon Albarn, Tony Allen & ty',
+                  collectionId: 78950562,
+                  trackName: 'Every Season Featuring Damon Albarn & Ty',
+                  previewUrl: 'https://audio-ssl.itunes.apple.com/every-season.m4a',
+                },
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 172278322,
+                  artistName: 'Tony Allen',
+                  collectionId: 78950562,
+                  trackName: 'Home Cooking',
+                  previewUrl: 'https://audio-ssl.itunes.apple.com/home-cooking.m4a',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('id=172278322&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 172278322,
+                  artistName: 'Tony Allen',
+                  collectionId: 269902234,
+                  collectionName: 'Nepa (Never Expect Power Always)',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/ta/269902234/100x100bb.jpg',
+                  releaseDate: '1984-01-01T00:00:00Z',
+                  trackCount: 5,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 172278322,
+                  artistName: 'Tony Allen',
+                  collectionId: 78954255,
+                  collectionName: 'Black Voices',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/ta/78954255/100x100bb.jpg',
+                  releaseDate: '1999-12-14T00:00:00Z',
+                  trackCount: 7,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 172278322,
+                  artistName: 'Tony Allen',
+                  collectionId: 78950562,
+                  collectionName: 'HomeCooking',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/ta/78950562/100x100bb.jpg',
+                  releaseDate: '2002-09-02T00:00:00Z',
+                  trackCount: 10,
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, json: async () => ({ results: [] }) } as any;
+      });
+
+      const node: Node = {
+        id: 'tony-allen-ng',
+        canonicalId: 'tony-allen-ng',
+        label: 'Tony Allen',
+        type: 'artist',
+        group: 1,
+      };
+      const details: NodeDetails = {
+        summary: 'Nigerian Afrobeat drummer.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/ta/78950562/600x600bb.jpg',
+        itunesArtistId: 172278322,
+        heroItunesCollectionId: 78950562,
+        details: { artist: 'Tony Allen', genre: 'Afrobeat', style: 'Modern', origin: 'Nigeria', founded: '1968' },
+        discography: [
+          { albumName: 'Nepa (Never Expect Power Always)', releaseYear: '1984', itunesCollectionId: 269902234 },
+          { albumName: 'Black Voices', releaseYear: '1999', itunesCollectionId: 78954255 },
+          { albumName: 'HomeCooking', releaseYear: '2002', itunesCollectionId: 78950562 },
+        ],
+        links: [],
+      };
+
+      try {
+        render(
+          <NodeDetailsCard
+            node={node}
+            details={details}
+            isLoading={false}
+            isGlobalLoading={false}
+            graphData={{ nodes: [node], links: [] }}
+            libraryArtists={[]}
+            seedArtists={['Tony Allen']}
+            onAddArtist={vi.fn()}
+            isSmallScreen={false}
+            isPinned={false}
+            onNodeClick={vi.fn()}
+            onNavigate={vi.fn()}
+            chatHistory={[]}
+            isChatLoading={false}
+            chatMode="instant"
+            liveMessageCount={0}
+            onAddToStack={vi.fn()}
+            isActive={true}
+          />
+        );
+
+        ioCallback?.([{ isIntersecting: true }]);
+
+        await waitFor(() => {
+          expect(screen.getByTestId('discography-sleeve-0')).toBeInTheDocument();
+          expect(screen.getByTestId('discography-sleeve-1')).toBeInTheDocument();
+          expect(screen.getByTestId('discography-sleeve-2')).toBeInTheDocument();
+        });
+
+        expect(details.itunesArtistId).toBe(172278322);
+        expect(details.previewTrackName).toBe('Home Cooking');
+        expect(screen.queryByText('Everyday Robots')).toBeNull();
+        expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('42105591'))).toBe(false);
+      } finally {
+        fetchSpy.mockRestore();
+        (globalThis as any).IntersectionObserver = originalIO;
+      }
+    });
+
+    it('blocks mismatched-artist catalog backfill in buildUnifiedDiscographyWithCatalog and artwork switcher while allowing co-billed and alias names', async () => {
+      const mismatchedDamonCatalog = [
+        {
+          normName: 'everydayrobots',
+          rawName: 'Everyday Robots',
+          collectionId: 796955158,
+          artistName: 'Damon Albarn',
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/da/796955158/100x100bb.jpg',
+          releaseDate: '2014-04-25T07:00:00Z',
+          trackCount: 12,
+        },
+        {
+          normName: 'drdee',
+          rawName: 'Dr Dee',
+          collectionId: 850579835,
+          artistName: 'Damon Albarn',
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/da/850579835/100x100bb.jpg',
+          releaseDate: '2014-04-11T07:00:00Z',
+          trackCount: 18,
+        },
+      ];
+
+      // Zero spine matches + zero artistName matches -> skip backfill completely
+      const tonyClean = buildUnifiedDiscographyWithCatalog({
+        artistName: 'Tony Allen',
+        founded: '1968',
+        discography: [
+          { albumName: 'Nepa (Never Expect Power Always)', releaseYear: '1984', itunesCollectionId: 269902234 },
+          { albumName: 'Black Voices', releaseYear: '1999', itunesCollectionId: 78954255 },
+          { albumName: 'HomeCooking', releaseYear: '2002', itunesCollectionId: 78950562 },
+        ],
+        catalogEntries: mismatchedDamonCatalog,
+      });
+      expect(tonyClean.map((a) => a.albumName)).toEqual([
+        'Nepa (Never Expect Power Always)',
+        'Black Voices',
+        'HomeCooking',
+      ]);
+      expect(tonyClean.some((a) => a.artworkUrl100)).toBe(false);
+
+      // Co-billed ("Tony Allen & Africa 70") still allowed
+      const cobilled = buildUnifiedDiscographyWithCatalog({
+        artistName: 'Tony Allen',
+        founded: '1968',
+        discography: [{ albumName: 'Nepa (Never Expect Power Always)', releaseYear: '1984' }],
+        catalogEntries: [
+          {
+            normName: 'progressjealousy',
+            rawName: 'Progress, Jealousy',
+            collectionId: 269911847,
+            artistName: 'Tony Allen & Africa 70',
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ta/269911847/100x100bb.jpg',
+            releaseDate: '1979-03-04T08:00:00Z',
+            trackCount: 10,
+          },
+        ],
+      });
+      expect(cobilled.some((a) => a.itunesCollectionId === 269911847)).toBe(true);
+
+      // Geographic alias ("Darko US") still allowed
+      const geoAlias = buildUnifiedDiscographyWithCatalog({
+        artistName: 'Darko',
+        founded: '2020',
+        discography: [{ albumName: 'Debut', releaseYear: '2020' }],
+        catalogEntries: [
+          {
+            normName: 'oni',
+            rawName: 'Oni',
+            collectionId: 990001,
+            artistName: 'Darko US',
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/du/990001/100x100bb.jpg',
+            releaseDate: '2022-06-24T00:00:00Z',
+            trackCount: 12,
+          },
+        ],
+      });
+      expect(geoAlias.some((a) => a.itunesCollectionId === 990001)).toBe(true);
+
+      // Artwork switcher sparse single-only fallback also blocks mismatched catalog
+      clearPreviewMemoryCacheForTests();
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'collection',
+              artistId: 42105591,
+              artistName: 'Damon Albarn',
+              collectionId: 1573249239,
+              collectionName: 'Polaris - Single',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/da/1573249239/100x100bb.jpg',
+              releaseDate: '2021-07-06T07:00:00Z',
+              trackCount: 2,
+            },
+          ],
+        }),
+      } as any);
+      try {
+        const switcherCovers = await fetchVerifiedArtistAlbumsForArtworkSwitcher({
+          artistName: 'Tony Allen',
+          itunesArtistId: 42105591,
+          discography: [{ albumName: 'HomeCooking', releaseYear: '2002', itunesCollectionId: 78950562 }],
+        });
+        expect(switcherCovers).toEqual([]);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
   });
 });

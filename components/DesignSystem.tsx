@@ -8772,13 +8772,21 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg">
-                                    <div className="w-7 h-7 rounded-full bg-zinc-900/80 border border-zinc-700/60 flex items-center justify-center shrink-0">
-                                        <span className="material-symbols-outlined !text-[14px] text-zinc-400 translate-x-[0.5px]">play_arrow</span>
+                                <div className="flex items-center gap-2.5 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg">
+                                    <div className="w-9 flex items-center justify-center shrink-0">
+                                        <div className="w-7 h-7 rounded-full bg-zinc-900/70 border border-zinc-800/80 flex items-center justify-center shrink-0 text-zinc-500">
+                                            <svg className="w-3.5 h-3.5 stroke-current fill-none" viewBox="0 0 16 16" strokeWidth="1.6" aria-hidden="true">
+                                                <circle cx="8" cy="8" r="6" />
+                                                <line x1="4" y1="12" x2="12" y2="4" />
+                                            </svg>
+                                        </div>
                                     </div>
                                     <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
                                         <span className="text-zinc-200 text-sm truncate">Fallback Release (No Sleeve)</span>
-                                        <span className="text-zinc-500 font-mono text-[10px] shrink-0">2005</span>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <span className="text-[10px] font-medium text-zinc-500 whitespace-nowrap select-none">No preview</span>
+                                            <span className="text-zinc-500 font-mono text-[10px] tabular-nums shrink-0">2005</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -8786,7 +8794,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
                                 <h4 className="text-sm font-medium text-white">Unified Visual Selected Works Rows</h4>
                                 <p className="text-xs text-zinc-400 leading-relaxed">
-                                    Modern artist cards share the <strong>Selected Works</strong> heading with pre-1920 classical composers while lazily enriching verified sleeve thumbnails (<code className="text-zinc-300 font-mono">w-9 h-9 rounded-md</code>, <code className="text-zinc-300 font-mono">z-[25]</code> inset glass bezel, overlaid <code className="text-zinc-300 font-mono">variant=&quot;sleeve&quot;</code> play disc with <code className="text-zinc-300 font-mono">44px</code> mobile touch halo). Backfill merges missing multi-track LPs (plus EPs at 4+ tracks and explicit demos at 3+ tracks when core studio count is under 6) sorted strictly oldest-first, falling back to plain play circles when unmatched or on image error, and hiding only the play overlay on PDF print while keeping sleeves crisp. Record Labels stay on <strong>Key Catalog Releases</strong>, and pre-1920 classical composers remain text-only.
+                                    Modern artist cards share the <strong>Selected Works</strong> heading with pre-1920 classical composers while lazily enriching verified sleeve thumbnails (<code className="text-zinc-300 font-mono">w-9 h-9 rounded-md</code>, <code className="text-zinc-300 font-mono">z-[25]</code> inset glass bezel, overlaid <code className="text-zinc-300 font-mono">variant=&quot;sleeve&quot;</code> play disc with <code className="text-zinc-300 font-mono">44px</code> mobile touch halo). Backfill merges missing multi-track LPs (plus EPs at 4+ tracks and explicit demos at 3+ tracks when core studio count is under 6) sorted strictly oldest-first, falling back to plain play circles when unmatched or on image error, and hiding only the play overlay on PDF print while keeping sleeves crisp. Unavailable previews keep a fixed-width disabled slash icon on both sleeved (<code className="text-zinc-300 font-mono">w-9 h-9</code>) and sleeveless (<code className="text-zinc-300 font-mono">w-7 h-7</code>, centered inside a <code className="text-zinc-300 font-mono">w-9</code> rail when mixed with sleeves) rows and display a quiet right-side <code className="text-zinc-300 font-mono">No preview</code> text cue (<code className="text-zinc-300 font-mono">text-[10px] text-zinc-500 print:hidden</code>) before any <code className="text-zinc-300 font-mono">Essential</code> pill and year with zero horizontal row jump. Record Labels stay on <strong>Key Catalog Releases</strong>, and pre-1920 classical composers remain text-only.
                                 </p>
                             </div>
                         </div>

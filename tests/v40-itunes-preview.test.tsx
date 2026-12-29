@@ -1172,6 +1172,7 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       });
       global.fetch = fetchMock;
 
+      const onUnavailableChange = vi.fn();
       render(
         <AlbumAudioPreviewButton
           nodeId="jimmy-j-cru-l-t-gb"
@@ -1180,6 +1181,7 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
           albumName="Six Days / Take Me Away"
           itunesArtistId={1458396908}
           itunesCollectionId={998877}
+          onUnavailableChange={onUnavailableChange}
         />
       );
 
@@ -1191,9 +1193,12 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
 
       const unavailableBtn = screen.getByTestId('album-preview-btn-0') as HTMLButtonElement;
       expect(unavailableBtn.disabled).toBe(true);
-      expect(unavailableBtn.textContent).toContain('No preview');
-      expect(unavailableBtn.className).toContain('whitespace-nowrap');
+      expect(unavailableBtn.textContent).toBe('');
+      expect(unavailableBtn.className).toContain('w-7 h-7');
       expect(unavailableBtn.className).toContain('shrink-0');
+      expect(unavailableBtn.getAttribute('title')).toContain('No preview');
+      expect(unavailableBtn.getAttribute('aria-label')).toContain('No audio preview available');
+      expect(onUnavailableChange).toHaveBeenCalledWith(true);
 
       const vinylPreview = await resolveAlbumAudioPreview({
         nodeId: 'jimmy-j-cru-l-t-gb',
@@ -1203,6 +1208,98 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         countryIso: 'gb',
       });
       expect(vinylPreview?.previewUrl).toBe('https://audio-ssl.itunes.apple.com/take-me-away.m4a');
+    });
+
+    it('prefers collection-owner track and preserves verified itunesArtistId over guest Track 1 artistId (HomeCooking regression)', async () => {
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('id=78950562&entity=song')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 172278322,
+                  artistName: 'Tony Allen',
+                  collectionId: 78950562,
+                  collectionName: 'HomeCooking',
+                },
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 42105591,
+                  artistName: 'Damon Albarn, Tony Allen & ty',
+                  collectionId: 78950562,
+                  trackName: 'Every Season Featuring Damon Albarn & Ty',
+                  previewUrl: 'https://audio-ssl.itunes.apple.com/every-season.m4a',
+                },
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 172278322,
+                  artistName: 'Tony Allen',
+                  collectionId: 78950562,
+                  trackName: 'Home Cooking',
+                  previewUrl: 'https://audio-ssl.itunes.apple.com/home-cooking.m4a',
+                },
+              ],
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ results: [] }) };
+      });
+      global.fetch = fetchMock;
+
+      // Case 1: With verified itunesArtistId -> selects Track 2 (Tony Allen) and keeps 172278322
+      const resolved = await resolveAlbumAudioPreview({
+        nodeId: 'tony-allen-ng',
+        artistName: 'Tony Allen',
+        albumName: 'HomeCooking',
+        itunesArtistId: 172278322,
+        itunesCollectionId: 78950562,
+        countryIso: 'ng',
+      });
+      expect(resolved?.previewTrackName).toBe('Home Cooking');
+      expect(resolved?.itunesArtistId).toBe(172278322);
+
+      // Case 2: Even when only Track 1 (guest credit) is playable and caller passes no itunesArtistId,
+      // collection header owner ID (172278322) wins over Track 1 guest ID (42105591)
+      clearPreviewMemoryCacheForTests();
+      fetchMock.mockImplementationOnce(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'collection',
+              artistId: 172278322,
+              artistName: 'Tony Allen',
+              collectionId: 78950562,
+              collectionName: 'HomeCooking',
+            },
+            {
+              wrapperType: 'track',
+              kind: 'song',
+              artistId: 42105591,
+              artistName: 'Damon Albarn, Tony Allen & ty',
+              collectionId: 78950562,
+              trackName: 'Every Season Featuring Damon Albarn & Ty',
+              previewUrl: 'https://audio-ssl.itunes.apple.com/every-season.m4a',
+            },
+          ],
+        }),
+      }));
+
+      const guestOnly = await resolveAlbumAudioPreview({
+        nodeId: 'tony-allen-ng',
+        artistName: 'Tony Allen',
+        albumName: 'HomeCooking',
+        itunesCollectionId: 78950562,
+        countryIso: 'ng',
+      });
+      expect(guestOnly?.itunesArtistId).toBe(172278322);
+      expect(guestOnly?.previewTrackName).toBe('Every Season Featuring Damon Albarn & Ty');
     });
 
     it('rejects unpinned or mismatched initial previewUrl when heroCollectionId differs and short-circuits with 0 fetches when previewCollectionId matches', async () => {

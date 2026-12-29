@@ -65,6 +65,7 @@ import {
     cleanAlbumDisplayTitle,
     subscribeArtistCatalogUpdates,
     prewarmArtistCatalogsInBackground,
+    isAlbumPreviewConfirmedUnavailable,
     type CachedArtistCatalogEntry,
     type EnrichedDiscographyItem,
 } from '../services/itunesPreviewService';
@@ -1292,6 +1293,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const [isArtworkSwitcherOpen, setIsArtworkSwitcherOpen] = useState(false);
     const discographySectionRef = useRef<HTMLDivElement>(null);
     const [failedSleeveUrls, setFailedSleeveUrls] = useState<Set<string>>(() => new Set());
+    const [, setUnavailablePreviewTick] = useState(0);
+    const handleAlbumUnavailableChange = useCallback((unavailable: boolean) => {
+        if (unavailable) setUnavailablePreviewTick((t) => t + 1);
+    }, []);
     const [artistCatalogState, setArtistCatalogState] = useState<{
         key: string;
         entries: CachedArtistCatalogEntry[] | null;
@@ -2098,7 +2103,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             if (res.previewCollectionId && res.previewCollectionId > 0) {
                 details.previewCollectionId = res.previewCollectionId;
             }
-            if (res.itunesArtistId && !isPreRecordingClassical) {
+            if (res.itunesArtistId && !isPreRecordingClassical && !(Number(details.itunesArtistId) > 0)) {
                 details.itunesArtistId = res.itunesArtistId;
             }
         }
@@ -2557,6 +2562,15 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 </h4>
                                 {selectedWorksList.length > 0 ? (() => {
                                     const discographyList = selectedWorksList;
+                                    const hasAnySleeve =
+                                        !isLabelNode &&
+                                        !isPreRecordingClassical &&
+                                        discographyList.some(
+                                            (a) =>
+                                                typeof a.artworkUrl100 === 'string' &&
+                                                a.artworkUrl100.length > 0 &&
+                                                !failedSleeveUrls.has(a.artworkUrl100)
+                                        );
                                     const canCollapseDiscography = !isStaticMockup && discographyList.length > DISCOGRAPHY_INITIAL_CAP;
                                     const hiddenAlbumCount = Math.max(0, discographyList.length - DISCOGRAPHY_INITIAL_CAP);
                                     const essentialIndices = new Set<number>();
@@ -2595,6 +2609,16 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                         !failedSleeveUrls.has(album.artworkUrl100)
                                                             ? album.artworkUrl100
                                                             : null;
+                                                    const isPreviewUnavailable =
+                                                        !isLabelNode &&
+                                                        hasVerifiedItunesAnchor &&
+                                                        isAlbumPreviewConfirmedUnavailable({
+                                                            nodeId: node.id,
+                                                            artistName: displayName,
+                                                            albumName: album.albumName,
+                                                            itunesCollectionId: album.itunesCollectionId,
+                                                            countryIso: artistCountryIso,
+                                                        });
                                                     const isHiddenOverflowRow = canCollapseDiscography && !isDiscographyExpanded && i >= DISCOGRAPHY_INITIAL_CAP;
                                                     const isEssentialPick = essentialIndices.has(i);
                                                     const rowKey = album.itunesCollectionId
@@ -2604,7 +2628,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                         <div
                                                             key={rowKey}
                                                             data-testid={`essential-listening-row-${i}`}
-                                                            className={`group/album w-full ${isHiddenOverflowRow ? 'hidden print:flex' : 'flex'} items-center ${sleeveUrl ? 'gap-2.5' : 'gap-2'} border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg hover:bg-zinc-800/40 transition-colors`}
+                                                            className={`group/album w-full ${isHiddenOverflowRow ? 'hidden print:flex' : 'flex'} items-center ${hasAnySleeve ? 'gap-2.5' : 'gap-2'} border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg hover:bg-zinc-800/40 transition-colors`}
                                                         >
                                                             {sleeveUrl ? (
                                                                 <div
@@ -2639,12 +2663,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                             artworkUrl={sleeveUrl}
                                                                             itunesArtistId={details.itunesArtistId}
                                                                             itunesCollectionId={album.itunesCollectionId}
+                                                                            onUnavailableChange={handleAlbumUnavailableChange}
                                                                         />
                                                                     )}
                                                                 </div>
                                                             ) : (
                                                                 !isLabelNode && hasVerifiedItunesAnchor && (
-                                                                    <span className="print:hidden flex items-center shrink-0">
+                                                                    <span className={`print:hidden flex items-center justify-center shrink-0 ${hasAnySleeve ? 'w-9' : ''}`}>
                                                                         <AlbumAudioPreviewButton
                                                                             variant="circle"
                                                                             nodeId={node.id}
@@ -2654,6 +2679,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                             artworkUrl={details?.imageUrl || null}
                                                                             itunesArtistId={details.itunesArtistId}
                                                                             itunesCollectionId={album.itunesCollectionId}
+                                                                            onUnavailableChange={handleAlbumUnavailableChange}
                                                                         />
                                                                     </span>
                                                                 )
@@ -2671,7 +2697,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                 title={`Click to copy "${copyString}"`}
                                                                 aria-label={`Copy album ${album.albumName}`}
                                                             >
-                                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                                <div className="flex items-center gap-1.5 flex-1 min-w-0">
                                                                     <span className="text-zinc-200 group-hover/album:text-white px-0.5 tracking-normal text-sm truncate">
                                                                         {album.albumName}
                                                                     </span>
@@ -2681,7 +2707,15 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                         {isAlbumCopied ? 'check' : 'content_copy'}
                                                                     </span>
                                                                 </div>
-                                                                <div className="flex items-center gap-2 flex-shrink-0">
+                                                                <div className="flex items-center gap-2 shrink-0">
+                                                                    {isPreviewUnavailable && (
+                                                                        <span
+                                                                            data-testid={`album-no-preview-${i}`}
+                                                                            className="text-[10px] font-medium text-zinc-500 whitespace-nowrap select-none print:hidden"
+                                                                        >
+                                                                            No preview
+                                                                        </span>
+                                                                    )}
                                                                     {isEssentialPick && (
                                                                         <Pill
                                                                             data-testid={`discography-essential-badge-${i}`}
@@ -2694,7 +2728,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                             Essential
                                                                         </Pill>
                                                                     )}
-                                                                    <span className="text-zinc-500 font-mono text-[10px]">{album.releaseYear}</span>
+                                                                    <span className="text-zinc-500 font-mono text-[10px] tabular-nums">{album.releaseYear}</span>
                                                                 </div>
                                                             </button>
                                                         </div>
@@ -8313,7 +8347,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 target.details?.genre,
                 target.details?.founded
             );
-            if (resolved.itunesArtistId && !isClassical) {
+            if (resolved.itunesArtistId && !isClassical && !(Number(target.itunesArtistId) > 0)) {
                 target.itunesArtistId = resolved.itunesArtistId;
             }
         },
