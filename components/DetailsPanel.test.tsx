@@ -4494,6 +4494,14 @@ describe('DetailsPanel', () => {
                 clearPreviewMemoryCacheForTests();
                 stopGlobalAudio();
 
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: false, configurable: true });
+                    this.dispatchEvent(new Event('play'));
+                });
+                const pauseSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: true, configurable: true });
+                    this.dispatchEvent(new Event('pause'));
+                });
                 const fetchMock = vi.fn().mockResolvedValue({
                     ok: true,
                     status: 200,
@@ -4528,8 +4536,20 @@ describe('DetailsPanel', () => {
                         />
                     );
 
+                    expect(fetchMock).not.toHaveBeenCalled();
+
+                    await act(async () => {
+                        fireEvent.click(screen.getByTestId('audio-preview-button'));
+                    });
+
                     await waitFor(() => {
                         expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+                    await waitFor(() => {
+                        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', 'Pause Preview');
+                    });
+                    act(() => {
+                        audioController.pause();
                     });
 
                     expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1485311309&entity=song&limit=5');
@@ -4538,6 +4558,8 @@ describe('DetailsPanel', () => {
                     stopGlobalAudio();
                     clearPreviewMemoryCacheForTests();
                     global.fetch = originalFetch;
+                    playSpy.mockRestore();
+                    pauseSpy.mockRestore();
                 }
             });
 
@@ -4545,6 +4567,14 @@ describe('DetailsPanel', () => {
                 clearPreviewMemoryCacheForTests();
                 stopGlobalAudio();
 
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: false, configurable: true });
+                    this.dispatchEvent(new Event('play'));
+                });
+                const pauseSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: true, configurable: true });
+                    this.dispatchEvent(new Event('pause'));
+                });
                 const fetchMock = vi.fn().mockResolvedValue({
                     ok: true,
                     status: 200,
@@ -4580,8 +4610,20 @@ describe('DetailsPanel', () => {
                         />
                     );
 
+                    expect(fetchMock).not.toHaveBeenCalled();
+
+                    await act(async () => {
+                        fireEvent.click(screen.getByTestId('audio-preview-button'));
+                    });
+
                     await waitFor(() => {
                         expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+                    await waitFor(() => {
+                        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', 'Pause Preview');
+                    });
+                    act(() => {
+                        audioController.pause();
                     });
 
                     expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
@@ -4590,6 +4632,8 @@ describe('DetailsPanel', () => {
                     stopGlobalAudio();
                     clearPreviewMemoryCacheForTests();
                     global.fetch = originalFetch;
+                    playSpy.mockRestore();
+                    pauseSpy.mockRestore();
                 }
             });
 
@@ -4597,6 +4641,14 @@ describe('DetailsPanel', () => {
                 clearPreviewMemoryCacheForTests();
                 stopGlobalAudio();
 
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: false, configurable: true });
+                    this.dispatchEvent(new Event('play'));
+                });
+                const pauseSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: true, configurable: true });
+                    this.dispatchEvent(new Event('pause'));
+                });
                 const fetchMock = vi.fn().mockResolvedValue({
                     ok: true,
                     status: 200,
@@ -4633,8 +4685,20 @@ describe('DetailsPanel', () => {
                         />
                     );
 
+                    expect(fetchMock).not.toHaveBeenCalled();
+
+                    await act(async () => {
+                        fireEvent.click(screen.getByTestId('audio-preview-button'));
+                    });
+
                     await waitFor(() => {
                         expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+                    await waitFor(() => {
+                        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', 'Pause Preview');
+                    });
+                    act(() => {
+                        audioController.pause();
                     });
 
                     expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
@@ -4643,6 +4707,8 @@ describe('DetailsPanel', () => {
                     stopGlobalAudio();
                     clearPreviewMemoryCacheForTests();
                     global.fetch = originalFetch;
+                    playSpy.mockRestore();
+                    pauseSpy.mockRestore();
                 }
             });
 
@@ -4670,6 +4736,14 @@ describe('DetailsPanel', () => {
                 clearPreviewMemoryCacheForTests();
                 stopGlobalAudio();
 
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: false, configurable: true });
+                    this.dispatchEvent(new Event('play'));
+                });
+                const pauseSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: true, configurable: true });
+                    this.dispatchEvent(new Event('pause'));
+                });
                 const fetchMock = vi.fn().mockResolvedValue({
                     ok: true,
                     status: 200,
@@ -4708,8 +4782,20 @@ describe('DetailsPanel', () => {
                         />
                     );
 
+                    expect(fetchMock).not.toHaveBeenCalled();
+
+                    await act(async () => {
+                        fireEvent.click(screen.getByTestId('audio-preview-button'));
+                    });
+
                     await waitFor(() => {
                         expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+                    await waitFor(() => {
+                        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', 'Pause Preview');
+                    });
+                    act(() => {
+                        audioController.pause();
                     });
 
                     expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
@@ -4721,6 +4807,8 @@ describe('DetailsPanel', () => {
                     stopGlobalAudio();
                     clearPreviewMemoryCacheForTests();
                     global.fetch = originalFetch;
+                    playSpy.mockRestore();
+                    pauseSpy.mockRestore();
                 }
             });
         });
@@ -9025,6 +9113,14 @@ describe('DetailsPanel', () => {
                 clearPreviewMemoryCacheForTests();
                 stopGlobalAudio();
 
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: false, configurable: true });
+                    this.dispatchEvent(new Event('play'));
+                });
+                const pauseSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function(this: any) {
+                    Object.defineProperty(this, 'paused', { value: true, configurable: true });
+                    this.dispatchEvent(new Event('pause'));
+                });
                 const fetchMock = vi.fn().mockImplementation(async (input: any) => {
                     const url = String(input);
                     if (url.includes('lookup?id=1452189999&entity=song')) {
@@ -9074,8 +9170,20 @@ describe('DetailsPanel', () => {
                         />
                     );
 
+                    expect(fetchMock).not.toHaveBeenCalled();
+
+                    await act(async () => {
+                        fireEvent.click(screen.getByTestId('audio-preview-button'));
+                    });
+
                     await waitFor(() => {
                         expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+                    await waitFor(() => {
+                        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', 'Pause Preview');
+                    });
+                    act(() => {
+                        audioController.pause();
                     });
                     expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1452189999&entity=song&limit=5&country=DE');
 
@@ -9114,6 +9222,8 @@ describe('DetailsPanel', () => {
                     stopGlobalAudio();
                     clearPreviewMemoryCacheForTests();
                     global.fetch = originalFetch;
+                    playSpy.mockRestore();
+                    pauseSpy.mockRestore();
                 }
             });
 
