@@ -70,10 +70,14 @@ vi.mock('../services/geminiService', () => ({
   fetchNodeDetails: vi.fn(),
 }));
 
-vi.mock('../services/itunesPreviewService', () => ({
-  fetchArtistAudioPreview: vi.fn(async () => ({ previewUrl: null, previewTrackName: null })),
-  clearPreviewMemoryCacheForTests: vi.fn(),
-}));
+vi.mock('../services/itunesPreviewService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/itunesPreviewService')>();
+  return {
+    ...actual,
+    fetchArtistAudioPreview: vi.fn(async () => ({ previewUrl: null, previewTrackName: null })),
+    clearPreviewMemoryCacheForTests: vi.fn(),
+  };
+});
 
 const makeCuratedScene = (opts: {
   idx: number;

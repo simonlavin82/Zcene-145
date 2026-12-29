@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 62 test suites (1411 unit/integration tests; backend subset: 17 suites, 369 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 62 test suites (1415 unit/integration tests; backend subset: 17 suites, 369 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (62 test files, 1411 offline deterministic tests)
+# Run entire full-stack regression test suite (62 test files, 1415 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (17 test files, 369 offline tests)
@@ -297,6 +297,9 @@ npx vitest --ui
     *   *Assertion (Organic Ink Focus, Keywords Matching, Vertical Liner-Notes Roster & Card Order):* Validates removal of the legacy 5-bar meter, \`.zine-print-marker-bar\`, and implicit Marker shared-member sub-row, direct-on-ink \`MarkerInkPopover\` tap/click inspection with hidden non-soloed strokes and mobile-scroll-safe tap dismissal (\`useMarkerSoloDismissal\`), open-ended \`KEYWORDS\` (\`0/200\`) field, native vertical \`MEMBERS\` liner-notes roster (\`mb-2\` / \`space-y-2\`, quiet \`Also in\` gold jump links via \`computeBoardSharedMembersIndex\`, \`MEMBERS_INITIAL_CAP = 6\` with print expansion), and Artist card DOM order \`BIO -> SELECTED WORKS -> MEMBERS -> SCENE CIRCLE\` (Label cards unchanged).
 27. **Shared \`/z/:id\` Reader Capability Separation, Instant Q&A, Zine Save-to-Edit CTA & Compact Desktop Tooltip Anchor (\`v50.10\`, \`components/DetailsPanel.test.tsx\`, \`tests/v49_8-onboarding-walkthrough.test.tsx\`):**
     *   *Assertion (Read-Only Snapshot Parity, Zero-Write Instant Q&A, Guarded Deep Web & Post-Auth Clone Handoff):* Validates 3-branch \`SCENE CIRCLE\` / \`RELEASED ARTISTS\` capabilities (on-board gold \`check_circle\` jump for all viewers, signed-in off-board \`My Stack\` stashing with zero \`onAddArtist\` fallback, static off-board chips for guests, auth-guarded \`handleDetailsStashArtist\`), zero-write local **Instant Q&A** on \`/z/:id\` with calm inline \`guest-deep-web-gate\` (\`guest-deep-connections-cta\`, zero padlock wall) and unconditional \`if (currentMode === 'live' && isGuest)\` guard at the top of \`handleSendMessage\`, Zine toolbar \`Save to edit\` / \`Sign in to edit\` CTA preserving \`zcene_pending_share_save\` handoff via \`handleSaveToDashboard\`, and desktop \`step3\` switching to \`right-bottom\` on \`desktopFilterBtnRef\` in compact \`CONNECTIONS\` mode.
+
+28. **4-Way Audio Preview Sync & Lazy-on-Tap Map Snippet / Hero Overlays (\`tests/v40-itunes-preview.test.tsx\`, \`tests/v48-contextual-labels-genres-metadata-arcs.test.tsx\`, \`tests/v50-zine-audio-and-floating-pill.test.tsx\`):**
+    *   *Assertion (Zero Mount/Hover Fetches, Reactive \`no preview\` Broadcast & Event Isolation):* Validates shared \`resolveHeroPreviewTarget\`, \`GlobalAudioController\` \`loadingPreview\` tokens (\`beginPreviewLoading\` / \`endPreviewLoading\`), and reactive \`subscribePreviewCacheUpdates\` synchronizing playing, pausing, loading, countdowns, and confirmed unavailable states across Map Snippet thumbnails (desktop pinned and mobile top sheet; transient hover stays \`pointer-events-none\`), Deep Cuts Hero artwork, matching Selected Works rows, and \`FloatingAudioPill\`. Confirms dimmed slash-circle badges with zero \`"No preview"\` text on Hero and Map Snippet (alongside \`"No preview"\` on Selected Works), non-artist snippet exclusion, mobile \`onTouchStart\` / \`onClick\` propagation isolation, lazy-on-tap fetching on both Hero and Map Snippet, and zero Firestore writes on \`/z/:id\` shared views.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 

@@ -66,9 +66,12 @@ import {
     subscribeArtistCatalogUpdates,
     prewarmArtistCatalogsInBackground,
     isAlbumPreviewConfirmedUnavailable,
+    resolveHeroPreviewTarget,
+    subscribePreviewCacheUpdates,
     type CachedArtistCatalogEntry,
     type EnrichedDiscographyItem,
 } from '../services/itunesPreviewService';
+export { resolveHeroPreviewTarget };
 import { GravityReadout, resolveDisplayedCardGravity, type DisplayedCardGravity } from './GravityReadout';
 import { normalizeGravityEntityId, type RankedGravityTargetRoot } from '../shared/gravity';
 import {
@@ -121,89 +124,6 @@ export const isNodeInPopulatedScene = (node: Node, scene: ProjectScene): boolean
         }
         return false;
     });
-};
-
-const HERO_SOUNDTRACK_ALBUM_RE =
-    /\b(original motion picture soundtrack|motion picture soundtrack|original soundtrack|original score|film score|soundtrack|o\.?s\.?t\.?)\b/i;
-const HERO_HOLIDAY_ALBUM_RE =
-    /\b(christmas|x-?mas|holiday|yuletide|noel)\b/i;
-const HERO_SECONDARY_RELEASE_RE =
-    /\b(greatest hits|the best of|best of|anthology|compilation|rarities|b-sides|live at|live in|past live|unplugged|remixes|remix)\b|\(\s*(?:past\s+)?live(?:\b[^)]*)?\)|\[\s*(?:past\s+)?live(?:\b[^\]]*)?\]|\s+-\s+(?:single|live)\b|\(single\)/i;
-
-const parseStrictFourDigitYear = (raw?: string | number | null): number | undefined => {
-    if (raw === undefined || raw === null) return undefined;
-    const str = String(raw).trim();
-    if (!/^\d{4}$/.test(str)) return undefined;
-    const yr = parseInt(str, 10);
-    return yr >= 1800 && yr <= 2100 ? yr : undefined;
-};
-
-/**
- * Resolves the authoritative hero album collectionId and title for audio preview playback
- * in strict parity with backend `selectBestArtistArtwork`:
- * 1. Explicit `details.heroItunesCollectionId` (> 0)
- * 2. Priority 1: first verified `isEssential === true` album in `discography`
- * 3. Priority 2/3: latest verified studio album by 4-digit `releaseYear`
- *    (deprioritizing soundtrack/holiday/secondary releases behind core studio releases)
- */
-export const resolveHeroPreviewTarget = (
-    details?: NodeDetails | null
-): { collectionId?: number; albumName?: string } => {
-    const discog = Array.isArray(details?.discography) ? details.discography : [];
-    const explicitCollectionId =
-        typeof details?.heroItunesCollectionId === 'number' && details.heroItunesCollectionId > 0
-            ? details.heroItunesCollectionId
-            : undefined;
-
-    if (explicitCollectionId) {
-        const matched = discog.find(
-            (alb) => typeof alb?.itunesCollectionId === 'number' && alb.itunesCollectionId === explicitCollectionId
-        );
-        return {
-            collectionId: explicitCollectionId,
-            albumName: matched?.albumName,
-        };
-    }
-
-    const stampedDiscog = discog.filter(
-        (alb) => typeof alb?.itunesCollectionId === 'number' && alb.itunesCollectionId > 0
-    );
-    if (stampedDiscog.length === 0) {
-        return {};
-    }
-
-    const essentialMatch = stampedDiscog.find((alb) => alb?.isEssential === true);
-    if (essentialMatch) {
-        return {
-            collectionId: essentialMatch.itunesCollectionId,
-            albumName: essentialMatch.albumName,
-        };
-    }
-
-    const ranked = stampedDiscog.map((alb, idx) => {
-        const title = alb.albumName || '';
-        const isSoundtrack = HERO_SOUNDTRACK_ALBUM_RE.test(title);
-        const isHoliday = HERO_HOLIDAY_ALBUM_RE.test(title);
-        const isSecondary = HERO_SECONDARY_RELEASE_RE.test(title);
-        let hygieneScore = 0;
-        if (isSoundtrack) hygieneScore -= 80;
-        if (isHoliday) hygieneScore -= 55;
-        if (isSecondary) hygieneScore -= 35;
-        const hygieneBand = !isSoundtrack && !isHoliday && !isSecondary ? 0 : hygieneScore;
-        const effectiveYear = parseStrictFourDigitYear(alb.releaseYear) ?? Number.NEGATIVE_INFINITY;
-        return { alb, idx, hygieneBand, effectiveYear };
-    });
-
-    ranked.sort((a, b) => {
-        if (b.hygieneBand !== a.hygieneBand) return b.hygieneBand - a.hygieneBand;
-        if (b.effectiveYear !== a.effectiveYear) return b.effectiveYear - a.effectiveYear;
-        return a.idx - b.idx;
-    });
-
-    return {
-        collectionId: ranked[0].alb.itunesCollectionId,
-        albumName: ranked[0].alb.albumName,
-    };
 };
 
 export const getArtistDisplayName = (details: any, node: any): string => {
@@ -1297,6 +1217,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const handleAlbumUnavailableChange = useCallback((unavailable: boolean) => {
         if (unavailable) setUnavailablePreviewTick((t) => t + 1);
     }, []);
+    useEffect(() => {
+        if (isStaticMockup) return;
+        return subscribePreviewCacheUpdates(() => {
+            setUnavailablePreviewTick((t) => t + 1);
+        });
+    }, [isStaticMockup]);
     const [artistCatalogState, setArtistCatalogState] = useState<{
         key: string;
         entries: CachedArtistCatalogEntry[] | null;

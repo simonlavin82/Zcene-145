@@ -15,6 +15,7 @@ import {
   audioController, 
   stopGlobalAudio 
 } from '../components/AudioPreviewPlayer';
+import { FloatingAudioPill } from '../components/FloatingAudioPill';
 
 describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
   beforeEach(() => {
@@ -174,17 +175,29 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       pauseSpy.mockRestore();
     });
 
-    it('renders 28px shimmer loader when itunesArtistId is present and fetch is pending', () => {
+    it('makes zero network calls on mount and shows loading shimmer when Play is clicked lazily', async () => {
+      clearPreviewMemoryCacheForTests();
       // Mock fetch that hangs to inspect loading state
-      global.fetch = vi.fn().mockImplementation(() => new Promise(() => {}));
+      const fetchMock = vi.fn().mockImplementation(() => new Promise(() => {}));
+      global.fetch = fetchMock;
 
       const { container } = render(
         <AudioPreviewPlayer
           nodeId="spaced"
+          artistName="Spaced"
           itunesArtistId={1578305972}
         />
       );
 
+      // Zero background fetch on mount
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const playBtn = screen.getByTestId('audio-preview-button');
+      await act(async () => {
+        playBtn.click();
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       const pulseElement = container.querySelector('.animate-pulse');
       expect(pulseElement).not.toBeNull();
     });
@@ -343,15 +356,17 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       window.Audio = originalAudio;
     });
 
-    it('auto-plays resolved preview when user clicks during in-flight preview lookup', async () => {
+    it('lazily resolves and auto-plays preview on first click when uncached', async () => {
       let resolveFetch: any;
       const fetchPromise = new Promise((resolve) => {
         resolveFetch = resolve;
       });
-      global.fetch = vi.fn().mockImplementation(() => fetchPromise);
+      const fetchMock = vi.fn().mockImplementation(() => fetchPromise);
+      global.fetch = fetchMock;
 
       const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
         Object.defineProperty(this, 'paused', { value: false, configurable: true });
+        this.dispatchEvent(new Event('play'));
       });
 
       const { container } = render(
@@ -362,13 +377,16 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         />
       );
 
-      const loadingPulse = container.querySelector('[role="button"]') as HTMLElement;
-      expect(loadingPulse).not.toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+      const playButton = container.querySelector('[role="button"]') as HTMLElement;
+      expect(playButton).not.toBeNull();
 
-      // Click while loading
+      // Click triggers lazy lookup
       await act(async () => {
-        loadingPulse.click();
+        playButton.click();
       });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('audio-preview-loading')).toBeInTheDocument();
 
       // Now resolve the fetch
       await act(async () => {
@@ -992,7 +1010,7 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       stopGlobalAudio();
     });
 
-    it('resolves hero preview via heroCollectionId lookup and warms albumPreviewCache for Essential Listening row 0 (0 extra fetches)', async () => {
+    it('lazily resolves hero preview on click via heroCollectionId lookup and warms albumPreviewCache for Essential Listening row 0 (0 extra fetches)', async () => {
       const fetchMock = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -1017,6 +1035,10 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         Object.defineProperty(this, 'paused', { value: false, configurable: true });
         this.dispatchEvent(new Event('play'));
       });
+      const pauseSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function(this: any) {
+        Object.defineProperty(this, 'paused', { value: true, configurable: true });
+        this.dispatchEvent(new Event('pause'));
+      });
 
       try {
         render(
@@ -1039,16 +1061,20 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
           </div>
         );
 
+        // Zero background fetches on mount for both Hero and Selected Works
+        expect(fetchMock).not.toHaveBeenCalled();
+
         await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
           await new Promise((r) => setTimeout(r, 25));
         });
 
         // Must have queried the displayed hero album's collectionId, NOT artistId
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1485311309&entity=song&limit=5');
-        expect(screen.getByRole('button', { name: /Play 30s Audio Preview: We're Only Gonna Die/i })).toBeDefined();
+        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', 'Pause Preview');
 
-        // Clicking Essential Listening row 0 hits the warmed albumPreviewCache with ZERO extra network requests
+        // Clicking Essential Listening row 0 pauses the synced stream with ZERO extra network requests
         const row0Btn = screen.getByTestId('album-preview-btn-0');
         await act(async () => {
           row0Btn.click();
@@ -1056,14 +1082,16 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         });
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(audioController.getCurrentTrackId()).toBe('bad-religion-us::album::0');
+        expect(pauseSpy).toHaveBeenCalled();
+        expect(audioController.isTrackPlaying('bad-religion-us')).toBe(false);
       } finally {
         audioController.stop();
         playSpy.mockRestore();
+        pauseSpy.mockRestore();
       }
     });
 
-    it('cleanly falls back to artist-level top track preview when heroCollectionId has 0 previewable tracks', async () => {
+    it('cleanly falls back to artist-level top track preview on tap when heroCollectionId has 0 previewable tracks', async () => {
       const fetchMock = vi.fn().mockImplementation(async (url: string) => {
         if (url.includes('id=1485311309&entity=song')) {
           return { ok: true, status: 200, json: async () => ({ results: [{ wrapperType: 'collection', collectionId: 1485311309 }] }) };
@@ -1087,27 +1115,40 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       });
       global.fetch = fetchMock;
 
-      render(
-        <AudioPreviewPlayer
-          nodeId="bad-religion-us"
-          artistName="Bad Religion"
-          itunesArtistId={150160}
-          heroCollectionId={1485311309}
-          heroAlbumName="How Could Hell Be Any Worse?"
-        />
-      );
-
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 25));
+      const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+        Object.defineProperty(this, 'paused', { value: false, configurable: true });
+        this.dispatchEvent(new Event('play'));
       });
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1485311309&entity=song&limit=5');
-      expect(fetchMock.mock.calls[1][0]).toBe('https://itunes.apple.com/lookup?id=150160&entity=song&limit=1');
-      expect(screen.getByRole('button', { name: /Play 30s Audio Preview: Infected/i })).toBeDefined();
+      try {
+        render(
+          <AudioPreviewPlayer
+            nodeId="bad-religion-us"
+            artistName="Bad Religion"
+            itunesArtistId={150160}
+            heroCollectionId={1485311309}
+            heroAlbumName="How Could Hell Be Any Worse?"
+          />
+        );
+
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+          await new Promise((r) => setTimeout(r, 25));
+        });
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1485311309&entity=song&limit=5');
+        expect(fetchMock.mock.calls[1][0]).toBe('https://itunes.apple.com/lookup?id=150160&entity=song&limit=1');
+        expect(screen.getByTestId('audio-preview-button')).toHaveTextContent('Infected');
+      } finally {
+        audioController.stop();
+        playSpy.mockRestore();
+      }
     });
 
-    it('preserves direct artist-level lookup for legacy cached artists lacking heroCollectionId', async () => {
+    it('preserves direct artist-level lookup on tap for legacy cached artists lacking heroCollectionId', async () => {
       const fetchMock = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -1123,21 +1164,34 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       });
       global.fetch = fetchMock;
 
-      render(
-        <AudioPreviewPlayer
-          nodeId="bad-religion-us"
-          artistName="Bad Religion"
-          itunesArtistId={150160}
-        />
-      );
-
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 25));
+      const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+        Object.defineProperty(this, 'paused', { value: false, configurable: true });
+        this.dispatchEvent(new Event('play'));
       });
 
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=150160&entity=song&limit=1');
-      expect(screen.getByRole('button', { name: /Play 30s Audio Preview: Infected/i })).toBeDefined();
+      try {
+        render(
+          <AudioPreviewPlayer
+            nodeId="bad-religion-us"
+            artistName="Bad Religion"
+            itunesArtistId={150160}
+          />
+        );
+
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+          await new Promise((r) => setTimeout(r, 25));
+        });
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=150160&entity=song&limit=1');
+        expect(screen.getByTestId('audio-preview-button')).toHaveTextContent('Infected');
+      } finally {
+        audioController.stop();
+        playSpy.mockRestore();
+      }
     });
 
     it('renders compact No preview unavailable pill when a verified Essential Listening album lookup returns 0 preview streams and splits vinyl slash fallback queries', async () => {
@@ -1321,58 +1375,72 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       global.fetch = fetchMock;
       const onPreviewResolved = vi.fn();
 
-      const { rerender } = render(
-        <AudioPreviewPlayer
-          nodeId="yellowcard-us"
-          artistName="Yellowcard"
-          previewUrl="https://audio-ssl.itunes.apple.com/lesson-learned.m4a"
-          previewTrackName="Lesson Learned"
-          previewCollectionId={null}
-          itunesArtistId={28881}
-          heroCollectionId={1440812345}
-          heroAlbumName="Ocean Avenue"
-          onPreviewResolved={onPreviewResolved}
-        />
-      );
-
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 25));
+      const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+        Object.defineProperty(this, 'paused', { value: false, configurable: true });
+        this.dispatchEvent(new Event('play'));
       });
 
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
-      expect(onPreviewResolved).toHaveBeenCalledWith({
-        previewUrl: 'https://audio-ssl.itunes.apple.com/ocean-avenue.m4a',
-        previewTrackName: 'Ocean Avenue',
-        itunesArtistId: 28881,
-        previewCollectionId: 1440812345,
-      });
+      try {
+        const { rerender } = render(
+          <AudioPreviewPlayer
+            nodeId="yellowcard-us"
+            artistName="Yellowcard"
+            previewUrl="https://audio-ssl.itunes.apple.com/lesson-learned.m4a"
+            previewTrackName="Lesson Learned"
+            previewCollectionId={null}
+            itunesArtistId={28881}
+            heroCollectionId={1440812345}
+            heroAlbumName="Ocean Avenue"
+            onPreviewResolved={onPreviewResolved}
+          />
+        );
 
-      fetchMock.mockClear();
+        expect(fetchMock).not.toHaveBeenCalled();
 
-      rerender(
-        <AudioPreviewPlayer
-          nodeId="yellowcard-us"
-          artistName="Yellowcard"
-          previewUrl="https://audio-ssl.itunes.apple.com/ocean-avenue.m4a"
-          previewTrackName="Ocean Avenue"
-          previewCollectionId={1440812345}
-          itunesArtistId={28881}
-          heroCollectionId={1440812345}
-          heroAlbumName="Ocean Avenue"
-          onPreviewResolved={onPreviewResolved}
-        />
-      );
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+          await new Promise((r) => setTimeout(r, 25));
+        });
 
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 20));
-      });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
+        expect(onPreviewResolved).toHaveBeenCalledWith({
+          previewUrl: 'https://audio-ssl.itunes.apple.com/ocean-avenue.m4a',
+          previewTrackName: 'Ocean Avenue',
+          itunesArtistId: 28881,
+          previewCollectionId: 1440812345,
+        });
 
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: /Play 30s Audio Preview: Ocean Avenue/i })).toBeDefined();
+        fetchMock.mockClear();
+        stopGlobalAudio();
+
+        rerender(
+          <AudioPreviewPlayer
+            nodeId="yellowcard-us"
+            artistName="Yellowcard"
+            previewUrl="https://audio-ssl.itunes.apple.com/ocean-avenue.m4a"
+            previewTrackName="Ocean Avenue"
+            previewCollectionId={1440812345}
+            itunesArtistId={28881}
+            heroCollectionId={1440812345}
+            heroAlbumName="Ocean Avenue"
+            onPreviewResolved={onPreviewResolved}
+          />
+        );
+
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 20));
+        });
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: /Play 30s Audio Preview: Ocean Avenue/i })).toBeDefined();
+      } finally {
+        stopGlobalAudio();
+        playSpy.mockRestore();
+      }
     });
 
-    it('emits previewCollectionId on onPreviewResolved when falling back to artist-level top track preview', async () => {
+    it('emits previewCollectionId on onPreviewResolved when falling back to artist-level top track preview on tap', async () => {
       const fetchMock = vi.fn().mockImplementation(async (url: string) => {
         if (url.includes('id=1485311309&entity=song')) {
           return { ok: true, status: 200, json: async () => ({ results: [{ wrapperType: 'collection', collectionId: 1485311309 }] }) };
@@ -1396,28 +1464,40 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       });
       global.fetch = fetchMock;
       const onPreviewResolved = vi.fn();
-
-      render(
-        <AudioPreviewPlayer
-          nodeId="bad-religion-us"
-          artistName="Bad Religion"
-          itunesArtistId={150160}
-          heroCollectionId={1485311309}
-          heroAlbumName="How Could Hell Be Any Worse?"
-          onPreviewResolved={onPreviewResolved}
-        />
-      );
-
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 25));
+      const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+        Object.defineProperty(this, 'paused', { value: false, configurable: true });
+        this.dispatchEvent(new Event('play'));
       });
 
-      expect(onPreviewResolved).toHaveBeenCalledWith({
-        previewUrl: 'https://audio-ssl.itunes.apple.com/infected.m4a',
-        previewTrackName: 'Infected',
-        itunesArtistId: 150160,
-        previewCollectionId: 1485311309,
-      });
+      try {
+        render(
+          <AudioPreviewPlayer
+            nodeId="bad-religion-us"
+            artistName="Bad Religion"
+            itunesArtistId={150160}
+            heroCollectionId={1485311309}
+            heroAlbumName="How Could Hell Be Any Worse?"
+            onPreviewResolved={onPreviewResolved}
+          />
+        );
+
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+          await new Promise((r) => setTimeout(r, 25));
+        });
+
+        expect(onPreviewResolved).toHaveBeenCalledWith({
+          previewUrl: 'https://audio-ssl.itunes.apple.com/infected.m4a',
+          previewTrackName: 'Infected',
+          itunesArtistId: 150160,
+          previewCollectionId: 1485311309,
+        });
+      } finally {
+        stopGlobalAudio();
+        playSpy.mockRestore();
+      }
     });
 
     it('persists hero audio across unmount/remount, syncs canonical cross-scene duplicates, hydrates paused AlbumAudioPreviewButton progress without re-fetch, and stops on beforeprint', async () => {
@@ -1818,14 +1898,14 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         );
 
         await act(async () => {
-          await new Promise((r) => setTimeout(r, 20));
-        });
-        await act(async () => {
           screen.getByTestId('audio-preview-button').click();
+          await new Promise((r) => setTimeout(r, 25));
         });
-        // Row 9999 MUST remain idle; genuine album row 2002 MUST sync!
+        // Row 9999 MUST be unavailable (never falsely synced); genuine album row 2002 MUST sync!
         expect(audioController.getPlaybackState().collectionId).toBe(2002);
-        expect(screen.getByTestId('album-preview-btn-0')).toHaveAttribute('aria-pressed', 'false');
+        const row0Btn = screen.getByTestId('album-preview-btn-0') as HTMLButtonElement;
+        expect(row0Btn.disabled).toBe(true);
+        expect(row0Btn.getAttribute('aria-label')).toContain('No audio preview available');
         expect(screen.queryByTestId('album-preview-countdown-0')).toBeNull();
         expect(screen.getByTestId('album-preview-btn-1')).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByTestId('album-preview-countdown-1')).toBeDefined();
@@ -1837,6 +1917,247 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         stopGlobalAudio();
         window.Audio = originalAudio;
       }
+    });
+  });
+
+  describe('Part 7: 4-Way Live Engine Sync (Map Snippet, Hero, Selected Works, Floating Pill)', () => {
+    beforeEach(() => {
+      clearPreviewMemoryCacheForTests();
+      stopGlobalAudio();
+    });
+
+    afterEach(() => {
+      clearPreviewMemoryCacheForTests();
+      stopGlobalAudio();
+    });
+
+    it('synchronizes loading, playback, countdown, pause, resume, and dismiss across all 4 mounted surfaces with zero mount fetches', async () => {
+      const originalAudio = window.Audio;
+      const playInstances: any[] = [];
+      window.Audio = class MockAudio {
+        src: string;
+        volume = 1;
+        paused = true;
+        ended = false;
+        currentTime = 0;
+        duration = 30;
+        private listeners = new Map<string, Array<() => void>>();
+        constructor(src: string) {
+          this.src = src;
+          playInstances.push(this);
+        }
+        addEventListener(evt: string, fn: () => void) {
+          const arr = this.listeners.get(evt) || [];
+          arr.push(fn);
+          this.listeners.set(evt, arr);
+        }
+        removeAttribute() {}
+        load() {}
+        dispatchEvent(e: Event) {
+          (this.listeners.get(e.type) || []).forEach((fn) => fn());
+          return true;
+        }
+        play() {
+          this.paused = false;
+          this.dispatchEvent(new Event('play'));
+          return Promise.resolve();
+        }
+        pause() {
+          this.paused = true;
+          this.dispatchEvent(new Event('pause'));
+        }
+      } as any;
+
+      let resolveLookup: (res: Response) => void = () => {};
+      const fetchMock = vi.fn().mockImplementation(
+        () => new Promise<Response>((resolve) => { resolveLookup = resolve; })
+      );
+      global.fetch = fetchMock;
+
+      try {
+        render(
+          <div>
+            <AudioPreviewPlayer
+              variant="snippet"
+              nodeId="scene-1::femi-kuti-ng"
+              artistName="Femi Kuti"
+              artworkUrl="https://img.example.com/femi.jpg"
+              itunesArtistId={777}
+              heroCollectionId={555}
+              heroAlbumName="Fight to Win"
+            />
+            <AudioPreviewPlayer
+              variant="hero"
+              nodeId="scene-1::femi-kuti-ng"
+              artistName="Femi Kuti"
+              artworkUrl="https://img.example.com/femi.jpg"
+              itunesArtistId={777}
+              heroCollectionId={555}
+              heroAlbumName="Fight to Win"
+            />
+            <AlbumAudioPreviewButton
+              nodeId="femi-kuti-ng"
+              albumIndex={0}
+              artistName="Femi Kuti"
+              albumName="Fight to Win"
+              itunesArtistId={777}
+              itunesCollectionId={555}
+            />
+            <FloatingAudioPill isSmallScreen={false} isMobileWorkspace={false} isMobileZineOpen={false} />
+          </div>
+        );
+
+        // Zero fetches on mount across all surfaces and Pill hidden
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('floating-audio-pill')).toBeNull();
+
+        // Click Map Snippet play -> all 3 thumbnail/row surfaces enter loading synchronously
+        await act(async () => {
+          screen.getByTestId('snippet-audio-preview-btn').click();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('audio-preview-loading')).toBeInTheDocument();
+        expect(screen.getByTestId('album-preview-btn-0').className).toContain('animate-pulse');
+        expect(screen.queryByTestId('floating-audio-pill')).toBeNull();
+
+        // Resolve lookup -> all 4 surfaces light up in playback sync
+        await act(async () => {
+          resolveLookup(new Response(JSON.stringify({
+            results: [{
+              wrapperType: 'track',
+              kind: 'song',
+              artistId: 777,
+              collectionId: 555,
+              trackName: 'Truth Don Die',
+              collectionName: 'Fight to Win',
+              previewUrl: 'https://audio-ssl.itunes.apple.com/truth-don-die.m4a',
+            }],
+          }), { status: 200 }));
+          await new Promise((r) => setTimeout(r, 20));
+        });
+
+        expect(screen.getByTestId('snippet-audio-preview-countdown')).toHaveTextContent('30');
+        expect(screen.getByTestId('album-preview-countdown-0')).toHaveTextContent('30');
+        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', 'Pause Preview');
+        expect(screen.getByTestId('floating-audio-primary-label')).toHaveTextContent('Truth Don Die');
+        expect(screen.getByTestId('floating-audio-secondary-label')).toHaveTextContent('Femi Kuti');
+
+        // Progress tick updates countdown across all 3 icon surfaces + Pill
+        await act(async () => {
+          playInstances[0].currentTime = 8;
+          playInstances[0].dispatchEvent(new Event('timeupdate'));
+        });
+        expect(screen.getByTestId('snippet-audio-preview-countdown')).toHaveTextContent('22');
+        expect(screen.getByTestId('album-preview-countdown-0')).toHaveTextContent('22');
+        expect(screen.getByTestId('audio-preview-button')).toHaveTextContent('22');
+
+        // Dismiss from Floating Audio Pill clears all 4 surfaces cleanly
+        await act(async () => {
+          screen.getByTestId('floating-audio-dismiss').click();
+        });
+        expect(screen.queryByTestId('floating-audio-pill')).toBeNull();
+        expect(screen.queryByTestId('snippet-audio-preview-countdown')).toBeNull();
+        expect(screen.queryByTestId('album-preview-countdown-0')).toBeNull();
+        expect(screen.getByTestId('audio-preview-button')).toHaveAttribute('aria-label', expect.stringContaining('Play 30s Audio Preview'));
+      } finally {
+        stopGlobalAudio();
+        window.Audio = originalAudio;
+      }
+    });
+
+    it('broadcasts confirmed no preview bidirectionally across Map Snippet, Hero, and matching Selected Works row', async () => {
+      const fetchMock = vi.fn().mockImplementation(
+        async () => new Response(JSON.stringify({ results: [] }), { status: 200 })
+      );
+      global.fetch = fetchMock;
+      const onUnavailableChange = vi.fn();
+
+      // Case 1: Map Snippet discovers no preview -> Hero & matching Selected Works row flip immediately
+      const view1 = render(
+        <div>
+          <AudioPreviewPlayer
+            variant="snippet"
+            nodeId="no-prev-artist-us"
+            artistName="Silent Act"
+            itunesArtistId={1234}
+            heroCollectionId={5678}
+            heroAlbumName="Silent Album"
+          />
+          <AudioPreviewPlayer
+            variant="hero"
+            nodeId="no-prev-artist-us"
+            artistName="Silent Act"
+            itunesArtistId={1234}
+            heroCollectionId={5678}
+            heroAlbumName="Silent Album"
+          />
+          <AlbumAudioPreviewButton
+            nodeId="no-prev-artist-us"
+            albumIndex={0}
+            artistName="Silent Act"
+            albumName="Silent Album"
+            itunesArtistId={1234}
+            itunesCollectionId={5678}
+            onUnavailableChange={onUnavailableChange}
+          />
+        </div>
+      );
+
+      await act(async () => {
+        screen.getByTestId('snippet-audio-preview-btn').click();
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      const snippetUnavail = screen.getByTestId('snippet-audio-preview-btn') as HTMLButtonElement;
+      expect(snippetUnavail.disabled).toBe(true);
+      expect(snippetUnavail.getAttribute('data-unavailable')).toBe('true');
+      expect(snippetUnavail.textContent).toBe('');
+      const heroUnavail = screen.getByTestId('audio-preview-unavailable');
+      expect(heroUnavail).toBeInTheDocument();
+      expect(heroUnavail.textContent).toBe('');
+      expect((screen.getByTestId('album-preview-btn-0') as HTMLButtonElement).disabled).toBe(true);
+      expect(onUnavailableChange).toHaveBeenCalledWith(true);
+      view1.unmount();
+
+      // Case 2: Hero discovers no preview when artist has only heroCollectionId -> Map Snippet & Selected Works flip immediately
+      clearPreviewMemoryCacheForTests();
+      const onUnavailableChange2 = vi.fn();
+      render(
+        <div>
+          <AudioPreviewPlayer
+            variant="snippet"
+            nodeId="col-only-us"
+            artistName="Col Only"
+            heroCollectionId={999000}
+            heroAlbumName="Vault LP"
+          />
+          <AudioPreviewPlayer
+            variant="hero"
+            nodeId="col-only-us"
+            artistName="Col Only"
+            heroCollectionId={999000}
+            heroAlbumName="Vault LP"
+          />
+          <AlbumAudioPreviewButton
+            nodeId="col-only-us"
+            albumIndex={0}
+            artistName="Col Only"
+            albumName="Vault LP"
+            itunesCollectionId={999000}
+            onUnavailableChange={onUnavailableChange2}
+          />
+        </div>
+      );
+
+      await act(async () => {
+        screen.getByTestId('audio-preview-button').click();
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      expect((screen.getByTestId('snippet-audio-preview-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByTestId('audio-preview-unavailable')).toBeInTheDocument();
+      expect((screen.getByTestId('album-preview-btn-0') as HTMLButtonElement).disabled).toBe(true);
+      expect(onUnavailableChange2).toHaveBeenCalledWith(true);
     });
   });
 });

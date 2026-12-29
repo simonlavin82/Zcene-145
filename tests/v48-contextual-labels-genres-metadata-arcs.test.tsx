@@ -1996,6 +1996,152 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(mobileBanner.querySelector('[data-testid="snippet-zone-1-dna"] p')?.className).toContain('text-[13px]');
         expect(mobileBanner.querySelector('[data-testid="snippet-zone-2-connections"]')?.innerHTML).toContain('text-[13px]');
       });
+
+      it('mounts lazy-on-tap audio play overlay on anchored artist snippet thumbnails (pinned desktop & mobile), keeps unpinned hover pointer-events-none, stops propagation, and excludes non-artists', async () => {
+        const artistImgUrl = 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/aa/bb/cc/600x600bb.jpg';
+        const anchoredNode: any = { id: 'fela-kuti-ng', type: 'artist', label: 'Fela Kuti', fx: 950, fy: 950, narrativeSnippet: 'Fela Kuti pioneered Afrobeat.' };
+        const labelNode: any = { id: 'barclay-records', type: 'label', label: 'Barclay', fx: 1080, fy: 980, narrativeSnippet: 'Barclay released classic Afrobeat LPs.' };
+        const detailsCache = new Map<string, any>([
+          ['fela-kuti-ng', {
+            summary: 'Afrobeat architect',
+            imageUrl: artistImgUrl,
+            itunesArtistId: 5001,
+            heroItunesCollectionId: 6001,
+            details: { artist: 'Fela Kuti', genre: 'Afrobeat', origin: 'Nigeria' },
+            discography: [{ albumName: 'Gentleman', releaseYear: '1973', itunesCollectionId: 6001 }],
+          }],
+          ['barclay-records', {
+            summary: 'Label',
+            imageUrl: artistImgUrl,
+            details: { artist: 'Barclay', genre: 'Afrobeat', origin: 'France' },
+          }],
+        ]);
+        const data = {
+          nodes: [anchoredNode, labelNode],
+          links: [{ source: anchoredNode.id, target: labelNode.id, value: 1, forwardContext: 'Released on', inverseContext: 'Released' }],
+        };
+        const scenes: ProjectScene[] = [{
+          ...createEmptyScene(0, 'Fela Kuti'),
+          sceneId: 'scene-1',
+          status: 'completed',
+          graphData: data,
+        }];
+        const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
+          new Response(JSON.stringify({
+            results: [{
+              wrapperType: 'track',
+              kind: 'song',
+              artistId: 5001,
+              collectionId: 6001,
+              trackName: 'Gentleman',
+              previewUrl: 'https://audio-ssl.itunes.apple.com/gentleman.m4a',
+            }],
+          }), { status: 200 })
+        );
+        const onNodeClick = vi.fn();
+
+        try {
+          // 1. Desktop: hover-only tooltip stays pointer-events-none; click-pinned tooltip is interactive & zero mount fetch
+          const { container, unmount } = render(
+            <MusicGraph
+              data={data}
+              libraryArtists={[]}
+              seedArtists={['Fela Kuti']}
+              onNodeClick={onNodeClick}
+              selectedNode={null}
+              isSmallScreen={false}
+              activeFilters={allFilters}
+              searchQuery=""
+              setSearchQuery={vi.fn()}
+              toggleFilter={vi.fn()}
+              legendConfig={baseLegend}
+              legendOrder={legendOrder}
+              scenes={scenes}
+              activeSceneId="scene-1"
+              detailsCache={detailsCache}
+            />
+          );
+          await waitFor(() => {
+            expect(container.querySelectorAll('g.node-element').length).toBe(2);
+          });
+          const getNodeEl = (label: string) =>
+            Array.from(container.querySelectorAll('g.node-element')).find(el => el.textContent?.includes(label))!;
+
+          // Hover triggers non-interactive overlay
+          fireEvent.mouseEnter(getNodeEl('Fela Kuti'));
+          const hoverBtn = await screen.findByTestId('snippet-audio-preview-btn');
+          expect(hoverBtn.className).toContain('pointer-events-none');
+          expect(fetchSpy).not.toHaveBeenCalled();
+
+          // Click pins snippet -> overlay becomes clickable and stops propagation (does not dismiss)
+          fireEvent.mouseLeave(getNodeEl('Fela Kuti'));
+          fireEvent.click(getNodeEl('Fela Kuti'));
+          const pinnedBtn = await screen.findByTestId('snippet-audio-preview-btn');
+          expect(pinnedBtn.className).not.toContain('pointer-events-none');
+          expect(fetchSpy).not.toHaveBeenCalled();
+          const callsBefore = onNodeClick.mock.calls.length;
+          fireEvent.click(pinnedBtn);
+          expect(onNodeClick.mock.calls.length).toBe(callsBefore);
+          expect(screen.getByTestId('musicgraph-desktop-hover-tooltip')).toBeInTheDocument();
+
+          // Label node never shows play button
+          fireEvent.click(getNodeEl('Barclay'));
+          await waitFor(() => {
+            expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Barclay released');
+          });
+          expect(screen.queryByTestId('snippet-audio-preview-btn')).toBeNull();
+          unmount();
+
+          // 2. Mobile top snippet sheet isolates touch/click events
+          fetchSpy.mockClear();
+          render(
+            <MusicGraph
+              data={data}
+              libraryArtists={[]}
+              seedArtists={['Fela Kuti']}
+              onNodeClick={vi.fn()}
+              selectedNode={null}
+              isSmallScreen={true}
+              activeFilters={allFilters}
+              searchQuery=""
+              setSearchQuery={vi.fn()}
+              toggleFilter={vi.fn()}
+              legendConfig={baseLegend}
+              legendOrder={legendOrder}
+              scenes={scenes}
+              activeSceneId="scene-1"
+              detailsCache={detailsCache}
+            />
+          );
+          await waitFor(() => {
+            expect(document.querySelectorAll('g.node-element').length).toBe(2);
+          });
+          const mobileFela = Array.from(document.querySelectorAll('g.node-element')).find(el => el.textContent?.includes('Fela Kuti'))!;
+          fireEvent.click(mobileFela);
+          const mobilePlayBtn = await screen.findByTestId('snippet-audio-preview-btn');
+          expect(fetchSpy).not.toHaveBeenCalled();
+
+          // Verify horizontal swipe starting on the mobile play overlay does NOT page the banner
+          const onTouchStartCapture = vi.fn();
+          const onTouchEndCapture = vi.fn();
+          const bannerBefore = screen.getByTestId('musicgraph-mobile-banner');
+          expect(bannerBefore.textContent).toContain('Fela Kuti');
+          fireEvent.touchStart(mobilePlayBtn, { touches: [{ clientX: 220, clientY: 20 }] });
+          fireEvent.touchMove(mobilePlayBtn, { touches: [{ clientX: 60, clientY: 20 }] });
+          fireEvent.touchEnd(mobilePlayBtn, { changedTouches: [{ clientX: 60, clientY: 20 }] });
+          expect(screen.getByTestId('musicgraph-mobile-banner').textContent).toContain('Fela Kuti');
+
+          // Confirm source wires stopPropagation on onTouchStart/onPointerDown/onMouseDown/onClick for snippet variant
+          const audioSrc = fs.readFileSync(path.resolve(__dirname, '../components/AudioPreviewPlayer.tsx'), 'utf8');
+          expect(audioSrc).toContain('onTouchStart={interactive ? stopBubble : undefined}');
+          expect(audioSrc).toContain('onPointerDown={interactive ? stopBubble : undefined}');
+          expect(audioSrc).toContain('onMouseDown={interactive ? stopBubble : undefined}');
+          expect(onTouchStartCapture).not.toHaveBeenCalled();
+          expect(onTouchEndCapture).not.toHaveBeenCalled();
+        } finally {
+          fetchSpy.mockRestore();
+        }
+      });
     });
   });
 });

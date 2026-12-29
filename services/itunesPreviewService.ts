@@ -8,6 +8,90 @@
 import { normalizeIsoCode } from '../shared/isoCountries';
 import { isDisallowedArtistImageHost } from './cacheQualification';
 import { sortDiscographyChronologically } from '../shared/genreNormalization';
+import type { NodeDetails } from '../types';
+
+const HERO_SOUNDTRACK_ALBUM_RE =
+  /\b(original motion picture soundtrack|motion picture soundtrack|original soundtrack|original score|film score|soundtrack|o\.?s\.?t\.?)\b/i;
+const HERO_HOLIDAY_ALBUM_RE =
+  /\b(christmas|x-?mas|holiday|yuletide|noel)\b/i;
+const HERO_SECONDARY_RELEASE_RE =
+  /\b(greatest hits|the best of|best of|anthology|compilation|rarities|b-sides|live at|live in|past live|unplugged|remixes|remix)\b|\(\s*(?:past\s+)?live(?:\b[^)]*)?\)|\[\s*(?:past\s+)?live(?:\b[^\]]*)?\]|\s+-\s+(?:single|live)\b|\(single\)/i;
+
+const parseStrictFourDigitYear = (raw?: string | number | null): number | undefined => {
+  if (raw === undefined || raw === null) return undefined;
+  const str = String(raw).trim();
+  if (!/^\d{4}$/.test(str)) return undefined;
+  const yr = parseInt(str, 10);
+  return yr >= 1800 && yr <= 2100 ? yr : undefined;
+};
+
+/**
+ * Resolves the authoritative hero album collectionId and title for audio preview playback
+ * in strict parity with backend `selectBestArtistArtwork`:
+ * 1. Explicit `details.heroItunesCollectionId` (> 0)
+ * 2. Priority 1: first verified `isEssential === true` album in `discography`
+ * 3. Priority 2/3: latest verified studio album by 4-digit `releaseYear`
+ *    (deprioritizing soundtrack/holiday/secondary releases behind core studio releases)
+ */
+export const resolveHeroPreviewTarget = (
+  details?: NodeDetails | null
+): { collectionId?: number; albumName?: string } => {
+  const discog = Array.isArray(details?.discography) ? details.discography : [];
+  const explicitCollectionId =
+    typeof details?.heroItunesCollectionId === 'number' && details.heroItunesCollectionId > 0
+      ? details.heroItunesCollectionId
+      : undefined;
+
+  if (explicitCollectionId) {
+    const matched = discog.find(
+      (alb) => typeof alb?.itunesCollectionId === 'number' && alb.itunesCollectionId === explicitCollectionId
+    );
+    return {
+      collectionId: explicitCollectionId,
+      albumName: matched?.albumName,
+    };
+  }
+
+  const stampedDiscog = discog.filter(
+    (alb) => typeof alb?.itunesCollectionId === 'number' && alb.itunesCollectionId > 0
+  );
+  if (stampedDiscog.length === 0) {
+    return {};
+  }
+
+  const essentialMatch = stampedDiscog.find((alb) => alb?.isEssential === true);
+  if (essentialMatch) {
+    return {
+      collectionId: essentialMatch.itunesCollectionId,
+      albumName: essentialMatch.albumName,
+    };
+  }
+
+  const ranked = stampedDiscog.map((alb, idx) => {
+    const title = alb.albumName || '';
+    const isSoundtrack = HERO_SOUNDTRACK_ALBUM_RE.test(title);
+    const isHoliday = HERO_HOLIDAY_ALBUM_RE.test(title);
+    const isSecondary = HERO_SECONDARY_RELEASE_RE.test(title);
+    let hygieneScore = 0;
+    if (isSoundtrack) hygieneScore -= 80;
+    if (isHoliday) hygieneScore -= 55;
+    if (isSecondary) hygieneScore -= 35;
+    const hygieneBand = !isSoundtrack && !isHoliday && !isSecondary ? 0 : hygieneScore;
+    const effectiveYear = parseStrictFourDigitYear(alb.releaseYear) ?? Number.NEGATIVE_INFINITY;
+    return { alb, idx, hygieneBand, effectiveYear };
+  });
+
+  ranked.sort((a, b) => {
+    if (b.hygieneBand !== a.hygieneBand) return b.hygieneBand - a.hygieneBand;
+    if (b.effectiveYear !== a.effectiveYear) return b.effectiveYear - a.effectiveYear;
+    return a.idx - b.idx;
+  });
+
+  return {
+    collectionId: ranked[0].alb.itunesCollectionId,
+    albumName: ranked[0].alb.albumName,
+  };
+};
 
 export interface AudioPreviewResult {
   previewUrl: string;
@@ -223,6 +307,29 @@ const albumInFlightRequests = new Map<string, Promise<AudioPreviewResult | null>
 const artistAlbumCatalogCache = new Map<string, CachedArtistCatalogEntry[]>();
 const artistAlbumCatalogInFlight = new Map<string, Promise<CachedArtistCatalogEntry[] | null>>();
 const artistCatalogSubscribers = new Map<number, Set<() => void>>();
+const previewCacheSubscribers = new Set<() => void>();
+
+const notifyPreviewCacheSubscribers = (): void => {
+  if (previewCacheSubscribers.size === 0) return;
+  previewCacheSubscribers.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+};
+
+/**
+ * Subscribes mounted audio surfaces (Map Snippet, Deep Cuts Hero, Selected Works)
+ * to session preview cache commits (both positive hits and confirmed unavailable misses).
+ */
+export function subscribePreviewCacheUpdates(listener: () => void): () => void {
+  previewCacheSubscribers.add(listener);
+  return () => {
+    previewCacheSubscribers.delete(listener);
+  };
+}
 
 const notifyArtistCatalogSubscribers = (numericArtistId: number): void => {
   const subs = artistCatalogSubscribers.get(numericArtistId);
@@ -1446,8 +1553,10 @@ export async function resolveArtistAudioPreview(
   const fetchPromise = (async (): Promise<AudioPreviewResult | null> => {
     try {
       let anySucceededWithoutTrack = false;
+      let hadTransientError = false;
 
       for (const storefront of storefrontsToTry) {
+        if (signal?.aborted) return null;
         const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}` : '';
         const lookupUrl = `https://itunes.apple.com/lookup?id=${numericId}&entity=song&limit=1${countryParam}`;
         const controller = new AbortController();
@@ -1474,17 +1583,26 @@ export async function resolveArtistAudioPreview(
                 trackViewUrl: track.trackViewUrl,
               };
               previewMemoryCache.set(numericId, result);
+              notifyPreviewCacheSubscribers();
               return result;
             }
+          } else {
+            hadTransientError = true;
           }
+        } catch (innerErr: any) {
+          if (innerErr?.name === 'AbortError' || signal?.aborted) {
+            return null;
+          }
+          hadTransientError = true;
         } finally {
           clearTimeout(timeout);
         }
       }
 
-      if (anySucceededWithoutTrack) {
+      if (anySucceededWithoutTrack && !hadTransientError && !signal?.aborted) {
         // Verified empty response across attempted storefronts
         previewMemoryCache.set(numericId, null);
+        notifyPreviewCacheSubscribers();
       }
       return null;
     } catch (err: any) {
@@ -1511,7 +1629,33 @@ export function primePreviewCache(
   const numericId = Number(itunesArtistId);
   if (numericId > 0) {
     previewMemoryCache.set(numericId, preview);
+    notifyPreviewCacheSubscribers();
   }
+}
+
+/**
+ * Synchronous peek into `previewMemoryCache` for an artist-level preview.
+ * Returns `undefined` when uncached, `null` when confirmed unavailable, or the cached result.
+ */
+export function getCachedArtistAudioPreview(
+  itunesArtistId?: number | null
+): AudioPreviewResult | null | undefined {
+  const numericId = Number(itunesArtistId);
+  if (!numericId || isNaN(numericId) || numericId <= 0) {
+    return undefined;
+  }
+  return previewMemoryCache.has(numericId) ? previewMemoryCache.get(numericId) ?? null : undefined;
+}
+
+/**
+ * Returns true strictly when a prior HTTP 200 lookup confirmed that this artist has no playable preview.
+ */
+export function isArtistPreviewConfirmedUnavailable(itunesArtistId?: number | null): boolean {
+  const numericId = Number(itunesArtistId);
+  if (!numericId || isNaN(numericId) || numericId <= 0) {
+    return false;
+  }
+  return previewMemoryCache.has(numericId) && previewMemoryCache.get(numericId) === null;
 }
 
 /**
@@ -1634,6 +1778,7 @@ export async function resolveAlbumAudioPreview(
           if (lookup.aborted) return null;
           if (lookup.result) {
             albumPreviewCache.set(cacheKey, lookup.result);
+            notifyPreviewCacheSubscribers();
             return lookup.result;
           }
           if (lookup.ok) {
@@ -1645,6 +1790,7 @@ export async function resolveAlbumAudioPreview(
 
         if (anySucceededWithoutTrack && !hadTransientError && !signal?.aborted) {
           albumPreviewCache.set(cacheKey, null);
+          notifyPreviewCacheSubscribers();
         }
         return null;
       }
@@ -1689,6 +1835,7 @@ export async function resolveAlbumAudioPreview(
           if (matchedTrack) {
             const result = buildTrackResult(matchedTrack);
             albumPreviewCache.set(cacheKey, result);
+            notifyPreviewCacheSubscribers();
             return result;
           }
         } else {
@@ -1719,6 +1866,7 @@ export async function resolveAlbumAudioPreview(
             if (lookup.aborted) return null;
             if (lookup.result) {
               albumPreviewCache.set(cacheKey, lookup.result);
+              notifyPreviewCacheSubscribers();
               return lookup.result;
             }
             if (!lookup.ok) {
@@ -1730,6 +1878,7 @@ export async function resolveAlbumAudioPreview(
 
       if (anySucceededWithoutTrack && !hadTransientError && !signal?.aborted) {
         albumPreviewCache.set(cacheKey, null);
+        notifyPreviewCacheSubscribers();
       }
       return null;
     } catch (err: any) {
@@ -1744,6 +1893,21 @@ export async function resolveAlbumAudioPreview(
 
   albumInFlightRequests.set(cacheKey, fetchPromise);
   return fetchPromise;
+}
+
+/**
+ * Synchronous peek into `albumPreviewCache` for a specific album/collection.
+ * Returns `undefined` when uncached, `null` when confirmed unavailable, or the cached result.
+ */
+export function getCachedAlbumAudioPreview(params: {
+  nodeId?: string;
+  artistName: string;
+  albumName: string;
+  itunesCollectionId?: number | null;
+  countryIso?: string | null;
+}): AudioPreviewResult | null | undefined {
+  const cacheKey = buildAlbumPreviewCacheKey(params);
+  return albumPreviewCache.has(cacheKey) ? albumPreviewCache.get(cacheKey) ?? null : undefined;
 }
 
 /**
@@ -1762,6 +1926,40 @@ export function isAlbumPreviewConfirmedUnavailable(params: {
 }
 
 /**
+ * Returns true strictly when every available anchor for a Hero/Map Snippet target
+ * (`heroCollectionId` and `itunesArtistId`) has been confirmed unavailable via HTTP 200.
+ */
+export function isHeroPreviewConfirmedUnavailable(params: {
+  nodeId?: string;
+  artistName?: string;
+  heroCollectionId?: number | null;
+  heroAlbumName?: string | null;
+  itunesArtistId?: number | null;
+  countryIso?: string | null;
+}): boolean {
+  const numericHeroColId = Number(params.heroCollectionId);
+  const hasCol = numericHeroColId > 0 && !isNaN(numericHeroColId);
+  const numericArtistId = Number(params.itunesArtistId);
+  const hasArtist = numericArtistId > 0 && !isNaN(numericArtistId);
+  if (!hasCol && !hasArtist) {
+    return false;
+  }
+  const colUnavailable = hasCol
+    ? isAlbumPreviewConfirmedUnavailable({
+        nodeId: params.nodeId,
+        artistName: params.artistName || '',
+        albumName: params.heroAlbumName || '',
+        itunesCollectionId: numericHeroColId,
+        countryIso: params.countryIso,
+      })
+    : true;
+  const artistUnavailable = hasArtist
+    ? isArtistPreviewConfirmedUnavailable(numericArtistId)
+    : true;
+  return colUnavailable && artistUnavailable;
+}
+
+/**
  * Test helper to reset in-memory preview caches between isolated storefront unit tests.
  */
 export function clearPreviewMemoryCacheForTests(): void {
@@ -1772,6 +1970,7 @@ export function clearPreviewMemoryCacheForTests(): void {
   artistAlbumCatalogCache.clear();
   artistAlbumCatalogInFlight.clear();
   artistCatalogSubscribers.clear();
+  previewCacheSubscribers.clear();
   while (catalogQueue.length > 0) {
     const item = catalogQueue.shift();
     item?.cancel();

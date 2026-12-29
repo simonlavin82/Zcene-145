@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -2585,6 +2585,13 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
           expect(screen.getByTestId('discography-sleeve-0')).toBeInTheDocument();
           expect(screen.getByTestId('discography-sleeve-1')).toBeInTheDocument();
           expect(screen.getByTestId('discography-sleeve-2')).toBeInTheDocument();
+        });
+
+        // Hero audio preview is lazy-on-tap (zero preview fetch before clicking Play)
+        expect(details.previewTrackName).toBeUndefined();
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+          await new Promise((r) => setTimeout(r, 25));
         });
 
         expect(details.itunesArtistId).toBe(172278322);

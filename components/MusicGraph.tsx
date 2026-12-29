@@ -7,12 +7,14 @@ import { GraphData, Node, Link, GraphSettings, NodeDetails, CanvasNodeRef, Proje
 import { LegendSymbol } from './Icons';
 import { CanvasControlStyles, CanvasControlActiveStyles, CanvasSceneJumpSelectedStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './ui/Primitives';
 import { SnippetGravityRow, SnippetGravityStrip, computeSnippetGravityRows } from './GravityReadout';
+import { AudioPreviewPlayer } from './AudioPreviewPlayer';
+import { resolveHeroPreviewTarget } from '../services/itunesPreviewService';
 import { zceneCategoricalPalette, zceneFallbackColor, nodeTypeColorMap } from '../utils/formatters';
 import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName, stripCountrySlug } from '../services/artistCacheService';
 import { isDisallowedArtistImageHost } from '../services/cacheQualification';
 import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '../shared/linkContext';
 import { extractCountrySlug } from '../shared/isoCountries';
-import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes } from '../shared/genreNormalization';
+import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes, isPreRecordingClassicalComposer } from '../shared/genreNormalization';
 import { getSceneCenterOffset, stripSceneNamespace, normalizeCanonicalEntityId, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, getSceneDisplayName, areDuplicateArtistNodes } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 
@@ -863,16 +865,16 @@ export function splitSnippetSubjectHighlight(
 }
 
 /**
- * Resolves a validated cached album artwork URL for an Artist snippet from `detailsCache`
- * without triggering any network fetches. Returns `undefined` for non-artist nodes,
- * terminal `'not-found'` monograms, non-HTTP URLs, and disallowed hosts.
+ * Resolves a cached `NodeDetails` entry for an Artist snippet from `detailsCache`
+ * without triggering any network fetches. Used for both thumbnail URL resolution
+ * and lazy-on-tap snippet audio preview anchoring.
  */
-export function resolveSnippetArtworkUrl(
-    node: Node | null | undefined,
+export function resolveSnippetArtistDetails(
+    node: Pick<Node, 'id' | 'canonicalId' | 'type'> | null | undefined,
     detailsCache?: Map<string, NodeDetails> | null
-): string | undefined {
+): NodeDetails | null {
     if (!node || node.type !== 'artist' || !detailsCache || detailsCache.size === 0) {
-        return undefined;
+        return null;
     }
 
     const candidates: string[] = [];
@@ -908,22 +910,37 @@ export function resolveSnippetArtworkUrl(
 
     for (const key of candidates) {
         const entry = detailsCache.get(key);
-        if (!entry) continue;
-        const rawUrl = entry.imageUrl ?? (entry.details as any)?.imageUrl;
-        if (typeof rawUrl !== 'string') continue;
-        const trimmedUrl = rawUrl.trim();
-        if (
-            !trimmedUrl ||
-            trimmedUrl.toLowerCase() === 'not-found' ||
-            !/^https?:\/\//i.test(trimmedUrl) ||
-            isDisallowedArtistImageHost(trimmedUrl)
-        ) {
-            continue;
+        if (entry) {
+            return entry;
         }
-        return trimmedUrl;
     }
 
-    return undefined;
+    return null;
+}
+
+/**
+ * Resolves a validated cached album artwork URL for an Artist snippet from `detailsCache`
+ * without triggering any network fetches. Returns `undefined` for non-artist nodes,
+ * terminal `'not-found'` monograms, non-HTTP URLs, and disallowed hosts.
+ */
+export function resolveSnippetArtworkUrl(
+    node: Node | null | undefined,
+    detailsCache?: Map<string, NodeDetails> | null
+): string | undefined {
+    const entry = resolveSnippetArtistDetails(node, detailsCache);
+    if (!entry) return undefined;
+    const rawUrl = entry.imageUrl ?? (entry.details as any)?.imageUrl;
+    if (typeof rawUrl !== 'string') return undefined;
+    const trimmedUrl = rawUrl.trim();
+    if (
+        !trimmedUrl ||
+        trimmedUrl.toLowerCase() === 'not-found' ||
+        !/^https?:\/\//i.test(trimmedUrl) ||
+        isDisallowedArtistImageHost(trimmedUrl)
+    ) {
+        return undefined;
+    }
+    return trimmedUrl;
 }
 
 const computeNodeDepths = (nodes: Node[], links: Link[], seedArtistsOrSet: Set<string> | string[]): Map<string, number> => {
@@ -5399,6 +5416,28 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                     !failedSnippetImageUrls.has(hoveredLink.imageUrl)
                                         ? hoveredLink.imageUrl
                                         : undefined;
+                                const snippetDetails =
+                                    hoveredLink.nodeType === 'artist' && hoveredLink.nodeId
+                                        ? resolveSnippetArtistDetails(
+                                              { id: hoveredLink.nodeId, type: 'artist' },
+                                              detailsCacheRef.current || detailsCache
+                                          )
+                                        : null;
+                                const snippetHeroTarget = resolveHeroPreviewTarget(snippetDetails);
+                                const isSnippetClassical = isPreRecordingClassicalComposer(
+                                    snippetDetails?.details?.genre,
+                                    snippetDetails?.details?.founded
+                                );
+                                const hasSnippetAudioAnchor = Boolean(
+                                    hoveredLink.nodeType === 'artist' &&
+                                    hoveredLink.nodeId &&
+                                    snippetDetails &&
+                                    (
+                                        snippetDetails.previewUrl ||
+                                        (snippetHeroTarget.collectionId && snippetHeroTarget.collectionId > 0) ||
+                                        (!isSnippetClassical && Number(snippetDetails.itunesArtistId) > 0)
+                                    )
+                                );
                                 const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
                                 const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
 
@@ -5424,6 +5463,31 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                 aria-hidden="true"
                                                                 className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
                                                             />
+                                                            {hasSnippetAudioAnchor && snippetDetails && hoveredLink.nodeId && (
+                                                                <AudioPreviewPlayer
+                                                                    variant="snippet"
+                                                                    interactive={isPinnedDesktop}
+                                                                    nodeId={hoveredLink.nodeId}
+                                                                    artistName={hoveredLink.sourceId}
+                                                                    artworkUrl={resolvedSnippetImageUrl}
+                                                                    previewUrl={snippetDetails.previewUrl}
+                                                                    previewTrackName={snippetDetails.previewTrackName}
+                                                                    previewCollectionId={snippetDetails.previewCollectionId}
+                                                                    itunesArtistId={isSnippetClassical ? undefined : snippetDetails.itunesArtistId}
+                                                                    heroCollectionId={snippetHeroTarget.collectionId}
+                                                                    heroAlbumName={snippetHeroTarget.albumName}
+                                                                    onPreviewResolved={(res) => {
+                                                                        snippetDetails.previewUrl = res.previewUrl;
+                                                                        snippetDetails.previewTrackName = res.previewTrackName;
+                                                                        if (res.previewCollectionId && res.previewCollectionId > 0) {
+                                                                            snippetDetails.previewCollectionId = res.previewCollectionId;
+                                                                        }
+                                                                        if (res.itunesArtistId && !isSnippetClassical && !(Number(snippetDetails.itunesArtistId) > 0)) {
+                                                                            snippetDetails.itunesArtistId = res.itunesArtistId;
+                                                                        }
+                                                                    }}
+                                                                />
+                                                            )}
                                                         </div>
                                                     )}
                                                     <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">
@@ -5795,6 +5859,28 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         !failedSnippetImageUrls.has(hoveredLink.imageUrl)
                                             ? hoveredLink.imageUrl
                                             : undefined;
+                                    const snippetDetails =
+                                        hoveredLink.nodeType === 'artist' && hoveredLink.nodeId
+                                            ? resolveSnippetArtistDetails(
+                                                  { id: hoveredLink.nodeId, type: 'artist' },
+                                                  detailsCacheRef.current || detailsCache
+                                              )
+                                            : null;
+                                    const snippetHeroTarget = resolveHeroPreviewTarget(snippetDetails);
+                                    const isSnippetClassical = isPreRecordingClassicalComposer(
+                                        snippetDetails?.details?.genre,
+                                        snippetDetails?.details?.founded
+                                    );
+                                    const hasSnippetAudioAnchor = Boolean(
+                                        hoveredLink.nodeType === 'artist' &&
+                                        hoveredLink.nodeId &&
+                                        snippetDetails &&
+                                        (
+                                            snippetDetails.previewUrl ||
+                                            (snippetHeroTarget.collectionId && snippetHeroTarget.collectionId > 0) ||
+                                            (!isSnippetClassical && Number(snippetDetails.itunesArtistId) > 0)
+                                        )
+                                    );
                                     const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
                                     const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
 
@@ -5820,6 +5906,31 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                     aria-hidden="true"
                                                                     className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
                                                                 />
+                                                                {hasSnippetAudioAnchor && snippetDetails && hoveredLink.nodeId && (
+                                                                    <AudioPreviewPlayer
+                                                                        variant="snippet"
+                                                                        interactive={true}
+                                                                        nodeId={hoveredLink.nodeId}
+                                                                        artistName={hoveredLink.sourceId}
+                                                                        artworkUrl={resolvedSnippetImageUrl}
+                                                                        previewUrl={snippetDetails.previewUrl}
+                                                                        previewTrackName={snippetDetails.previewTrackName}
+                                                                        previewCollectionId={snippetDetails.previewCollectionId}
+                                                                        itunesArtistId={isSnippetClassical ? undefined : snippetDetails.itunesArtistId}
+                                                                        heroCollectionId={snippetHeroTarget.collectionId}
+                                                                        heroAlbumName={snippetHeroTarget.albumName}
+                                                                        onPreviewResolved={(res) => {
+                                                                            snippetDetails.previewUrl = res.previewUrl;
+                                                                            snippetDetails.previewTrackName = res.previewTrackName;
+                                                                            if (res.previewCollectionId && res.previewCollectionId > 0) {
+                                                                                snippetDetails.previewCollectionId = res.previewCollectionId;
+                                                                            }
+                                                                            if (res.itunesArtistId && !isSnippetClassical && !(Number(snippetDetails.itunesArtistId) > 0)) {
+                                                                                snippetDetails.itunesArtistId = res.itunesArtistId;
+                                                                            }
+                                                                        }}
+                                                                    />
+                                                                )}
                                                             </div>
                                                         )}
                                                         <p className="text-[13px] leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">

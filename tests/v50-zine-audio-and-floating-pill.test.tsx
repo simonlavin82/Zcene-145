@@ -44,7 +44,7 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-import { audioController, stopGlobalAudio, MAX_PREVIEW_SKIP_LOOKAHEAD } from '../components/AudioPreviewPlayer';
+import { AudioPreviewPlayer, audioController, stopGlobalAudio, MAX_PREVIEW_SKIP_LOOKAHEAD } from '../components/AudioPreviewPlayer';
 import { FloatingAudioPill } from '../components/FloatingAudioPill';
 import {
   ZineChapterListenButton,
@@ -279,6 +279,40 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       fireEvent.click(screen.getByTestId('floating-audio-dismiss'));
       expect(queryByTestId('floating-audio-pill')).toBeNull();
       expect(document.documentElement.style.getPropertyValue('--zcene-audio-pill-offset')).toBe('0px');
+    });
+
+    it('keeps FloatingAudioPill synced when playback starts from a Map Snippet thumbnail', async () => {
+      render(
+        <div>
+          <AudioPreviewPlayer
+            variant="snippet"
+            nodeId="snippet-sync-artist-us"
+            artistName="Fela Kuti"
+            artworkUrl="https://img.example.com/fela.jpg"
+            previewUrl="https://audio-ssl.itunes.apple.com/gentleman.m4a"
+            previewTrackName="Gentleman"
+            previewCollectionId={6001}
+            heroCollectionId={6001}
+            itunesArtistId={5001}
+          />
+          <FloatingAudioPill isSmallScreen={false} isMobileWorkspace={false} isMobileZineOpen={false} />
+        </div>
+      );
+
+      expect(screen.queryByTestId('floating-audio-pill')).toBeNull();
+      await act(async () => {
+        screen.getByTestId('snippet-audio-preview-btn').click();
+      });
+
+      expect(screen.getByTestId('floating-audio-primary-label')).toHaveTextContent('Gentleman');
+      expect(screen.getByTestId('floating-audio-secondary-label')).toHaveTextContent('Fela Kuti');
+      expect(screen.getByTestId('floating-audio-artwork')).toHaveAttribute('src', 'https://img.example.com/fela.jpg');
+
+      fireEvent.click(screen.getByTestId('floating-audio-play-pause'));
+      expect(screen.getByTestId('snippet-audio-preview-btn')).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(screen.getByTestId('floating-audio-dismiss'));
+      expect(screen.queryByTestId('floating-audio-pill')).toBeNull();
     });
 
     it('renders Brand Yellow icon and Next Chapter skip button on multi-chapter Zine narration', async () => {
