@@ -3042,46 +3042,56 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                     isArtistIdMatch(n.id, artistName)
                                                 );
                                                 const isExistingInGraph = !!existingNode;
+                                                const canNavigateToNode = isExistingInGraph && Boolean(existingNode);
+                                                const canStashOffBoard = !isExistingInGraph && (!isGuest || Boolean(user && onStashArtist));
 
-                                                if (isGuest) {
+                                                if (canNavigateToNode) {
                                                     return (
-                                                        <div
+                                                        <button
+                                                            type="button"
                                                             key={artistName}
-                                                            className="border border-zinc-800 bg-zinc-900/50 text-zinc-500 py-1.5 px-4 text-sm rounded-xl"
-                                                        >
-                                                            <span className="truncate px-0.5 tracking-normal">{artistName}</span>
-                                                        </div>
-                                                    );
-                                                }
-                                                return (
-                                                    <button
-                                                        key={artistName}
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            if (isExistingInGraph) {
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
                                                                 if (onNodeClick && existingNode) {
                                                                     onNodeClick(existingNode);
                                                                 }
-                                                            } else {
+                                                            }}
+                                                            className="border py-1.5 px-4 transition-[color,background-color,border-color,transform] touch-manipulation active:scale-95 text-sm flex items-center gap-1.5 rounded-xl cursor-pointer border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700"
+                                                        >
+                                                            <span className="truncate tracking-normal">{artistName}</span>
+                                                            <span className="material-symbols-outlined !text-[14px] text-primary">check_circle</span>
+                                                        </button>
+                                                    );
+                                                }
+
+                                                if (canStashOffBoard) {
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={artistName}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
                                                                 if (onStashArtist) {
                                                                     onStashArtist(artistName);
-                                                                } else {
+                                                                } else if (!isGuest) {
                                                                     onAddArtist(normalizedArtist);
                                                                 }
-                                                            }
-                                                        }}
-                                                        className={`border py-1.5 px-4 transition-[color,background-color,border-color,transform] touch-manipulation active:scale-95 text-sm flex items-center gap-1.5 rounded-xl cursor-pointer ${isExistingInGraph
-                                                            ? 'border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700'
-                                                            : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-white hover:bg-zinc-800 hover:border-zinc-700'
-                                                            }`}
-                                                    >
-                                                        <span className="truncate tracking-normal">{artistName}</span>
-                                                        {isExistingInGraph ? (
-                                                            <span className="material-symbols-outlined !text-[14px] text-primary">check_circle</span>
-                                                        ) : (
+                                                            }}
+                                                            className="border py-1.5 px-4 transition-[color,background-color,border-color,transform] touch-manipulation active:scale-95 text-sm flex items-center gap-1.5 rounded-xl cursor-pointer border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-white hover:bg-zinc-800 hover:border-zinc-700"
+                                                        >
+                                                            <span className="truncate tracking-normal">{artistName}</span>
                                                             <StackIcon className="!text-[14px] opacity-70" />
-                                                        )}
-                                                    </button>
+                                                        </button>
+                                                    );
+                                                }
+
+                                                return (
+                                                    <div
+                                                        key={artistName}
+                                                        className="border border-zinc-800 bg-zinc-900/50 text-zinc-500 py-1.5 px-4 text-sm rounded-xl"
+                                                    >
+                                                        <span className="truncate px-0.5 tracking-normal">{artistName}</span>
+                                                    </div>
                                                 );
                                             })}
                                         </div>

@@ -10,6 +10,7 @@ import { clearPreviewMemoryCacheForTests } from '../services/itunesPreviewServic
 import { streamNodeChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
+import { isArtistIdMatch } from '../services/artistCacheService';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
 import { Button } from './DesignSystem';
@@ -61,7 +62,7 @@ vi.mock('../services/artistCacheService', async (importOriginal) => {
         isNodeInSeedList: () => false,
         getArtistDocWithRedirect: vi.fn(),
         enforceArtistCacheSchema: vi.fn(),
-        isArtistIdMatch: () => false,
+        isArtistIdMatch: vi.fn(() => false),
     };
 });
 vi.mock('../services/analyticsService', () => ({
@@ -9380,6 +9381,281 @@ describe('DetailsPanel', () => {
                 expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
                 expect(within(panelCard!).getByTestId('gravity-root-chip-madball-us')).toHaveAttribute('aria-pressed', 'true');
                 expect(within(panelCard!).getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
+            });
+        });
+
+        describe('Shared /z/:id SCENE CIRCLE & RELEASED ARTISTS Capability Separation', () => {
+            beforeEach(async () => {
+                const actual = await vi.importActual<typeof import('../services/artistCacheService')>('../services/artistCacheService');
+                vi.mocked(isArtistIdMatch).mockImplementation(actual.isArtistIdMatch);
+            });
+
+            afterEach(() => {
+                vi.mocked(isArtistIdMatch).mockImplementation(() => false);
+            });
+
+            const radioheadNode = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist' as const, label: 'Radiohead', group: 1 };
+            const blurNode = { id: 'scene-1::blur-gb', canonicalId: 'blur-gb', type: 'artist' as const, label: 'Blur', group: 1 };
+            const verveNode = { id: 'scene-1::the-verve-gb', canonicalId: 'the-verve-gb', type: 'artist' as const, label: 'The Verve', group: 1 };
+            const labelNode = { id: 'scene-1::parlophone-gb', canonicalId: 'parlophone-gb', type: 'label' as const, label: 'Parlophone', group: 2 };
+
+            const artistDetails = {
+                summary: 'British rock band formed in Oxfordshire in 1985.',
+                details: {
+                    artist: 'Radiohead',
+                    genre: 'Alternative Rock',
+                    style: 'Art Rock',
+                    origin: 'United Kingdom',
+                    founded: '1985',
+                    notableArtists: ['Blur', 'The Verve', 'R.E.M', 'Coldplay'],
+                },
+                itunesArtistId: 657515,
+                discography: [],
+                links: [],
+            };
+
+            const labelDetails = {
+                summary: 'British record label founded in 1896.',
+                details: {
+                    artist: 'Parlophone',
+                    genre: 'Alternative Rock',
+                    origin: 'United Kingdom',
+                    founded: '1896',
+                    notableArtists: ['Blur', 'Coldplay'],
+                },
+                discography: [],
+                links: [],
+            };
+
+            const makeSharedCardProps = (overrides: Record<string, any> = {}) => ({
+                node: radioheadNode,
+                details: artistDetails as any,
+                isLoading: false,
+                isGlobalLoading: false,
+                graphData: { nodes: [radioheadNode, blurNode, verveNode, labelNode], links: [] } as any,
+                libraryArtists: [],
+                seedArtists: ['Radiohead'],
+                onAddArtist: vi.fn(),
+                isSmallScreen: false,
+                onTogglePin: vi.fn(),
+                isPinned: false,
+                onNodeClick: vi.fn(),
+                onNavigate: vi.fn(),
+                chatHistory: [],
+                onSendMessage: vi.fn(),
+                isChatLoading: false,
+                chatMode: 'instant' as const,
+                onChatModeChange: vi.fn(),
+                liveMessageCount: 0,
+                onAddToStack: vi.fn(),
+                onStashArtist: vi.fn(),
+                onAuthRequest: vi.fn(),
+                isGuest: true,
+                user: null,
+                isFullScreenMode: false,
+                ...overrides,
+            });
+
+            it('Option A (signed-out guest): enables gold check_circle + click-to-jump for on-board SCENE CIRCLE & RELEASED ARTISTS pills while keeping off-board pills static', () => {
+                for (const isFullScreenMode of [false, true]) {
+                    const onNodeClick = vi.fn();
+                    const onStashArtist = vi.fn();
+                    const onAddArtist = vi.fn();
+
+                    const { unmount } = render(
+                        <NodeDetailsCard
+                            {...makeSharedCardProps({
+                                isFullScreenMode,
+                                user: null,
+                                onNodeClick,
+                                onStashArtist,
+                                onAddArtist,
+                            })}
+                        />
+                    );
+
+                    expect(screen.getByText('Scene Circle')).toBeInTheDocument();
+
+                    const blurBtn = screen.getByRole('button', { name: /Blur/ });
+                    const verveBtn = screen.getByRole('button', { name: /The Verve/ });
+                    expect(blurBtn.querySelector('.text-primary')).toHaveTextContent('check_circle');
+                    expect(verveBtn.querySelector('.text-primary')).toHaveTextContent('check_circle');
+
+                    fireEvent.click(blurBtn);
+                    fireEvent.click(verveBtn);
+                    expect(onNodeClick).toHaveBeenNthCalledWith(1, blurNode);
+                    expect(onNodeClick).toHaveBeenNthCalledWith(2, verveNode);
+
+                    const remChip = screen.getByText('R.E.M');
+                    expect(remChip.closest('button')).toBeNull();
+                    expect(remChip.parentElement?.tagName).toBe('DIV');
+                    fireEvent.click(remChip);
+
+                    const coldplayChip = screen.getByText('Coldplay');
+                    expect(coldplayChip.closest('button')).toBeNull();
+                    expect(coldplayChip.parentElement?.tagName).toBe('DIV');
+                    fireEvent.click(coldplayChip);
+
+                    expect(onStashArtist).not.toHaveBeenCalled();
+                    expect(onAddArtist).not.toHaveBeenCalled();
+                    unmount();
+
+                    // Label card: RELEASED ARTISTS parity
+                    const labelOnNodeClick = vi.fn();
+                    const labelOnStashArtist = vi.fn();
+                    const labelOnAddArtist = vi.fn();
+
+                    const labelRender = render(
+                        <NodeDetailsCard
+                            {...makeSharedCardProps({
+                                node: labelNode,
+                                details: labelDetails,
+                                isFullScreenMode,
+                                user: null,
+                                onNodeClick: labelOnNodeClick,
+                                onStashArtist: labelOnStashArtist,
+                                onAddArtist: labelOnAddArtist,
+                            })}
+                        />
+                    );
+
+                    expect(screen.getByText('Released Artists')).toBeInTheDocument();
+                    const labelBlurBtn = screen.getByRole('button', { name: /Blur/ });
+                    expect(labelBlurBtn.querySelector('.text-primary')).toHaveTextContent('check_circle');
+                    fireEvent.click(labelBlurBtn);
+                    expect(labelOnNodeClick).toHaveBeenCalledWith(blurNode);
+
+                    const labelColdplayChip = screen.getByText('Coldplay');
+                    expect(labelColdplayChip.closest('button')).toBeNull();
+                    fireEvent.click(labelColdplayChip);
+                    expect(labelOnStashArtist).not.toHaveBeenCalled();
+                    expect(labelOnAddArtist).not.toHaveBeenCalled();
+                    labelRender.unmount();
+                }
+            });
+
+            it('signed-in viewer on /z/:id: navigates on-board pills, stashes off-board pills to My Stack, and never reaches onAddArtist', () => {
+                const viewer = { uid: 'viewer-1' };
+
+                for (const isFullScreenMode of [false, true]) {
+                    const onNodeClick = vi.fn();
+                    const onStashArtist = vi.fn();
+                    const onAddArtist = vi.fn();
+
+                    const { unmount } = render(
+                        <NodeDetailsCard
+                            {...makeSharedCardProps({
+                                isFullScreenMode,
+                                user: viewer,
+                                onNodeClick,
+                                onStashArtist,
+                                onAddArtist,
+                            })}
+                        />
+                    );
+
+                    const blurBtn = screen.getByRole('button', { name: /Blur/ });
+                    expect(blurBtn.querySelector('.text-primary')).toHaveTextContent('check_circle');
+                    fireEvent.click(blurBtn);
+                    expect(onNodeClick).toHaveBeenCalledWith(blurNode);
+
+                    const remBtn = screen.getByRole('button', { name: /R\.E\.M/ });
+                    expect(remBtn.querySelector('.text-primary')).toBeNull();
+                    fireEvent.click(remBtn);
+                    expect(onStashArtist).toHaveBeenCalledWith('R.E.M');
+                    expect(onAddArtist).not.toHaveBeenCalled();
+                    unmount();
+
+                    // Label card: RELEASED ARTISTS off-board stash
+                    const labelOnStash = vi.fn();
+                    const labelOnAdd = vi.fn();
+                    const labelRender = render(
+                        <NodeDetailsCard
+                            {...makeSharedCardProps({
+                                node: labelNode,
+                                details: labelDetails,
+                                isFullScreenMode,
+                                user: viewer,
+                                onStashArtist: labelOnStash,
+                                onAddArtist: labelOnAdd,
+                            })}
+                        />
+                    );
+
+                    const coldplayBtn = screen.getByRole('button', { name: /Coldplay/ });
+                    fireEvent.click(coldplayBtn);
+                    expect(labelOnStash).toHaveBeenCalledWith('Coldplay');
+                    expect(labelOnAdd).not.toHaveBeenCalled();
+                    labelRender.unmount();
+                }
+
+                // When onStashArtist is omitted on isGuest: true, off-board pills stay static and never invoke onAddArtist
+                const fallbackOnAdd = vi.fn();
+                render(
+                    <NodeDetailsCard
+                        {...makeSharedCardProps({
+                            user: viewer,
+                            onStashArtist: undefined,
+                            onAddArtist: fallbackOnAdd,
+                        })}
+                    />
+                );
+                const remStatic = screen.getByText('R.E.M');
+                expect(remStatic.closest('button')).toBeNull();
+                fireEvent.click(remStatic);
+                expect(fallbackOnAdd).not.toHaveBeenCalled();
+            });
+
+            it('keeps document read-only locks intact for signed-in viewer on /z/:id (no Zine Edit, no Artwork Swap, locked Q&A)', () => {
+                const viewer = { uid: 'viewer-1' };
+                const detailsCache = new Map<string, any>([
+                    ['radiohead-gb', artistDetails],
+                    ['scene-1::radiohead-gb', artistDetails],
+                ]);
+                const sharedPanelProps = {
+                    activeNodes: [radioheadNode, blurNode, verveNode],
+                    selectedNode: radioheadNode,
+                    detailsCache,
+                    loadingNodeIds: new Set<string>(),
+                    onTogglePinNode: vi.fn(),
+                    pinnedNodes: new Set<string>(),
+                    onRefreshNode: vi.fn(),
+                    error: null,
+                    systemError: null,
+                    graphData: { nodes: [radioheadNode, blurNode, verveNode], links: [] } as any,
+                    libraryArtists: [],
+                    seedArtists: ['Radiohead'],
+                    onAddArtist: vi.fn(),
+                    isCollapsed: false,
+                    onToggleCollapse: vi.fn(),
+                    isSmallScreen: false,
+                    onNodeClick: vi.fn(),
+                    onNavigate: vi.fn(),
+                    isGlobalLoading: false,
+                    onCancelGlobalLoading: vi.fn(),
+                    unreadCount: 0,
+                    isMagazineViewOpen: false,
+                    onMagazineViewToggle: vi.fn(),
+                    chatHistories: new Map(),
+                    onUpdateChatHistories: vi.fn(),
+                    isActive: true,
+                    onAddToStack: vi.fn(),
+                    onStashArtist: vi.fn(),
+                    onAuthRequest: vi.fn(),
+                    isGuest: true,
+                    user: viewer,
+                    onUpdateZineImages: vi.fn(),
+                    onSwapArtistArtwork: vi.fn(),
+                };
+
+                const { rerender } = render(<DetailsPanel {...sharedPanelProps} isMagazineViewOpen={false} />);
+                expect(screen.queryByTestId('artist-artwork-swap-btn')).not.toBeInTheDocument();
+                expect(screen.getByTestId('guest-deep-connections-cta')).toHaveTextContent('Save to my Zcenes');
+
+                rerender(<DetailsPanel {...sharedPanelProps} isMagazineViewOpen={true} />);
+                expect(screen.queryByTestId('zine-edit-toggle-btn')).not.toBeInTheDocument();
+                expect(screen.queryByTestId('zine-edit-toggle-btn-mobile')).not.toBeInTheDocument();
+                expect(screen.queryByTestId('artist-artwork-swap-btn')).not.toBeInTheDocument();
             });
         });
     });

@@ -4738,11 +4738,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, []);
 
   const handleDetailsStashArtist = useCallback((artistName: string) => {
+      if (!user) {
+          handleDetailsAuthRequest();
+          return;
+      }
       const normalizedId = normalizeArtistId(artistName);
       const nodeToAdd = { id: normalizedId, type: 'artist' as const, label: titleCaseArtistId(artistName), group: 0 };
       onAddToStack(nodeToAdd);
       setIsStackDialogOpen(true);
-  }, [onAddToStack, setIsStackDialogOpen]);
+  }, [user, handleDetailsAuthRequest, onAddToStack, setIsStackDialogOpen]);
 
   const handleDetailsOpenStackDrawer = useCallback(() => {
       setIsStackDialogOpen(true);
