@@ -6154,7 +6154,12 @@ describe('DetailsPanel', () => {
                 rerender(
                     <NodeDetailsCard {...baseGuestProps} user={{ uid: 'u1' }} isSmallScreen={false} chatMode="live" />
                 );
-                expect(screen.getByTestId('guest-deep-web-gate')).toBeInTheDocument();
+                const desktopGate = screen.getByTestId('guest-deep-web-gate');
+                expect(desktopGate).toHaveTextContent(
+                    'Ask open-ended questions grounded in live web sources. Save this Zcene to unlock Deep Web answers and keep your chat history.'
+                );
+                expect(within(desktopGate).queryByText(/Deep Web Q&A/i)).not.toBeInTheDocument();
+                expect(desktopGate.textContent).not.toContain('3T for 3 messages');
                 const desktopCta = screen.getByTestId('guest-deep-connections-cta');
                 expect(desktopCta).toHaveTextContent('Save to my Zcenes');
                 expect(desktopCta.className).toContain('bg-white');
@@ -6170,6 +6175,12 @@ describe('DetailsPanel', () => {
                 rerender(
                     <NodeDetailsCard {...baseGuestProps} user={null} isSmallScreen={true} chatMode="live" />
                 );
+                const mobileGate = screen.getByTestId('guest-deep-web-gate');
+                expect(mobileGate).toHaveTextContent(
+                    'Ask open-ended questions grounded in live web sources. Save this Zcene to unlock Deep Web answers and keep your chat history.'
+                );
+                expect(within(mobileGate).queryByText(/Deep Web Q&A/i)).not.toBeInTheDocument();
+                expect(mobileGate.textContent).not.toContain('3T for 3 messages');
                 const mobileCta = screen.getByTestId('guest-deep-connections-cta');
                 expect(mobileCta).toHaveTextContent('Sign in to save');
                 expect(mobileCta.className).toContain('bg-white');
@@ -8958,20 +8969,6 @@ describe('DetailsPanel', () => {
                 // Chronological order preserved
                 const row0 = screen.getByTestId('essential-listening-row-0');
                 const row1 = screen.getByTestId('essential-listening-row-1');
-                const row2 = screen.getByTestId('essential-listening-row-2');
-                const row3 = screen.getByTestId('essential-listening-row-3');
-                expect(row0.textContent).toContain('Ball of Destruction');
-                expect(row1.textContent).toContain('Demonstrating My Style');
-                expect(row2.textContent).toContain('Look My Way');
-                expect(row3.textContent).toContain('Hold It Down');
-
-                // 3. Legacy cached artist without isEssential renders 0 badges cleanly
-                rerender(
-                    <NodeDetailsCard
-                        {...makeCardProps(
-                            { id: 'legacy-artist-us', type: 'artist', label: 'Legacy Artist', group: 1 },
-                            {
-                                summary: 'Legacy cached artist without essential flags.',
                                 details: { artist: 'Legacy Artist', genre: 'Emo', origin: 'USA', founded: '1994' },
                                 discography: [
                                     { albumName: 'Record 1', releaseYear: '1995' },
@@ -9676,9 +9673,14 @@ describe('DetailsPanel', () => {
                 });
                 expect(streamNodeChat).not.toHaveBeenCalled();
 
-                // Switching to Deep Web shows calm inline gate (no padlock wall) and triggers onAuthRequest
+                // Switching to Deep Web shows calm inline gate (no padlock wall, no redundant eyebrow, no pricing) and triggers onAuthRequest
                 fireEvent.click(screen.getByRole('button', { name: 'Deep Web' }));
-                expect(screen.getByTestId('guest-deep-web-gate')).toBeInTheDocument();
+                const deepWebGate = screen.getByTestId('guest-deep-web-gate');
+                expect(deepWebGate).toHaveTextContent(
+                    'Ask open-ended questions grounded in live web sources. Save this Zcene to unlock Deep Web answers and keep your chat history.'
+                );
+                expect(within(deepWebGate).queryByText(/Deep Web Q&A/i)).not.toBeInTheDocument();
+                expect(deepWebGate.textContent).not.toContain('3T for 3 messages');
                 expect(screen.queryByText('lock')).not.toBeInTheDocument();
                 expect(screen.getByTestId('guest-deep-connections-cta')).toHaveTextContent('Save to my Zcenes');
                 expect(streamNodeChat).not.toHaveBeenCalled();

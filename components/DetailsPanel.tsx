@@ -3298,16 +3298,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                         data-testid="guest-deep-web-gate"
                                                                         className="flex-1 flex flex-col justify-between gap-4 rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4"
                                                                     >
-                                                                        <div className="space-y-1.5">
-                                                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
-                                                                                Deep Web Q&amp;A
-                                                                            </p>
-                                                                            <p className="text-sm text-zinc-300 leading-relaxed">
-                                                                                {user
-                                                                                    ? 'Ask open-ended questions grounded in live web sources (3T for 3 messages). Save a copy of this Zcene to unlock Deep Web Q&A and keep your chat history.'
-                                                                                    : 'Ask open-ended questions grounded in live web sources. Sign in and save this Zcene to unlock Deep Web Q&A.'}
-                                                                            </p>
-                                                                        </div>
+                                                                        <p className="text-sm text-zinc-300 leading-relaxed">
+                                                                            Ask open-ended questions grounded in live web sources. Save this Zcene to unlock Deep Web answers and keep your chat history.
+                                                                        </p>
                                                                         <Button
                                                                             type="button"
                                                                             variant="primary"
