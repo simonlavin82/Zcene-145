@@ -44,8 +44,6 @@ export {
   MARKER_TAP_MOVE_THRESHOLD_PX,
 } from './MarkerInkPopover';
 export type { MarkerInkPopoverProps } from './MarkerInkPopover';
-export { SharedMemberPopover } from './SharedMemberPopover';
-export type { SharedMemberPopoverProps } from './SharedMemberPopover';
 
 // --- Layout Primitives & Sizings ---
 

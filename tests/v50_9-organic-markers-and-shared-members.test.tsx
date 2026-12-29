@@ -361,24 +361,93 @@ describe('V50.9 Organic On-Ink Markers, KEYWORDS Field & Native Shared Members',
       />
     );
 
-    // Works with ZERO Markers active
-    const yorkeChip = screen.getByTestId('shared-member-chip-0');
-    expect(yorkeChip.textContent).toContain('2 bands');
-    fireEvent.click(yorkeChip);
-    const popover = screen.getByTestId('shared-member-popover');
-    expect(within(popover).getByText('Also On This Zcene')).toBeInTheDocument();
-    expect(within(popover).getByText('Copy “Thom Yorke”')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('shared-member-peer-atoms-for-peace-gb'.replace('-gb', '-us')));
-    expect(onNodeClick).toHaveBeenCalledWith(atoms);
+    // Works with ZERO Markers active as a vertical liner-notes roster in natural curated order
+    expect(screen.queryByTestId('shared-member-chip-0')).toBeNull();
+    expect(screen.queryByTestId('shared-member-popover')).toBeNull();
 
-    // 1 peer band chip shows direct band name and jumps immediately on click
-    const jonnyChip = screen.getByTestId('shared-member-chip-1');
-    expect(jonnyChip.textContent).toContain('Radiohead');
-    fireEvent.click(jonnyChip);
-    expect(onNodeClick).toHaveBeenCalledWith(radioheadS1);
+    const row0 = screen.getByTestId('member-row-0');
+    const row1 = screen.getByTestId('member-row-1');
+    const row2 = screen.getByTestId('member-row-2');
+    const row3 = screen.getByTestId('member-row-3');
 
-    // Mononym Chris & non-shared Tom Skinner have no chip
-    expect(screen.queryByTestId('shared-member-chip-2')).toBeNull();
-    expect(screen.queryByTestId('shared-member-chip-3')).toBeNull();
+    // Uniform typography across shared and non-shared musicians (name text-zinc-200, credits text-zinc-500)
+    expect(within(row0).getByText('Thom Yorke').className).toContain('text-zinc-200');
+    expect(within(row0).getByText('(Vocals, Guitar, Bass, Keyboards)').className).toContain('text-zinc-500');
+    expect(within(row3).getByText('Tom Skinner').className).toContain('text-zinc-200');
+    expect(within(row3).getByText('(Drums)').className).toContain('text-zinc-500');
+
+    // Quiet "Also in" gold links sub-line on shared musicians only
+    const yorkeLinks = screen.getByTestId('shared-member-links-0');
+    expect(yorkeLinks.textContent).toBe('Also in Radiohead, Atoms for Peace');
+    fireEvent.click(screen.getByTestId('shared-member-link-0-atoms-for-peace-us'));
+    expect(onNodeClick).toHaveBeenCalledWith(atoms, true);
+
+    const jonnyLinks = screen.getByTestId('shared-member-links-1');
+    expect(jonnyLinks.textContent).toBe('Also in Radiohead');
+    fireEvent.click(screen.getByTestId('shared-member-link-1-radiohead-gb'));
+    expect(onNodeClick).toHaveBeenCalledWith(radioheadS1, true);
+
+    // Mononym Chris & non-shared Tom Skinner have no "Also in" sub-line
+    expect(within(row2).queryByTestId('shared-member-links-2')).toBeNull();
+    expect(within(row3).queryByTestId('shared-member-links-3')).toBeNull();
+  });
+
+  it('collapses large MEMBERS lineups (> 6) via Show N more / Show less with print auto-expand and natural order', () => {
+    const ensembleNode = makeArtistNode('ensemble-us', 'Large Ensemble', 'scene-1');
+    const members = [
+      'Alice One (Vocals)',
+      'Bob Two (Guitar)',
+      'Carol Three (Bass)',
+      'Dave Four (Drums)',
+      'Eve Five (Keys)',
+      'Frank Six (Horns)',
+      'Grace Seven (Strings)',
+      'Hank Eight (Percussion)',
+    ];
+    const details = makeArtistDetails({
+      details: { artist: 'Large Ensemble', genre: 'Post-Rock', origin: 'Chicago, USA', founded: '2000' },
+      members,
+      memberSlugs: ['alice-one', 'bob-two', 'carol-three', 'dave-four', 'eve-five', 'frank-six', 'grace-seven', 'hank-eight'],
+    });
+
+    render(
+      <NodeDetailsCard
+        node={ensembleNode}
+        details={details}
+        isLoading={false}
+        isGlobalLoading={false}
+        graphData={{ nodes: [ensembleNode], links: [] }}
+        libraryArtists={[]}
+        seedArtists={['Large Ensemble']}
+        onAddArtist={vi.fn()}
+        isSmallScreen={false}
+        isPinned={false}
+        onNodeClick={vi.fn()}
+        onNavigate={vi.fn()}
+        chatHistory={[]}
+        isChatLoading={false}
+        chatMode="instant"
+        liveMessageCount={0}
+        onAddToStack={vi.fn()}
+        userTaste={[]}
+      />
+    );
+
+    const toggleBtn = screen.getByTestId('members-expand-toggle');
+    expect(toggleBtn.textContent).toBe('Show 2 more');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('member-row-5').className).toBe('block');
+    expect(screen.getByTestId('member-row-6').className).toBe('hidden print:block');
+    expect(screen.getByTestId('member-row-7').className).toBe('hidden print:block');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.textContent).toBe('Show less');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('member-row-6').className).toBe('block');
+    expect(screen.getByTestId('member-row-7').className).toBe('block');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.textContent).toBe('Show 2 more');
+    expect(screen.getByTestId('member-row-6').className).toBe('hidden print:block');
   });
 });

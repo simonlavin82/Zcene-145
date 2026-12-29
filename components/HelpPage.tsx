@@ -335,9 +335,8 @@ const DeepCutMock = () => (
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-200 pt-0.5">
                 <span className="px-2 py-0.5 rounded-full border border-[#c084fc]/80">Emo</span>
                 <span className="px-2 py-0.5 rounded-full border border-[#c084fc]/80">1993</span>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary">
-                    <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
-                    The Get Up Kids
+                <span className="text-[11px] text-zinc-500">
+                    Also in <span className="text-primary">The Get Up Kids</span>
                 </span>
             </div>
         </div>
@@ -877,7 +876,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Markers, Shared Members &amp; Pin
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Active <strong>Markers</strong> draw directly on card text with zero bar clutter: subtle hand-drawn loops circle matching metadata (including Label families and founded years) while fineliner underlines highlight matching terms in pull-quotes, bios, <strong>Members</strong> (keywords), and Zine essays. Tap any circled or underlined mark to inspect overlaps or solo that Marker (hiding all other strokes); drag-scrolling on mobile never drops focus. Inside <strong>Members</strong>, musicians who also appear in other artists on your Zcene automatically earn a gold jump chip, even when zero Markers are active. Click the highlighter icon to save an artist as a Marker, use <strong>Pin</strong> to anchor a card, or tap any name or album row to copy it.
+                                            Active <strong>Markers</strong> draw directly on card text with zero bar clutter: subtle hand-drawn loops circle matching metadata (including Label families and founded years) while fineliner underlines highlight matching terms in pull-quotes, bios, <strong>Members</strong> (keywords), and Zine essays. Tap any circled or underlined mark to inspect overlaps or solo that Marker (hiding all other strokes); drag-scrolling on mobile never drops focus. Inside <strong>Members</strong>, musicians are listed in a clean vertical roster with quiet &quot;Also in&quot; gold links to other artists on your Zcene, even when zero Markers are active. Click the highlighter icon to save an artist as a Marker, use <strong>Pin</strong> to anchor a card, or tap any name or album row to copy it.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">

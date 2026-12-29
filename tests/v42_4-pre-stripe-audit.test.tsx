@@ -328,7 +328,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
       });
 
       expect(screen.getByText('Members')).toBeDefined();
-      expect(screen.getByText('Matt Pryor (Lead Vocals, Guitar)')).toBeDefined();
+      expect(screen.getByLabelText('Copy member name Matt Pryor')).toHaveTextContent('Matt Pryor (Lead Vocals, Guitar)');
       const sceneCircleHeading = screen.getByText('Scene Circle');
       expect(sceneCircleHeading).toBeDefined();
       const sceneCircleContainer = sceneCircleHeading.parentElement!;

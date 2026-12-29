@@ -32,7 +32,7 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, SharedMemberPopover, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
 import { resolveMarkerInkToken } from '../shared/markerInkTokens';
 import {
     evaluateOriginMarkerMatch,
@@ -75,11 +75,11 @@ import {
     extractPersonDisplayName,
     computeBoardSharedMembersIndex,
     type BoardSharedMembersIndex,
-    type BoardSharedMemberArtistPeer,
 } from '../shared/ontology';
 const EMPTY_GRAVITY_OVERRIDES: Record<string, string> = Object.freeze({});
 const SENTINEL_INSIGHT = 'No insight provided.';
 const DISCOGRAPHY_INITIAL_CAP = 5;
+const MEMBERS_INITIAL_CAP = 6;
 const EMPTY_QA_CHIP_PLAN = {
     eligibleChips: [] as string[],
     visibleChips: [] as string[],
@@ -733,7 +733,6 @@ interface NodeDetailsCardProps {
     isEditingZine?: boolean;
     zineSpotlightMarkerId?: string | null;
     boardSharedMembersIndex?: BoardSharedMembersIndex;
-    sharedMemberSceneLabelById?: ReadonlyMap<string, string>;
     onSwapArtistArtwork?: (
         nodeId: string,
         canonicalId: string,
@@ -895,15 +894,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     selectedGravityRootId, onSelectGravityRootByArtist,
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
-    isEditingZine = false, zineSpotlightMarkerId = null, boardSharedMembersIndex: propSharedMembersIndex, sharedMemberSceneLabelById: propSceneLabelById, onSwapArtistArtwork
+    isEditingZine = false, zineSpotlightMarkerId = null, boardSharedMembersIndex: propSharedMembersIndex, onSwapArtistArtwork
 }) => {
     const [soloMarkerId, setSoloMarkerId] = useState<string | null>(null);
     const [inkPopoverState, setInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
-    const [sharedMemberPopoverState, setSharedMemberPopoverState] = useState<{
-        anchorEl: HTMLElement;
-        memberName: string;
-        peers: BoardSharedMemberArtistPeer[];
-    } | null>(null);
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
             onAuthRequest?.();
@@ -1060,6 +1054,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const [isCatalogOpen, setIsCatalogOpen] = useState(!isFullScreenMode);
     const [isConnectionsOpen, setIsConnectionsOpen] = useState(!isFullScreenMode);
     const [isDiscographyExpanded, setIsDiscographyExpanded] = useState(false);
+    const [isMembersExpanded, setIsMembersExpanded] = useState(false);
 
     useEffect(() => {
         setIsCatalogOpen(!isFullScreenMode);
@@ -1068,6 +1063,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
     useEffect(() => {
         setIsDiscographyExpanded(false);
+        setIsMembersExpanded(false);
     }, [node.id, isFullScreenMode]);
 
     useEffect(() => {
@@ -1102,13 +1098,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     useEffect(() => {
         if (!isFullScreenMode && !isActive) {
             setIsDiscographyExpanded(false);
+            setIsMembersExpanded(false);
         }
     }, [isActive, isFullScreenMode]);
-    // Reset solo focus, ink popover, and shared-member popover when navigating to a different card.
+    // Reset solo focus and ink popover when navigating to a different card.
     useEffect(() => {
         setSoloMarkerId(null);
         setInkPopoverState(null);
-        setSharedMemberPopoverState(null);
     }, [node.id]);
 
     // Clear solo focus if the soloed Marker is deactivated or removed in userTaste.
@@ -1474,18 +1470,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             }),
         [propSharedMembersIndex, graphData?.nodes, detailsCache, scenes, activeSceneId]
     );
-
-    const effectiveSceneLabelById = useMemo(() => {
-        if (propSceneLabelById) return propSceneLabelById;
-        const map = new Map<string, string>();
-        if (Array.isArray(scenes) && scenes.length >= 2) {
-            scenes.forEach((s, idx) => {
-                const sId = (s.sceneId || s.id || '').toLowerCase();
-                if (sId) map.set(sId, `S${typeof s.sceneIndex === 'number' ? s.sceneIndex + 1 : idx + 1}`);
-            });
-        }
-        return map;
-    }, [propSceneLabelById, scenes]);
 
     const activeSpotlightId = isFullScreenMode
         ? (zineSpotlightMarkerId ?? null)
@@ -2606,89 +2590,108 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 ) : null;
 
                                 const memberSeen = new Set<string>();
+                                const canCollapseMembers =
+                                    !isStaticMockup &&
+                                    !isLabelNode &&
+                                    Array.isArray(details.members) &&
+                                    details.members.length > MEMBERS_INITIAL_CAP;
+                                const hiddenMembersCount =
+                                    !isLabelNode && Array.isArray(details.members)
+                                        ? Math.max(0, details.members.length - MEMBERS_INITIAL_CAP)
+                                        : 0;
                                 const membersBlock = !isLabelNode && details.members && details.members.length > 0 ? (
                                     <div data-testid="members-section">
-                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-widest">Members</h4>
-                                        <p className="text-sm text-zinc-400 leading-relaxed">
+                                        <h4 className="font-semibold text-zinc-500 mb-2.5 text-[10px] uppercase tracking-widest">Members</h4>
+                                        <ul className="space-y-2.5">
                                             {details.members.map((m, idx) => {
                                                 const rawMemberText = typeof m === 'string' ? m : ((m as any)?.name || '');
                                                 const cleanName = extractPersonDisplayName(rawMemberText) || rawMemberText.replace(/\s*\(.*?\)/g, '').trim();
+                                                const nameStartIdx = cleanName ? rawMemberText.toLowerCase().indexOf(cleanName.toLowerCase()) : -1;
+                                                const memberNamePart = nameStartIdx >= 0 ? rawMemberText.slice(0, nameStartIdx + cleanName.length) : rawMemberText;
+                                                const memberSuffixPart = nameStartIdx >= 0 ? rawMemberText.slice(nameStartIdx + cleanName.length) : '';
                                                 const sharedPeers = effectiveSharedMembersIndex.getSharedPeersForMember(node.canonicalId || node.id, rawMemberText);
                                                 const isShared = sharedPeers.length > 0;
                                                 const isMemberCopied = copiedKey === `member:${idx}`;
+                                                const isHiddenOverflowRow = canCollapseMembers && !isMembersExpanded && idx >= MEMBERS_INITIAL_CAP;
                                                 return (
-                                                    <React.Fragment key={idx}>
-                                                        <span className="inline">
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    copyWithFeedback(`member:${idx}`, cleanName, {
-                                                                        event: 'Member Name Copied',
-                                                                        params: { node_id: node.id, member: cleanName }
-                                                                    });
-                                                                }}
-                                                                className={`inline-flex items-center text-left transition-colors cursor-pointer group/member py-0.5 rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset ${isShared ? 'text-zinc-100 font-medium hover:text-white' : 'hover:text-white'}`}
-                                                                title={`Click to copy "${cleanName}"`}
-                                                                aria-label={`Copy member name ${cleanName}`}
-                                                            >
-                                                                <span>
-                                                                    {renderAnnotatedTextString(rawMemberText, searchQuery, memberKeywordRules, memberSeen, undefined, `mem-${idx}`)}
+                                                    <li
+                                                        key={idx}
+                                                        data-testid={`member-row-${idx}`}
+                                                        className={isHiddenOverflowRow ? 'hidden print:block' : 'block'}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                copyWithFeedback(`member:${idx}`, cleanName, {
+                                                                    event: 'Member Name Copied',
+                                                                    params: { node_id: node.id, member: cleanName }
+                                                                });
+                                                            }}
+                                                            className="inline text-left text-sm leading-snug transition-colors cursor-pointer group/member rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset"
+                                                            title={`Click to copy "${cleanName}"`}
+                                                            aria-label={`Copy member name ${cleanName}`}
+                                                        >
+                                                            <span className="text-zinc-200 group-hover/member:text-white transition-colors">
+                                                                {renderAnnotatedTextString(memberNamePart, searchQuery, memberKeywordRules, memberSeen, undefined, `mem-${idx}`)}
+                                                            </span>
+                                                            {memberSuffixPart && (
+                                                                <span className="text-zinc-500">
+                                                                    {renderAnnotatedTextString(memberSuffixPart, searchQuery, memberKeywordRules, memberSeen, undefined, `memsuf-${idx}`)}
                                                                 </span>
-                                                                {isMemberCopied && (
-                                                                    <span className="material-symbols-outlined !text-[14px] text-primary ml-1 select-none flex-shrink-0 animate-in fade-in zoom-in-75 duration-150">
-                                                                        check
-                                                                    </span>
-                                                                )}
-                                                            </button>
-                                                            {isShared && (
-                                                                <>
-                                                                    <button
-                                                                        type="button"
-                                                                        data-testid={`shared-member-chip-${idx}`}
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            if (sharedPeers.length === 1) {
-                                                                                onNodeClick?.(sharedPeers[0].node);
-                                                                                return;
-                                                                            }
-                                                                            const anchorEl = e.currentTarget;
-                                                                            setSharedMemberPopoverState((prev) =>
-                                                                                prev && prev.anchorEl === anchorEl
-                                                                                    ? null
-                                                                                    : { anchorEl, memberName: cleanName, peers: sharedPeers }
-                                                                            );
-                                                                        }}
-                                                                        title={
-                                                                            sharedPeers.length === 1
-                                                                                ? `Jump to ${sharedPeers[0].displayName}`
-                                                                                : `Also in ${sharedPeers.map((p) => p.displayName).join(', ')}`
-                                                                        }
-                                                                        aria-label={
-                                                                            sharedPeers.length === 1
-                                                                                ? `Jump to ${sharedPeers[0].displayName}`
-                                                                                : `${cleanName} is also in ${sharedPeers.length} bands on this Zcene`
-                                                                        }
-                                                                        className="inline-flex items-center gap-0.5 ml-1.5 mr-0.5 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary hover:bg-primary/20 hover:border-primary/50 transition-colors cursor-pointer align-baseline print:hidden"
-                                                                    >
-                                                                        <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
-                                                                        <span className="truncate max-w-[140px]">
-                                                                            {sharedPeers.length === 1
-                                                                                ? sharedPeers[0].displayName
-                                                                                : `${sharedPeers.length} bands`}
-                                                                        </span>
-                                                                    </button>
-                                                                    <span className="hidden print:inline text-[9pt] text-zinc-600 ml-1">
-                                                                        (also in {sharedPeers.map((p) => p.displayName).join(', ')})
-                                                                    </span>
-                                                                </>
                                                             )}
-                                                        </span>
-                                                        {idx < details.members.length - 1 && <span className="text-zinc-600 select-none"> • </span>}
-                                                    </React.Fragment>
+                                                            {isMemberCopied && (
+                                                                <span className="material-symbols-outlined !text-[14px] text-primary ml-1 align-middle select-none inline-block animate-in fade-in zoom-in-75 duration-150">
+                                                                    check
+                                                                </span>
+                                                            )}
+                                                        </button>
+                                                        {isShared && (
+                                                            <p
+                                                                data-testid={`shared-member-links-${idx}`}
+                                                                className="mt-0.5 text-xs text-zinc-500 leading-snug"
+                                                            >
+                                                                Also in{' '}
+                                                                {sharedPeers.map((peer, peerIdx) => (
+                                                                    <React.Fragment key={peer.canonicalId}>
+                                                                        {peerIdx > 0 && ', '}
+                                                                        <button
+                                                                            type="button"
+                                                                            data-testid={`shared-member-link-${idx}-${peer.canonicalId}`}
+                                                                            aria-label={`View ${peer.displayName} in Deep Cuts`}
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                onNodeClick(peer.node, true);
+                                                                            }}
+                                                                            className="inline text-left text-primary font-normal hover:underline decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer"
+                                                                        >
+                                                                            {peer.displayName}
+                                                                        </button>
+                                                                    </React.Fragment>
+                                                                ))}
+                                                            </p>
+                                                        )}
+                                                    </li>
                                                 );
                                             })}
-                                        </p>
+                                        </ul>
+                                        {canCollapseMembers && (
+                                            <div className="mt-3 flex justify-start print:hidden">
+                                                <Button
+                                                    type="button"
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    data-testid="members-expand-toggle"
+                                                    aria-expanded={isMembersExpanded}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setIsMembersExpanded((prev) => !prev);
+                                                    }}
+                                                >
+                                                    {isMembersExpanded ? 'Show less' : `Show ${hiddenMembersCount} more`}
+                                                </Button>
+                                            </div>
+                                        )}
                                     </div>
                                 ) : null;
 
@@ -2836,23 +2839,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     onClosePopover={handleCardClosePopover}
                                 />
                             )}
-                            <SharedMemberPopover
-                                anchorEl={sharedMemberPopoverState?.anchorEl ?? null}
-                                memberName={sharedMemberPopoverState?.memberName ?? ''}
-                                peers={sharedMemberPopoverState?.peers ?? []}
-                                sceneLabelById={effectiveSceneLabelById}
-                                onSelectPeer={(peer) => {
-                                    onNodeClick?.(peer.node);
-                                }}
-                                onCopyMemberName={() => {
-                                    if (!sharedMemberPopoverState) return;
-                                    copyWithFeedback(`member:${sharedMemberPopoverState.memberName}`, sharedMemberPopoverState.memberName, {
-                                        event: 'Member Name Copied',
-                                        params: { node_id: node.id, member: sharedMemberPopoverState.memberName },
-                                    });
-                                }}
-                                onClose={() => setSharedMemberPopoverState(null)}
-                            />
 
                             {(() => {
                                 const filteredNotableArtists = getFilteredNotableArtists(details, node, isLabelNode);
@@ -5737,17 +5723,6 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             }),
         [graphData?.nodes, detailsCache, scenes, activeSceneId]
     );
-
-    const sharedMemberSceneLabelById = useMemo(() => {
-        const map = new Map<string, string>();
-        if (Array.isArray(scenes) && scenes.length >= 2) {
-            scenes.forEach((s, idx) => {
-                const sId = (s.sceneId || s.id || '').toLowerCase();
-                if (sId) map.set(sId, `S${typeof s.sceneIndex === 'number' ? s.sceneIndex + 1 : idx + 1}`);
-            });
-        }
-        return map;
-    }, [scenes]);
 
     const effectiveGravityRootOverrides = onSelectGravityRootOverride
         ? (gravityRootOverrides || EMPTY_GRAVITY_OVERRIDES)
@@ -9553,7 +9528,6 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     isEditingZine={isMagazineViewOpen ? isEditingZine : false}
                                                     zineSpotlightMarkerId={isMagazineViewOpen ? effectiveZineSpotlightMarkerId : null}
                                                     boardSharedMembersIndex={boardSharedMembersIndex}
-                                                    sharedMemberSceneLabelById={sharedMemberSceneLabelById}
                                                     onSwapArtistArtwork={onSwapArtistArtwork}
                                                 />
                                             </div>

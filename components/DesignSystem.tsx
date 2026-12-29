@@ -8049,31 +8049,40 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                 <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-6 print-preserve-surface">
-                                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Native Shared Members &amp; Popover Pattern</h4>
+                                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Native Shared Members (Vertical Liner-Notes Roster)</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Shared musicians are detected automatically at board level inside <code>MEMBERS</code> (works even with zero Markers active, reusing canonical <code>memberSlugs</code>, anti-homonym multi-token guards, and the 55-year era guard). Non-shared musicians stay quiet inline copy buttons.
+                                        Shared musicians are detected automatically at board level inside <code>MEMBERS</code> (works even with zero Markers active, reusing canonical <code>memberSlugs</code>, anti-homonym multi-token guards, and the 55-year era guard). Every musician uses uniform typography in natural lineup order.
                                     </p>
                                     <div className="pt-2 border-t border-zinc-800/80 space-y-3">
                                         <h5 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Live MEMBERS Specimen</h5>
-                                        <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <span className="text-zinc-100 font-medium">Thom Yorke</span>
-                                            <span className="text-zinc-400"> (Vocals, Guitar)</span>
-                                            <span className="inline-flex items-center gap-0.5 ml-1.5 mr-0.5 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary align-baseline">
-                                                <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
-                                                <span>2 bands</span>
-                                            </span>
-                                            <span className="text-zinc-600"> • </span>
-                                            <span className="text-zinc-100 font-medium">Jonny Greenwood</span>
-                                            <span className="text-zinc-400"> (Guitar, Keys)</span>
-                                            <span className="inline-flex items-center gap-0.5 ml-1.5 mr-0.5 px-1.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-[10px] font-mono text-primary align-baseline">
-                                                <span className="material-symbols-outlined !text-[11px] leading-none">north_east</span>
-                                                <span>Radiohead</span>
-                                            </span>
-                                            <span className="text-zinc-600"> • </span>
-                                            <span>Tom Skinner (Drums)</span>
-                                        </p>
+                                        <ul className="space-y-2.5">
+                                            <li>
+                                                <div className="text-sm leading-snug">
+                                                    <span className="text-zinc-200">Thom Yorke</span>
+                                                    <span className="text-zinc-500"> (Vocals, Guitar, Bass, Keyboards)</span>
+                                                </div>
+                                                <p className="mt-0.5 text-xs text-zinc-500 leading-snug">
+                                                    Also in <span className="text-primary">Radiohead</span>, <span className="text-primary">Atoms for Peace</span>
+                                                </p>
+                                            </li>
+                                            <li>
+                                                <div className="text-sm leading-snug">
+                                                    <span className="text-zinc-200">Jonny Greenwood</span>
+                                                    <span className="text-zinc-500"> (Guitar, Bass, Keyboards)</span>
+                                                </div>
+                                                <p className="mt-0.5 text-xs text-zinc-500 leading-snug">
+                                                    Also in <span className="text-primary">Radiohead</span>
+                                                </p>
+                                            </li>
+                                            <li>
+                                                <div className="text-sm leading-snug">
+                                                    <span className="text-zinc-200">Tom Skinner</span>
+                                                    <span className="text-zinc-500"> (Drums, Percussion)</span>
+                                                </div>
+                                            </li>
+                                        </ul>
                                         <p className="text-[11px] text-zinc-500">
-                                            1 peer band jumps directly on tap (matching Scene Circle). 2+ peer bands open <code>SharedMemberPopover</code> listing each band plus a copy footer. Print PDF appends quiet <code>(also in ...)</code> text.
+                                            Direct gold links match Instant Q&amp;A and jump straight to the artist card (clearing blocking Zine filters and printing cleanly with zero separate print markup). Lineups over 6 members collapse via <code>Show N more</code> (auto-expanded in print).
                                         </p>
                                     </div>
                                 </div>
