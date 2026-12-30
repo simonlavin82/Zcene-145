@@ -85,6 +85,12 @@ import {
   isOriginCityVerifiedForCountry,
   verifyOriginCityMatchesCountry,
 } from "./services/originGeoVerifier";
+import {
+  buildCityOriginNodeId,
+  canonicalizeOriginString,
+  isCityOriginNode,
+  parseCanonicalOrigin,
+} from "./shared/originNormalization";
 import { AnchorResolutionStatus, ProjectScene, CrossSceneLink, OverarchingHistoryEntry } from "./types";
 import {
   getSceneCenterOffset,
@@ -1411,6 +1417,31 @@ export function canonicalizeAndPruneSceneGraph(
     const originalNodeCount = nodes.length;
     nodes = nodes.filter((node: any) => {
       if (node.type === 'country') {
+        const strippedNodeId = stripSceneNamespace(String(node.canonicalId || node.id || ''));
+        if (isCityOriginNode(node)) {
+          let isCityRequired = false;
+          for (const n of nodes) {
+            if (n.type === 'artist') {
+              const strippedArtist = stripSceneNamespace(String(n.canonicalId || n.id || ''));
+              const suffixIso = extractTrailingCountryIso(strippedArtist);
+              const parsed = parseCanonicalOrigin(n.origin, suffixIso);
+              if (parsed.cityKey && parsed.countryIso && parsed.citySlug) {
+                if (
+                  (node.cityKey && node.cityKey === parsed.cityKey) ||
+                  buildCityOriginNodeId(parsed.countryIso, parsed.citySlug) === strippedNodeId
+                ) {
+                  isCityRequired = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (!isCityRequired) {
+            return false;
+          }
+          return connectedNodeIds.has(node.id) || isProtectedSeed(node.id);
+        }
+
         let isRequired = false;
         for (const n of nodes) {
           if (n.type === 'artist' || n.type === 'label') {
@@ -5131,14 +5162,21 @@ export const processCurationJob = onDocumentCreated({
                 (staged) => staged.isLabel === isLabelNode && staged.pair[0] === node.id
               );
               const detailsEntry = detailsStaged?.pair;
+              const expectedIso = isLabelNode
+                ? null
+                : (extractTrailingCountryIso(node.id) || getSeedLock(node.id)?.countryIso || null);
               if (detailsEntry && detailsEntry[1]?.details?.origin) {
-                const expectedIso = isLabelNode
-                  ? null
-                  : (extractTrailingCountryIso(node.id) || getSeedLock(node.id)?.countryIso || null);
-                if (!expectedIso || doesOriginMatchExpectedIso(detailsEntry[1].details.origin, expectedIso)) {
-                  node.origin = detailsEntry[1].details.origin;
+                const rawDetailsOrigin = String(detailsEntry[1].details.origin).trim();
+                const canonicalDetailsOrigin = canonicalizeOriginString(rawDetailsOrigin, expectedIso) || rawDetailsOrigin;
+                if (!expectedIso || doesOriginMatchExpectedIso(canonicalDetailsOrigin, expectedIso)) {
+                  node.origin = canonicalDetailsOrigin;
                 } else {
                   console.warn(`[Curation Backend] [Gate D] Blocked foreign homonym origin overwrite ("${detailsEntry[1].details.origin}") on node "${node.id}" (expected ISO: "${expectedIso}").`);
+                }
+              } else if (node.origin && typeof node.origin === 'string') {
+                const canonicalExistingOrigin = canonicalizeOriginString(node.origin, expectedIso);
+                if (canonicalExistingOrigin) {
+                  node.origin = canonicalExistingOrigin;
                 }
               }
 
@@ -5304,17 +5342,30 @@ export const processCurationJob = onDocumentCreated({
                     }
                   });
 
-                  // 1b. Instantiate canonical country node if missing
+                  // 1b. Instantiate canonical country node if missing (and stamp baseline origin metadata)
                   if (!existingNodeMap.has(canonCountryId)) {
                     const newCountryNode = {
                       id: canonCountryId,
                       type: 'country',
                       label: canonCountryName,
+                      origin: canonCountryName,
+                      originGranularity: 'country',
+                      countryIso: canonSlug,
+                      countryName: canonCountryName,
                       group: 6
                     };
                     finalGraph.nodes.push(newCountryNode);
                     existingNodeMap.set(canonCountryId, newCountryNode);
                     console.log(`[Curation Backend] Step 4B: Injected missing canonical country node "${canonCountryId}" for artist "${node.id}"`);
+                  } else {
+                    const existingCountryNode = existingNodeMap.get(canonCountryId);
+                    if (existingCountryNode && existingCountryNode.type === 'country' && !isCityOriginNode(existingCountryNode)) {
+                      existingCountryNode.label = canonCountryName;
+                      existingCountryNode.origin = canonCountryName;
+                      existingCountryNode.originGranularity = 'country';
+                      existingCountryNode.countryIso = canonSlug;
+                      existingCountryNode.countryName = canonCountryName;
+                    }
                   }
 
                   // 1c. If rerouted, ensure existingLinkSet has the updated link key
@@ -6325,12 +6376,15 @@ export const processCurationJob = onDocumentCreated({
                   }
                 }
                 const existingOriginVal = parsedExistingOriginDetails?.details?.origin;
-                if (
-                  typeof existingOriginVal === 'string' &&
-                  existingOriginVal !== recDetails.details.origin &&
-                  !isOriginCityVerifiedForCountry(existingOriginVal, entityExpectedIso)
-                ) {
-                  selfHealPatch['detailsCache.details.origin'] = recDetails.details.origin;
+                if (typeof existingOriginVal === 'string') {
+                  const canonicalExistingVal = canonicalizeOriginString(existingOriginVal, entityExpectedIso);
+                  const needsOriginHeal =
+                    existingOriginVal !== recDetails.details.origin &&
+                    (!isOriginCityVerifiedForCountry(existingOriginVal, entityExpectedIso) ||
+                      (canonicalExistingVal && canonicalExistingVal !== existingOriginVal));
+                  if (needsOriginHeal) {
+                    selfHealPatch['detailsCache.details.origin'] = recDetails.details.origin;
+                  }
                 }
               }
               if (Object.keys(selfHealPatch).length > 0) {

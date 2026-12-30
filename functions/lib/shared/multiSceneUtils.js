@@ -40,6 +40,7 @@ exports.computeDeterministicIdentityBridges = computeDeterministicIdentityBridge
 exports.mergeCrossSceneLinks = mergeCrossSceneLinks;
 exports.getNodeDisplayLabel = getNodeDisplayLabel;
 exports.resolveSceneNodeOverlaps = resolveSceneNodeOverlaps;
+exports.applyConditionalCityOriginPromotion = applyConditionalCityOriginPromotion;
 exports.buildCompositeCanvasGraph = buildCompositeCanvasGraph;
 exports.computeDeduplicatedActiveNodes = computeDeduplicatedActiveNodes;
 exports.buildCanonicalDeduplicatedNodesFromScenes = buildCanonicalDeduplicatedNodesFromScenes;
@@ -72,6 +73,7 @@ exports.computeBatchScenesTokenCost = computeBatchScenesTokenCost;
 exports.computeDefaultDimmedCrossoverSceneIds = computeDefaultDimmedCrossoverSceneIds;
 exports.resolveProjectBookendCoverUrls = resolveProjectBookendCoverUrls;
 const isoCountries_1 = require("./isoCountries");
+const originNormalization_1 = require("./originNormalization");
 const labelNormalization_1 = require("./labelNormalization");
 Object.defineProperty(exports, "CANONICAL_LABEL_SLUG_ALIASES", { enumerable: true, get: function () { return labelNormalization_1.CANONICAL_LABEL_SLUG_ALIASES; } });
 Object.defineProperty(exports, "normalizeCanonicalLabelId", { enumerable: true, get: function () { return labelNormalization_1.normalizeCanonicalLabelId; } });
@@ -1809,12 +1811,211 @@ function rotatePetalAlongArc(petal, parent, pushX, pushY, pushDist, allowRadialR
         petal.fy = petal.y;
 }
 /**
+ * Conditional 2+ Shared-City Origin Promotion (v50.12, Option 1 topology).
+ *
+ * Non-destructive pure pass over populated scenes:
+ * - Pass 1 counts distinct canonical `artist` identities per `cityKey` across ALL populated scenes
+ *   (so the exact same artist appearing in Scene 1 and Scene 2 counts as 1, never inflating counts).
+ * - Pass 2 rewrites promoted artists (cityKey count >= 2) to connect strictly to their promoted
+ *   City Origin node (`origin-city-{iso}-{citySlug}`, `type: 'country'`, canvas `label: "City, CC"`
+ *   with `gb` mapped to `UK`, full `origin: "City, Country"`), removing their Country spoke and
+ *   pruning any Country node left at degree 0 in that scene.
+ * - Unique-city, multi-origin, and country-only artists stay connected to their canonical Country node.
+ */
+function applyConditionalCityOriginPromotion(scenes) {
+    if (!Array.isArray(scenes) || scenes.length === 0)
+        return scenes;
+    const cityArtists = new Map();
+    const cityMeta = new Map();
+    for (const scene of scenes) {
+        const rawNodes = scene?.graphData?.nodes;
+        if (!Array.isArray(rawNodes) || rawNodes.length === 0)
+            continue;
+        for (const node of rawNodes) {
+            if (!node || node.type !== 'artist' || !node.id)
+                continue;
+            const canonId = stripSceneNamespace(node.canonicalId || node.id);
+            const artistIdentityKey = normalizeCanonicalEntityId(canonId);
+            if (!artistIdentityKey)
+                continue;
+            const parsed = (0, originNormalization_1.parseCanonicalOrigin)(node.origin, (0, isoCountries_1.extractTrailingCountryIso)(canonId));
+            if (parsed.isMultiOrigin ||
+                !parsed.city ||
+                !parsed.citySlug ||
+                !parsed.cityKey ||
+                !parsed.countryIso ||
+                !parsed.countryName) {
+                continue;
+            }
+            let artistSet = cityArtists.get(parsed.cityKey);
+            if (!artistSet) {
+                artistSet = new Set();
+                cityArtists.set(parsed.cityKey, artistSet);
+            }
+            artistSet.add(artistIdentityKey);
+            if (!cityMeta.has(parsed.cityKey)) {
+                cityMeta.set(parsed.cityKey, {
+                    city: parsed.city,
+                    citySlug: parsed.citySlug,
+                    countryIso: parsed.countryIso,
+                    countryName: parsed.countryName,
+                });
+            }
+        }
+    }
+    const promotedCityKeys = new Set();
+    cityArtists.forEach((artists, cityKey) => {
+        if (artists.size >= 2) {
+            promotedCityKeys.add(cityKey);
+        }
+    });
+    if (promotedCityKeys.size === 0) {
+        return scenes;
+    }
+    return scenes.map((scene) => {
+        const rawNodes = scene?.graphData?.nodes;
+        const rawLinks = scene?.graphData?.links;
+        if (!Array.isArray(rawNodes) || rawNodes.length === 0) {
+            return scene;
+        }
+        const promotedByArtistLowerId = new Map();
+        for (const node of rawNodes) {
+            if (!node || node.type !== 'artist' || !node.id)
+                continue;
+            const canonId = stripSceneNamespace(node.canonicalId || node.id);
+            const parsed = (0, originNormalization_1.parseCanonicalOrigin)(node.origin, (0, isoCountries_1.extractTrailingCountryIso)(canonId));
+            if (!parsed.cityKey || !promotedCityKeys.has(parsed.cityKey))
+                continue;
+            const meta = cityMeta.get(parsed.cityKey);
+            if (!meta)
+                continue;
+            promotedByArtistLowerId.set(String(node.id).toLowerCase(), {
+                artistNode: node,
+                cityKey: parsed.cityKey,
+                meta,
+            });
+        }
+        if (promotedByArtistLowerId.size === 0) {
+            return scene;
+        }
+        const clonedNodes = rawNodes.map((n) => (n ? { ...n } : n));
+        const existingNodeLowerSet = new Set();
+        const countryNodeLowerSet = new Set();
+        for (const n of clonedNodes) {
+            if (!n || !n.id)
+                continue;
+            const lower = String(n.id).toLowerCase();
+            existingNodeLowerSet.add(lower);
+            if (n.type === 'country') {
+                countryNodeLowerSet.add(lower);
+            }
+        }
+        const promotedCityIdByArtistLower = new Map();
+        const addedCityLinks = [];
+        promotedByArtistLowerId.forEach(({ artistNode, cityKey, meta }, artistLowerId) => {
+            const cityNodeId = (0, originNormalization_1.buildCityOriginNodeId)(meta.countryIso, meta.citySlug);
+            const cityNodeLower = cityNodeId.toLowerCase();
+            promotedCityIdByArtistLower.set(artistLowerId, cityNodeId);
+            if (!existingNodeLowerSet.has(cityNodeLower)) {
+                const cityNode = {
+                    id: cityNodeId,
+                    canonicalId: cityNodeId,
+                    type: 'country',
+                    label: (0, originNormalization_1.formatCityCanvasLabel)(meta.city, meta.countryIso),
+                    origin: `${meta.city}, ${meta.countryName}`,
+                    originGranularity: 'city',
+                    countryIso: meta.countryIso,
+                    countryName: meta.countryName,
+                    cityKey,
+                    group: 6,
+                };
+                clonedNodes.push(cityNode);
+                existingNodeLowerSet.add(cityNodeLower);
+                countryNodeLowerSet.add(cityNodeLower);
+            }
+            const artistLabel = artistNode.label || stripSceneNamespace(artistNode.canonicalId || artistNode.id);
+            addedCityLinks.push({
+                source: artistNode.id,
+                target: cityNodeId,
+                value: 1,
+                weight: 0.2,
+                forwardContext: `Formed in ${meta.city}`,
+                inverseContext: `Home city of ${artistLabel}`,
+            });
+        });
+        const getEndpointRawId = (ep) => {
+            if (!ep)
+                return '';
+            return typeof ep === 'object' ? String(ep.id || '') : String(ep);
+        };
+        const filteredLinks = (Array.isArray(rawLinks) ? rawLinks : [])
+            .filter((l) => {
+            if (!l)
+                return false;
+            const sLower = getEndpointRawId(l.source).toLowerCase();
+            const tLower = getEndpointRawId(l.target).toLowerCase();
+            if (!sLower || !tLower)
+                return false;
+            // Option 1: remove Country edge(s) for promoted artists; keep promoted city edge(s) clean for re-insertion.
+            if (promotedCityIdByArtistLower.has(sLower) && countryNodeLowerSet.has(tLower)) {
+                return false;
+            }
+            if (promotedCityIdByArtistLower.has(tLower) && countryNodeLowerSet.has(sLower)) {
+                return false;
+            }
+            return true;
+        })
+            .map((l) => ({ ...l }));
+        const nextLinks = [...filteredLinks];
+        const seenLinkPairs = new Set(filteredLinks.map((l) => [getEndpointRawId(l.source).toLowerCase(), getEndpointRawId(l.target).toLowerCase()].sort().join('--')));
+        for (const cityLink of addedCityLinks) {
+            const pairKey = [
+                getEndpointRawId(cityLink.source).toLowerCase(),
+                getEndpointRawId(cityLink.target).toLowerCase(),
+            ]
+                .sort()
+                .join('--');
+            if (!seenLinkPairs.has(pairKey)) {
+                seenLinkPairs.add(pairKey);
+                nextLinks.push(cityLink);
+            }
+        }
+        // Prune any Country node (non-city or city) left with degree 0 in this scene after rewrite.
+        const connectedLowerIds = new Set();
+        for (const l of nextLinks) {
+            connectedLowerIds.add(getEndpointRawId(l.source).toLowerCase());
+            connectedLowerIds.add(getEndpointRawId(l.target).toLowerCase());
+        }
+        const nextNodes = clonedNodes.filter((n) => {
+            if (!n || !n.id)
+                return false;
+            if (n.type === 'country' && !connectedLowerIds.has(String(n.id).toLowerCase())) {
+                return false;
+            }
+            // Ensure existing country nodes preserve explicit granularity metadata when unpromoted.
+            if (n.type === 'country' && !(0, originNormalization_1.isCityOriginNode)(n) && !n.originGranularity) {
+                n.originGranularity = 'country';
+            }
+            return true;
+        });
+        return {
+            ...scene,
+            graphData: {
+                ...(scene.graphData || { nodes: [], links: [] }),
+                nodes: nextNodes,
+                links: nextLinks,
+            },
+        };
+    });
+}
+/**
  * Assembles the composite namespaced `GraphData` for `<MusicGraph>` across all `ProjectScene`s ([Rule 21], [Rule 44]).
  */
 function buildCompositeCanvasGraph(scenes, crossSceneLinks = [], savedLayout) {
     if (!Array.isArray(scenes) || scenes.length === 0) {
         return { nodes: [], links: [] };
     }
+    const effectiveScenes = applyConditionalCityOriginPromotion(scenes);
     const layoutMap = new Map();
     if (Array.isArray(savedLayout)) {
         for (const ref of savedLayout) {
@@ -1837,7 +2038,7 @@ function buildCompositeCanvasGraph(scenes, crossSceneLinks = [], savedLayout) {
     const scenesWithValidSavedLayout = new Set();
     let wasCompositeLayoutHealed = false;
     const compactSlotMap = computeCompactCanvasSlotMap(scenes);
-    scenes.forEach((scene, idx) => {
+    effectiveScenes.forEach((scene, idx) => {
         const logicalSceneIndex = typeof scene.sceneIndex === 'number' ? scene.sceneIndex : idx;
         const sceneId = scene.sceneId || scene.id || `scene-${logicalSceneIndex + 1}`;
         const rawNodes = scene.graphData?.nodes || [];
@@ -2244,7 +2445,7 @@ function buildCompositeCanvasGraph(scenes, crossSceneLinks = [], savedLayout) {
     // Resolve deterministic identity bridges + per-scene bridge anchors + supplied cross-scene bridges
     const deterministicBridges = computeDeterministicIdentityBridges(scenes);
     const perSceneBridgeAnchors = [];
-    for (const scene of scenes) {
+    for (const scene of effectiveScenes) {
         if (Array.isArray(scene?.bridgeCrossSceneLinks) && scene.bridgeCrossSceneLinks.length > 0) {
             perSceneBridgeAnchors.push(...scene.bridgeCrossSceneLinks);
         }

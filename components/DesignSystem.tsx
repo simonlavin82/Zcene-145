@@ -965,14 +965,14 @@ const DEMO_DISAMBIGUATION_CANDIDATES = [
     {
         id: 'spaced-us-buffalo',
         name: 'Spaced',
-        origin: 'Buffalo, USA',
+        origin: 'Buffalo, United States',
         genre: 'Hardcore Punk',
         disambiguationSnippet: 'High-energy hardcore punk band formed in Buffalo, New York (Revelation Records).',
     },
     {
         id: 'spaced-uk-london',
         name: 'Spaced',
-        origin: 'London, UK',
+        origin: 'London, United Kingdom',
         genre: 'Shoegaze / Indie',
         disambiguationSnippet: 'Atmospheric guitar trio active in East London DIY venues.',
     },

@@ -559,7 +559,7 @@ const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed information 
       "members": ["Name (Role)", ...],
       "details": {
         "genre": "The primary music genre(s) as a plain string (e.g. 'Hardcore Punk', 'Post-Hardcore', 'Metalcore'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the genre from the bio summary text and the connected scene context provided.",
-        "origin": "City, Country format (e.g. 'Baltimore, USA'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the origin from the bio summary text or the band's known regional scene.",
+        "origin": "Canonical 'City, Country' format with full country names (e.g. 'Baltimore, United States', 'Bristol, United Kingdom'; never use abbreviations like 'USA' or 'UK'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty; if grounding is inconclusive, infer the origin from the bio summary text or the band's known regional scene.",
         "founded": "YYYY",
         "notableArtists": ["Artist Name", ...]
       },

@@ -5,6 +5,7 @@ import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, 
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, isSceneCuratedOrCompleted, isZeroNodeEditorialBridge, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, resolveSceneSeedList, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug, extractTrailingCountryIso } from '../shared/isoCountries';
+import { parseCanonicalOrigin } from '../shared/originNormalization';
 import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups, getFilteredNotableArtists } from '../services/qaContextBuilder';
@@ -969,7 +970,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         }
 
         const rawOrigin = details?.details?.origin || '';
-        const origin = rawOrigin.replace(/,\s*(USA|United States|UK|U\.S\.A\.|U\.K\.)$/i, '').trim();
+        const parsedOrigin = parseCanonicalOrigin(rawOrigin);
+        const origin = parsedOrigin.city || parsedOrigin.countryName || rawOrigin.trim();
         const foundedStr = details?.details?.founded;
         const foundedMatch = foundedStr ? foundedStr.match(/\d{4}/) : null;
         const parsedYear = foundedMatch ? parseInt(foundedMatch[0], 10) : null;

@@ -59,6 +59,7 @@ import {
   sanitizeAnchorLabelInput
 } from "./cacheQualification";
 import { verifyOriginCityMatchesCountry } from "./originGeoVerifier";
+import { canonicalizeOriginString } from "../shared/originNormalization";
 
 export interface TokenUsage {
   promptTokenCount: number;
@@ -339,6 +340,8 @@ export const normalizeGraphData = (graph: GraphData): GraphData => {
       }
     } else if (node.type === 'genre') {
       label = formatGenreDisplayLabel(node.label || originalId, normalizedId);
+    } else if (node.type === 'country') {
+      label = String(node.label || originalId || '').trim();
     } else {
       label = node.label ? cleanArtistDisplayName(applyCanonicalAlias(node.label)) : '';
       if (!label) {
@@ -661,7 +664,7 @@ export const GRAPH_RESPONSE_SCHEMA = {
           },
           origin: {
             type: Type.STRING,
-            description: "For artists and labels, the country of origin (e.g., 'USA', 'UK'). Leave empty for other node types."
+            description: "For artists and labels, the canonical country of origin using full country names (e.g., 'United States', 'United Kingdom', 'Japan'). Leave empty for other node types."
           }
         },
         required: ["id", "type", "group"]
@@ -706,7 +709,7 @@ export const GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = `I have an existing m
         The graph ALREADY CONTAINS the following nodes: [{{existingNodeIds}}].
         
         Your task is to generate ONLY the NEW nodes and links needed to integrate the seed artists ({{artists}}) into the existing graph. Follow these rules:
-        1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes (especially the seed artists provided in "{{artists}}"), you MUST use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the user typed "radiohead", and use "blink-182" with a lowercase 'b' and hyphen if that is the correct format. Additionally, for EVERY 'artist' and 'label' node you create, you MUST populate its 'origin' property with its country of origin (e.g., "Thailand", "USA", "United Kingdom", "Japan") so international homonyms are never confused.
+        1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes (especially the seed artists provided in "{{artists}}"), you MUST use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the user typed "radiohead", and use "blink-182" with a lowercase 'b' and hyphen if that is the correct format. Additionally, for EVERY 'artist' and 'label' node you create, you MUST populate its 'origin' property with its canonical country of origin using full country names (e.g., "Thailand", "United States", "United Kingdom", "Japan"; never use abbreviations like "USA" or "UK") so international homonyms are never confused.
         2.  DO NOT duplicate any of the existing nodes listed above. When creating links, you MUST reference the existing node IDs if a connection is needed.
         3.  For EACH seed artist in "{{artists}}", if they do not already exist as a node, you MUST add them as an 'artist' node to the 'nodes' array. This is a mandatory requirement. After adding the artist node, attempt to find its primary genre, record label, country of origin, and the year they were formed/founded (YYYY). ATOMIC GENRE RULE: Emit strictly ONE atomic genre per 'genre' node (e.g., "Hardcore Punk" or "Post-Hardcore", NEVER slash-compounds like "Emo / Post-Hardcore"). If you find these details, create nodes for them (if they don't already exist) and link them back to the seed artist. The 'id' for the year node must be the 4-digit year (e.g., "1998") and its type must be 'founded'. If you cannot find some or all of these details, that is acceptable, but the seed artist node itself MUST still be included in the graph.
         4.  In addition, identify and add 8-12 NEW related artists that are musically connected to the seed artists. For these NEW artists, you MUST also identify and create their respective atomic genre, label, country, and especially their 'founded' year nodes (YYYY) to ensure the spiderweb is rich with chronological data. Assign them to the same 'group' as the seed artist they relate to, or a new group if they relate to multiple.
@@ -1628,7 +1631,7 @@ Your task is to explore the genuine cultural, historical, and musical intersecti
 'links' should be an array of objects, each with 'source', 'target', 'value', 'forwardContext', and 'inverseContext' describing the directional relationship.
 
 Follow these rules precisely:
-1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes, use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the seed provided was "radiohead", and "blink-182" with a lowercase 'b' and hyphen if that is its official name. For EVERY 'artist' and 'label' node, populate its 'origin' field with its country of origin (e.g., "Thailand", "USA", "United Kingdom", "Japan") so international homonyms are never confused.
+1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes, use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the seed provided was "radiohead", and "blink-182" with a lowercase 'b' and hyphen if that is its official name. For EVERY 'artist' and 'label' node, populate its 'origin' field with its canonical country of origin using full country names (e.g., "Thailand", "United States", "United Kingdom", "Japan"; never use abbreviations like "USA" or "UK") so international homonyms are never confused.
 2.  MANDATORY SEED NODES (CO-EQUAL ROOTS): You MUST ensure an 'artist' node exists for EVERY seed artist listed in {{artists}}. Assign a unique 'group' number for each seed artist (e.g. 1 for seed 1, 2 for seed 2). Treat every seed as a co-equal foundational anchor. If any seed artist has active filters, do not label them as "[Indirect recommendation]" or isolate them.
 3.  For each seed artist, find and add nodes for their primary genre, record label, country of origin, and the year they were formed/founded (YYYY). ATOMIC GENRE RULE: Emit strictly ONE atomic genre per 'genre' node (e.g., "Hardcore Punk", "Post-Hardcore", "Shoegaze"), NEVER slash-compounds like "Emo / Post-Hardcore" in a single node. The 'id' for the year node must be the 4-digit year (e.g. "1994") and its type must be 'founded'. For metadata nodes (genre, label, country, founded), use canonical IDs and types.
 4.  TARGET ENTITY DENSITY & DUAL-STRUCTURE TOPOLOGY (RULE 27 — CROSSOVER BRIDGE + NATIVE ECOSYSTEMS):
@@ -1657,7 +1660,7 @@ export const GENERATE_GRAPH_PROMPT_TEMPLATE = `Given the following list of seed 
 'links' should be an array of objects, each with 'source', 'target', 'value', 'forwardContext', and 'inverseContext' describing the directional relationship.
 
 Follow these rules precisely:
-1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes, use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the seed provided was "radiohead", and "blink-182" with a lowercase 'b' and hyphen if that is its official name. For EVERY 'artist' and 'label' node, populate its 'origin' field with its country of origin (e.g., "Thailand", "USA", "United Kingdom", "Japan") so international homonyms are never confused.
+1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes, use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the seed provided was "radiohead", and "blink-182" with a lowercase 'b' and hyphen if that is its official name. For EVERY 'artist' and 'label' node, populate its 'origin' field with its canonical country of origin using full country names (e.g., "Thailand", "United States", "United Kingdom", "Japan"; never use abbreviations like "USA" or "UK") so international homonyms are never confused.
 2.  MANDATORY: You MUST create an 'artist' node for EVERY seed artist provided in the list: {{artists}}. Assign a unique 'group' number for each seed artist.
 3.  For each seed artist, find and add nodes for their primary genre, record label, country of origin, and the year they were formed/founded (YYYY). ATOMIC GENRE RULE: Emit strictly ONE atomic genre per 'genre' node (e.g., "Hardcore Punk", "Post-Hardcore", "Shoegaze"), NEVER slash-compounds like "Emo / Post-Hardcore" in a single node. The 'id' for the year node must be the 4-digit year (e.g. "1994") and its type must be 'founded'.
 4.  TARGET ENTITY DENSITY (RULE 27 — 10 TO 16 NEW ARTISTS):
@@ -1706,7 +1709,7 @@ export const SEED_VALIDATION_SCHEMA = {
         },
         origin: {
           type: Type.STRING,
-          description: "The country of origin for the artist (e.g., 'USA', 'United Kingdom', 'Canada'). Return empty string if isValid is false."
+          description: "The canonical origin for the artist using full country names (e.g., 'United States', 'United Kingdom', 'Canada', or 'City, Country' such as 'Bristol, United Kingdom'). Never use abbreviations like 'USA' or 'UK'. Return empty string if isValid is false."
         },
         genre: {
           type: Type.STRING,
@@ -1914,10 +1917,11 @@ CRITICAL RULES (non-negotiable):
 
     if (effectiveIsValid) {
       // Build primary candidate
+      const canonicalPrimaryOrigin = canonicalizeOriginString(primary.origin || "");
       let primarySlug = normalizeArtistId(primary.id);
       // V25 Root-as-Router Contract & Rule 36: All verified entities with non-global origins resolve to their geographically suffixed ID
-      if (primary.origin) {
-        const originSlug = extractCountrySlug(primary.origin);
+      if (canonicalPrimaryOrigin) {
+        const originSlug = extractCountrySlug(canonicalPrimaryOrigin);
         if (originSlug && originSlug !== 'global' && !primarySlug.endsWith(`-${originSlug}`)) {
           primarySlug = `${primarySlug}-${originSlug}`;
         }
@@ -1925,7 +1929,7 @@ CRITICAL RULES (non-negotiable):
       candidates.push({
         id: primarySlug,
         name: primary.id,
-        origin: primary.origin || "Unknown",
+        origin: canonicalPrimaryOrigin || "Unknown",
         genre: primary.genre || "Unknown",
         disambiguationSnippet: primary.disambiguationSnippet || "",
         foundedYear: primaryFoundedYear,
@@ -1936,9 +1940,10 @@ CRITICAL RULES (non-negotiable):
       if (hasCollision) {
         for (const col of rawCollisions) {
           if (col && col.id) {
+            const canonicalColOrigin = canonicalizeOriginString(col.origin || "");
             let colSlug = normalizeArtistId(col.id);
-            if (col.origin) {
-              const originSlug = extractCountrySlug(col.origin);
+            if (canonicalColOrigin) {
+              const originSlug = extractCountrySlug(canonicalColOrigin);
               if (originSlug && originSlug !== 'global' && !colSlug.endsWith(`-${originSlug}`)) {
                 colSlug = `${colSlug}-${originSlug}`;
               }
@@ -1948,7 +1953,7 @@ CRITICAL RULES (non-negotiable):
               candidates.push({
                 id: colSlug,
                 name: col.id,
-                origin: col.origin || "Unknown",
+                origin: canonicalColOrigin || "Unknown",
                 genre: col.genre || "Unknown",
                 disambiguationSnippet: col.disambiguationSnippet || "",
                 foundedYear: typeof col.foundedYear === 'string' ? col.foundedYear.trim() : String(col.foundedYear || '').trim(),
@@ -1972,7 +1977,7 @@ CRITICAL RULES (non-negotiable):
     
     return {
       id: primary.id || artistId,
-      origin: effectiveIsValid ? (primary.origin || "") : "",
+      origin: effectiveIsValid ? canonicalizeOriginString(primary.origin || "") : "",
       genre: effectiveIsValid ? (primary.genre || "") : "",
       foundedYear: effectiveIsValid ? primaryFoundedYear : "",
       knownReleases: effectiveIsValid ? primaryKnownReleases : [],
@@ -2667,7 +2672,7 @@ export const generateOverarchingZineBackend = async (
   const sceneSummaries = scenes.map((scene, idx) => {
     const sceneId = scene.sceneId || `scene-${idx + 1}`;
     const nodeMap = new Map<string, { canonicalId: string; label: string; type: string }>();
-    const validEntities: Array<{ canonicalId: string; label: string; type: string; isSeed: boolean; bioSnippet?: string }> = [];
+    const validEntities: Array<{ canonicalId: string; label: string; type: string; isSeed: boolean; origin?: string; bioSnippet?: string }> = [];
 
     const genreSet = new Set<string>();
     const years: number[] = [];
@@ -2692,11 +2697,16 @@ export const generateOverarchingZineBackend = async (
           scene.artistSnippets?.[normId] ||
           (bareId ? scene.artistSnippets?.[bareId] : undefined) ||
           scene.artistSnippets?.[label];
+        const rawEntityOrigin = n.origin || cachedEntry?.details?.origin;
+        const entityOrigin = rawEntityOrigin
+          ? canonicalizeOriginString(rawEntityOrigin, extractTrailingCountryIso(canonId))
+          : '';
         validEntities.push({
           canonicalId: canonId,
           label,
           type: n.type,
           isSeed: Boolean(n.isSceneSeed || n.isSeed),
+          ...(entityOrigin ? { origin: entityOrigin } : {}),
           bioSnippet:
             sceneSnippet ||
             n.narrativeSnippet ||
@@ -4045,7 +4055,7 @@ export const ARTIST_NODE_DETAILS_SCHEMA = {
         },
         origin: {
           type: Type.STRING,
-          description: "Origin in 'City, Country' format when a well-established hometown city is known (e.g. 'Baltimore, USA'), or 'Country' alone (e.g. 'France') when no specific hometown city is established. NEVER guess a city or substitute a founder's or member's name."
+          description: "Use canonical 'City, Country' format with full country names (e.g. 'Baltimore, United States', 'Bristol, United Kingdom', 'New York, United States', 'Washington, D.C., United States'; never use abbreviations like 'USA' or 'UK', state abbreviations, or boroughs), or canonical 'Country' alone (e.g. 'France', 'United Kingdom') when no specific hometown city is established. NEVER guess a city or substitute a founder's or member's name."
         },
         founded: { type: Type.STRING },
         notableArtists: {
@@ -4187,7 +4197,7 @@ export const LABEL_NODE_DETAILS_SCHEMA = {
         genre: { type: Type.STRING },
         origin: {
           type: Type.STRING,
-          description: "Origin in 'City, Country' format when a well-established hometown city is known (e.g. 'Baltimore, USA'), or 'Country' alone (e.g. 'France') when no specific hometown city is established. NEVER guess a city or substitute a founder's or member's name."
+          description: "Use canonical 'City, Country' format with full country names (e.g. 'Baltimore, United States', 'Bristol, United Kingdom', 'New York, United States', 'Washington, D.C., United States'; never use abbreviations like 'USA' or 'UK', state abbreviations, or boroughs), or canonical 'Country' alone (e.g. 'France', 'United Kingdom') when no specific hometown city is established. NEVER guess a city or substitute a founder's or member's name."
         },
         founded: { type: Type.STRING },
         parentLabel: {
@@ -4316,7 +4326,7 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
         "artist": "Canonical professional display name of the artist or record label (e.g. 'Turnstile', 'Drug Church'). NEVER append geographic acronyms or country tags (NOT 'Turnstile US', NOT 'Drug Church US').",
         "genre": "The primary music genre(s) as a plain string (e.g. 'Hardcore Punk', 'Post-Hardcore', 'Metalcore'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the genre from the bio summary text and the connected scene context provided.",
         "style": "[ARTISTS ONLY] Exactly one canonical style trait from the schema enum. OMIT THIS KEY FOR RECORD LABELS.",
-        "origin": "Use 'City, Country' format (e.g. 'Baltimore, USA') when a well-established hometown city is known, or 'Country' alone (e.g. 'France') when a solo project or artist has no well-established hometown city. NEVER guess a city or substitute a founder's or member's name as a city. NEVER append parenthetical modern-border glosses like '(now ...)' or '(formerly ...)'. NEVER return the literal string 'Unknown', 'N/A', or leave this empty.",
+        "origin": "Use canonical 'City, Country' format with full country names (e.g. 'Baltimore, United States', 'Bristol, United Kingdom', 'New York, United States', 'Washington, D.C., United States'; never use abbreviations like 'USA' or 'UK', state abbreviations, or boroughs) when a well-established hometown city is known, or canonical 'Country' alone (e.g. 'France', 'United Kingdom') when a solo project or artist has no well-established hometown city. NEVER guess a city or substitute a founder's or member's name as a city. NEVER append parenthetical modern-border glosses like '(now ...)' or '(formerly ...)'. NEVER return the literal string 'Unknown', 'N/A', or leave this empty.",
         "founded": "YYYY",
         "labels": ["[ARTISTS ONLY] 1 to 3 primary record labels/imprints; OMIT for record labels; return [] if uncertain"],
         "notableArtists": ["Artist Name", ...],

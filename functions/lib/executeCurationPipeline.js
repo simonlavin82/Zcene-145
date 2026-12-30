@@ -17,6 +17,7 @@ const isoCountries_1 = require("./shared/isoCountries");
 Object.defineProperty(exports, "canonicalizeArtistSlugWithOrigin", { enumerable: true, get: function () { return isoCountries_1.canonicalizeArtistSlugWithOrigin; } });
 Object.defineProperty(exports, "shouldAdoptCanonicalSlugCandidate", { enumerable: true, get: function () { return isoCountries_1.shouldAdoptCanonicalSlugCandidate; } });
 const tokenEconomy_1 = require("./shared/tokenEconomy");
+const originNormalization_1 = require("./shared/originNormalization");
 const multiSceneUtils_1 = require("./shared/multiSceneUtils");
 const tokenWallet_1 = require("./tokenWallet");
 const extractPipelineErrorCode = (err, fallback = "COLUMN2_ERROR") => {
@@ -706,7 +707,11 @@ exports.validateSeedOriginCallable = (0, https_1.onCall)({
         let isAmbiguous = !!(validationResult.hasCollision && validationResult.candidates && validationResult.candidates.length > 1);
         const applySnappedCanonicalIdentity = async (snappedDisplayName, candIndex = 0) => {
             const targetCandidate = Array.isArray(validationResult.candidates) ? validationResult.candidates[candIndex] : null;
-            const candidateOrigin = targetCandidate?.origin || validationResult.origin || "";
+            const rawCandidateOrigin = targetCandidate?.origin || validationResult.origin || "";
+            const candidateOrigin = rawCandidateOrigin ? ((0, originNormalization_1.canonicalizeOriginString)(rawCandidateOrigin) || rawCandidateOrigin) : "";
+            if (candIndex === 0 && candidateOrigin) {
+                validationResult.origin = candidateOrigin;
+            }
             const effectiveDisplayName = snappedDisplayName || targetCandidate?.name || validationResult.id;
             if (candIndex === 0) {
                 if (effectiveDisplayName !== validationResult.id) {
@@ -744,6 +749,7 @@ exports.validateSeedOriginCallable = (0, https_1.onCall)({
                     ...targetCandidate,
                     id: snappedTargetId,
                     name: effectiveDisplayName,
+                    ...(candidateOrigin ? { origin: candidateOrigin } : {}),
                 };
             }
         };
@@ -770,11 +776,13 @@ exports.validateSeedOriginCallable = (0, https_1.onCall)({
                 if (!proof?.verified)
                     continue;
                 const updatedName = proof.verifiedDisplayName || cand.name;
-                const updatedSlug = (0, isoCountries_1.canonicalizeArtistSlugWithOrigin)((0, curatorService_1.normalizeArtistId)(updatedName), cand.origin);
+                const canonicalCandOrigin = cand.origin ? ((0, originNormalization_1.canonicalizeOriginString)(cand.origin) || cand.origin) : cand.origin;
+                const updatedSlug = (0, isoCountries_1.canonicalizeArtistSlugWithOrigin)((0, curatorService_1.normalizeArtistId)(updatedName), canonicalCandOrigin);
                 verifiedCandidates.push({
                     ...cand,
                     id: updatedSlug,
                     name: updatedName,
+                    origin: canonicalCandOrigin,
                     itunesArtistId: proof.itunesArtistId ?? null,
                 });
             }

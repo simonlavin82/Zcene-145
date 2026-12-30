@@ -8,6 +8,7 @@
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from './isoCountries';
 import { cleanCanonicalLabelDisplayName } from './labelNormalization';
 import { type MarkerColorKey, resolveMarkerInkToken } from './markerInkTokens';
+import { METRO_PROSE_ALIASES, parseCanonicalOrigin } from './originNormalization';
 
 export type MarkerCriterionSlot = 'label' | 'genre' | 'style' | 'origin' | 'era' | 'keyword';
 
@@ -108,6 +109,24 @@ export const evaluateOriginMarkerMatch = (
       }
     }
     return favIso !== 'global' && favIso === nodeIso;
+  }
+
+  // Additive canonical cityKey parity (e.g. "NYC" / "Brooklyn" -> "New York, United States",
+  // "Washington DC" -> "Washington, D.C., United States") while keeping constituent nations
+  // ("Scotland" vs "London, England") and distinct cities ("Abingdon" vs "London") strictly false.
+  const CONSTITUENT_NATION_SET = new Set(['england', 'scotland', 'wales', 'northern ireland']);
+  if (!CONSTITUENT_NATION_SET.has(favOrigin)) {
+    const nodeParsed = parseCanonicalOrigin(nodeOriginRaw);
+    const favParsed = parseCanonicalOrigin(favOriginRaw, nodeParsed.countryIso);
+    if (
+      !nodeParsed.isMultiOrigin &&
+      !favParsed.isMultiOrigin &&
+      nodeParsed.cityKey &&
+      favParsed.cityKey &&
+      nodeParsed.cityKey === favParsed.cityKey
+    ) {
+      return true;
+    }
   }
 
   return false;
@@ -267,6 +286,10 @@ export function buildMarkerProseRules(
             originCandidates.push(...extraAliases);
           }
         }
+      }
+      const parsedOrigin = parseCanonicalOrigin(rawOrigin);
+      if (parsedOrigin.cityKey && METRO_PROSE_ALIASES[parsedOrigin.cityKey]) {
+        originCandidates.push(...METRO_PROSE_ALIASES[parsedOrigin.cityKey]);
       }
       const originTerms = dedupeTermsLongestFirst(
         originCandidates.filter((t) => t.length >= 2)

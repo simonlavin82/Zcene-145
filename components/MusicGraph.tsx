@@ -14,6 +14,7 @@ import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDispla
 import { isDisallowedArtistImageHost } from '../services/cacheQualification';
 import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '../shared/linkContext';
 import { extractCountrySlug } from '../shared/isoCountries';
+import { isCityOriginNode, parseCanonicalOrigin } from '../shared/originNormalization';
 import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes, isPreRecordingClassicalComposer } from '../shared/genreNormalization';
 import { getSceneCenterOffset, stripSceneNamespace, normalizeCanonicalEntityId, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, getSceneDisplayName, areDuplicateArtistNodes } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
@@ -1110,7 +1111,7 @@ export const isMetadataLensNodeType = (type?: string): type is 'genre' | 'founde
  * - `genre`: canonical `/genres/{genreId}` slug via `normalizeGenreId`
  */
 export const getMetadataMatchKey = (
-    node: Pick<Node, 'id' | 'canonicalId' | 'label' | 'type'>
+    node: Pick<Node, 'id' | 'canonicalId' | 'label' | 'type' | 'origin' | 'originGranularity' | 'cityKey' | 'countryIso'>
 ): string => {
     const raw = (node.label || stripSceneNamespace(String(node.canonicalId || node.id || ''))).trim();
     if (!raw) return '';
@@ -1120,7 +1121,13 @@ export const getMetadataMatchKey = (
         return match ? match[1] : raw.toLowerCase();
     }
     if (node.type === 'country') {
-        const slug = extractCountrySlug(raw);
+        if (node.cityKey || isCityOriginNode(node)) {
+            if (node.cityKey) return `city:${node.cityKey.toLowerCase()}`;
+            const parsed = parseCanonicalOrigin(node.origin || raw, node.countryIso);
+            if (parsed.cityKey) return `city:${parsed.cityKey}`;
+            return `city:${raw.toLowerCase()}`;
+        }
+        const slug = extractCountrySlug(node.origin || raw);
         if (slug && slug !== 'global') return slug;
         return raw.toLowerCase();
     }
@@ -2895,6 +2902,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                     if (!isProgrammatic) {
                         const displayLabel = toDisplayLabel(d);
+                        const tooltipTitle = (d.type === 'country' && isCityOriginNode(d) && d.origin)
+                            ? d.origin
+                            : displayLabel;
                         const genreDesc = d.type === 'genre' && d.narrativeSnippet
                             ? stripEmDashes(d.narrativeSnippet)
                             : undefined;
@@ -2904,7 +2914,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             desktopTooltipCoordsRef.current = null;
                             setHoveredLink({
                                 nodeId: String(d.id),
-                                sourceId: displayLabel,
+                                sourceId: tooltipTitle,
                                 nodeType: d.type,
                                 metadataCue: spotlight.countCue,
                                 dna: genreDesc,
@@ -2922,7 +2932,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             desktopTooltipCoordsRef.current = { screenX, screenY };
 
                             setHoveredLink({
-                                sourceId: displayLabel,
+                                sourceId: tooltipTitle,
                                 nodeType: d.type,
                                 metadataCue: spotlight.countCue,
                                 dna: genreDesc,

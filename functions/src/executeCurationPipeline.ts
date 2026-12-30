@@ -38,6 +38,7 @@ import {
   stripLeadingTheFromSlug,
 } from "./shared/isoCountries";
 import { computeBaseProjectTokenCost } from "./shared/tokenEconomy";
+import { canonicalizeOriginString } from "./shared/originNormalization";
 import { CrossSceneLink, ProjectScene } from "./types";
 import {
   getSceneCenterOffset,
@@ -890,7 +891,11 @@ export const validateSeedOriginCallable = onCall({
 
   const applySnappedCanonicalIdentity = async (snappedDisplayName: string, candIndex: number = 0) => {
     const targetCandidate = Array.isArray(validationResult.candidates) ? validationResult.candidates[candIndex] : null;
-    const candidateOrigin = targetCandidate?.origin || validationResult.origin || "";
+    const rawCandidateOrigin = targetCandidate?.origin || validationResult.origin || "";
+    const candidateOrigin = rawCandidateOrigin ? (canonicalizeOriginString(rawCandidateOrigin) || rawCandidateOrigin) : "";
+    if (candIndex === 0 && candidateOrigin) {
+      validationResult.origin = candidateOrigin;
+    }
     const effectiveDisplayName = snappedDisplayName || targetCandidate?.name || validationResult.id;
     if (candIndex === 0) {
       if (effectiveDisplayName !== validationResult.id) {
@@ -937,6 +942,7 @@ export const validateSeedOriginCallable = onCall({
         ...targetCandidate,
         id: snappedTargetId,
         name: effectiveDisplayName,
+        ...(candidateOrigin ? { origin: candidateOrigin } : {}),
       };
     }
   };
@@ -968,11 +974,13 @@ export const validateSeedOriginCallable = onCall({
       const proof = proofs[idx];
       if (!proof?.verified) continue;
       const updatedName = proof.verifiedDisplayName || cand.name;
-      const updatedSlug = canonicalizeArtistSlugWithOrigin(normalizeArtistId(updatedName), cand.origin);
+      const canonicalCandOrigin = cand.origin ? (canonicalizeOriginString(cand.origin) || cand.origin) : cand.origin;
+      const updatedSlug = canonicalizeArtistSlugWithOrigin(normalizeArtistId(updatedName), canonicalCandOrigin);
       verifiedCandidates.push({
         ...cand,
         id: updatedSlug,
         name: updatedName,
+        origin: canonicalCandOrigin,
         itunesArtistId: proof.itunesArtistId ?? null,
       });
     }

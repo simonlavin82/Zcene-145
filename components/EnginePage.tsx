@@ -88,7 +88,7 @@ export const ARCHITECTURE_RULES = [
     { 
         id: 9, 
         title: "Post-Hydration Reconciliation", 
-        desc: "Worker rewrites hallucinated IDs to canonical slugs strictly via type-partitioned artistIdRewriteMap and labelIdRewriteMap (preventing same-name artist/label collisions), reroutes legacy country endpoints ('usa' → 'united-states') via isCountryEndpoint, and prunes Degree-0 ghost nodes." 
+        desc: "Worker rewrites hallucinated IDs to canonical slugs strictly via type-partitioned artistIdRewriteMap and labelIdRewriteMap (preventing same-name artist/label collisions), standardizes artist origins to canonical 'City, Country' (or 'Country') via shared/originNormalization.ts and originGeoVerifier.ts (full ISO_TO_COUNTRY_NAME country names, metro/borough folding, Washington, D.C. comma guard, and non-city region folding), reroutes legacy country endpoints ('usa' -> 'united-states') via isCountryEndpoint, stamps canonical Country baseline nodes (originGranularity: 'country'), passes clean origins into Overarching Zine validEntities, and prunes Degree-0 ghost nodes while preserving valid promoted city Origin nodes. At composite board assembly (buildCompositeCanvasGraph), applyConditionalCityOriginPromotion conditionally promotes shared cities with 2+ unique canonical artists across all populated scenes (Option 1 topology replacing the Country spoke, collision-proof origin-city-{iso}-{slug} IDs, compact City, CC canvas labels with gb -> UK, full City, Country hover tooltips, city: Metadata Lens match keys, ISO-canonical Level 2 Origin filters, and 100% Gravity invariance)." 
     },
     { 
         id: 10, 

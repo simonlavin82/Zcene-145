@@ -444,7 +444,7 @@ Key stylistic traits include:
       expect(LABEL_NODE_DETAILS_SCHEMA.properties.details.properties.origin.description).toContain("'Country' alone");
       expect(LABEL_NODE_DETAILS_SCHEMA.properties.details.properties.origin.description).toContain('NEVER guess a city');
 
-      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain("'Country' alone (e.g. 'France')");
+      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain("canonical 'Country' alone (e.g. 'France', 'United Kingdom')");
       expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain("NEVER guess a city or substitute a founder's or member's name");
 
       const igorrrLock = buildHydrationIdentityLockBlock('Igorrr', 'artist', {
@@ -537,28 +537,28 @@ Key stylistic traits include:
       expect(fakeCityCheck.reason).toBe('unverified_nonexistent_city');
     });
 
-    it('preserves 100% of legitimate cities, US boroughs, and music-scene regions without false positives', () => {
-      const validOrigins: Array<[string, string | null]> = [
-        ['Villeurbanne, France', 'fr'],
-        ['Paris, France / New York, USA', 'fr'],
-        ['Bay Area, USA', 'us'],
-        ['Long Island, USA', 'us'],
-        ['Hudson Valley, USA', 'us'],
-        ['New Jersey, USA', 'us'],
-        ['Brooklyn, New York, USA', 'us'],
-        ['Washington, D.C., USA', 'us'],
-        ['Winnipeg, Canada', 'ca'],
-        ['Rotterdam, Netherlands', 'nl'],
-        ['Stockholm, Sweden', 'se'],
-        ['Basel, Switzerland', 'ch'],
-        ['Oslo, Norway', 'no'],
-        ['France', 'fr'],
+    it('preserves 100% of legitimate cities, US boroughs, and music-scene regions without false positives and outputs canonical City, Country', () => {
+      const validOrigins: Array<[string, string | null, string]> = [
+        ['Villeurbanne, France', 'fr', 'Villeurbanne, France'],
+        ['Paris, France / New York, USA', 'fr', 'Paris, France / New York, United States'],
+        ['Bay Area, USA', 'us', 'United States'],
+        ['Long Island, USA', 'us', 'United States'],
+        ['Hudson Valley, USA', 'us', 'United States'],
+        ['New Jersey, USA', 'us', 'United States'],
+        ['Brooklyn, New York, USA', 'us', 'New York, United States'],
+        ['Washington, D.C., USA', 'us', 'Washington, D.C., United States'],
+        ['Winnipeg, Canada', 'ca', 'Winnipeg, Canada'],
+        ['Rotterdam, Netherlands', 'nl', 'Rotterdam, Netherlands'],
+        ['Stockholm, Sweden', 'se', 'Stockholm, Sweden'],
+        ['Basel, Switzerland', 'ch', 'Basel, Switzerland'],
+        ['Oslo, Norway', 'no', 'Oslo, Norway'],
+        ['France', 'fr', 'France'],
       ];
-      for (const [origin, iso] of validOrigins) {
+      for (const [origin, iso, expectedCanonical] of validOrigins) {
         expect(isOriginCityVerifiedForCountry(origin, iso)).toBe(true);
         const res = verifyOriginCityMatchesCountry(origin, [], 'Test', iso);
         expect(res.wasStripped).toBe(false);
-        expect(res.sanitizedOrigin).toBe(origin);
+        expect(res.sanitizedOrigin).toBe(expectedCanonical);
       }
     });
 

@@ -7,6 +7,7 @@ import {
   normalizeIsoCode,
   sanitizeEntityOrigin,
 } from '../shared/isoCountries';
+import { canonicalizeOriginString } from '../shared/originNormalization';
 
 const toAsciiSpaced = (str: string): string =>
   String(str || '')
@@ -275,7 +276,7 @@ const canonicalCountryNameForSegment = (
 ): string => {
   const partIso = normalizeIsoCode(extractCountrySlug(countryPart));
   if (partIso && ISO_TO_COUNTRY_NAME[partIso]) {
-    return countryPart.length === 2 ? ISO_TO_COUNTRY_NAME[partIso] : countryPart;
+    return ISO_TO_COUNTRY_NAME[partIso];
   }
   const fallbackIso = normalizeIsoCode(expectedIso);
   if (fallbackIso && ISO_TO_COUNTRY_NAME[fallbackIso]) {
@@ -393,7 +394,8 @@ export const verifyOriginCityMatchesCountry = (
     }
   }
 
-  const sanitizedOrigin = verifiedSegments.join(' / ');
+  const verifiedOrigin = verifiedSegments.join(' / ');
+  const sanitizedOrigin = canonicalizeOriginString(verifiedOrigin, expectedIso) || verifiedOrigin;
   const wasStripped = memberStripped || geoStripped;
   const detectedCountries = Array.from(detectedCountriesSet).sort();
 

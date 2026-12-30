@@ -38,6 +38,7 @@ const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const zlib = __importStar(require("zlib"));
 const isoCountries_1 = require("../shared/isoCountries");
+const originNormalization_1 = require("../shared/originNormalization");
 const toAsciiSpaced = (str) => String(str || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -296,7 +297,7 @@ exports.findCountriesForPlace = findCountriesForPlace;
 const canonicalCountryNameForSegment = (countryPart, expectedIso) => {
     const partIso = (0, isoCountries_1.normalizeIsoCode)((0, isoCountries_1.extractCountrySlug)(countryPart));
     if (partIso && isoCountries_1.ISO_TO_COUNTRY_NAME[partIso]) {
-        return countryPart.length === 2 ? isoCountries_1.ISO_TO_COUNTRY_NAME[partIso] : countryPart;
+        return isoCountries_1.ISO_TO_COUNTRY_NAME[partIso];
     }
     const fallbackIso = (0, isoCountries_1.normalizeIsoCode)(expectedIso);
     if (fallbackIso && isoCountries_1.ISO_TO_COUNTRY_NAME[fallbackIso]) {
@@ -383,7 +384,8 @@ const verifyOriginCityMatchesCountry = (rawOrigin, members, artistName, expected
             }
         }
     }
-    const sanitizedOrigin = verifiedSegments.join(' / ');
+    const verifiedOrigin = verifiedSegments.join(' / ');
+    const sanitizedOrigin = (0, originNormalization_1.canonicalizeOriginString)(verifiedOrigin, expectedIso) || verifiedOrigin;
     const wasStripped = memberStripped || geoStripped;
     const detectedCountries = Array.from(detectedCountriesSet).sort();
     let reason;

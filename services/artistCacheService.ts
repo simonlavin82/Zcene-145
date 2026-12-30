@@ -536,6 +536,8 @@ export const normalizeGraphData = (graph: GraphData): GraphData => {
       label = cleanLabelDisplayName(node.label || unprefixedOriginalId, graph.nodes);
     } else if (node.type === 'genre') {
       label = formatGenreDisplayLabel(node.label || unprefixedOriginalId, baseCleanId);
+    } else if (node.type === 'country') {
+      label = String(node.label || unprefixedOriginalId || '').trim();
     } else {
       label = node.label
         ? cleanArtistDisplayName(node.label)
@@ -1019,7 +1021,7 @@ export const writeArtistCacheMany = async (
           return normalizedGraph.nodes.find(n => n.id.toLowerCase() === otherId.toLowerCase());
         })
         .filter(n => n && n.type === 'country')
-        .map(n => n!.label || n!.id);
+        .map(n => n!.origin || n!.countryName || n!.label || n!.id);
 
       const canonicalId = canonicalNode ? normalizeArtistId(canonicalNode.id) : artistId;
       const canonicalName = canonicalNode?.label ?? canonicalNode?.id ?? name;

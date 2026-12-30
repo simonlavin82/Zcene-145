@@ -655,7 +655,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
             icon: 'location_on',
             color: nodeTypeColorMap.country,
             title: 'Origin',
-            description: "Cities, regions, and countries where the music started. Toggle these to uncover local scenes and geographic clusters."
+            description: "Cities and countries where the music started. Whenever 2 or more artists on a board share a city, Origin pins automatically spotlight that local scene (like Bristol, UK or New York, US), while unique cities fall back to their country pin."
         },
         {
             icon: 'event',
@@ -826,7 +826,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Focus &amp; Hover Insights
                                 </h4>
                                 <p className="text-base text-zinc-400 leading-relaxed">
-                                    Hover any Artist or Label to read scene-specific editorial hooks, compact Gravity meters (<strong>Lineage</strong> and <strong>Sound</strong>) on artists, and direct connection bullets without losing your place, or click on desktop to pin the snippet card alongside Deep Cuts. On any artist&apos;s pinned desktop snippet or mobile top snippet sheet, tap the artwork thumbnail to play a 30-second audio preview directly from the map (live-synced with Deep Cuts, Selected Works, and the Floating Audio Pill, with zero background fetches until tapped). Hover or click Genre, Origin, or Founded nodes to pin a cross-scene spotlight on the map (press Esc or click empty map space to clear) without disturbing your active Deep Cut.
+                                    Hover any Artist or Label to read scene-specific editorial hooks, compact Gravity meters (<strong>Lineage</strong> and <strong>Sound</strong>) on artists, and direct connection bullets without losing your place, or click on desktop to pin the snippet card alongside Deep Cuts. On any artist&apos;s pinned desktop snippet or mobile top snippet sheet, tap the artwork thumbnail to play a 30-second audio preview directly from the map (live-synced with Deep Cuts, Selected Works, and the Floating Audio Pill, with zero background fetches until tapped). Hover or click Genre, Origin (including promoted shared-city pins like <strong>Bristol, UK</strong> displaying full <strong>Bristol, United Kingdom</strong> in tooltips), or Founded nodes to pin a cross-scene spotlight on the map (press Esc or click empty map space to clear) without disturbing your active Deep Cut.
                                 </p>
                             </div>
                             <div className="space-y-4">

@@ -818,6 +818,23 @@ const filterGraphByDiscoveryFilters = (data: GraphData, filters: DiscoveryFilter
   const artistToOrigins = new Map<string, Set<string>>();
   const nodeMap = new Map(data.nodes.map(n => [n.id, n]));
 
+  const addOriginToken = (artistKey: string, rawOriginVal?: string | null) => {
+    if (!rawOriginVal) return;
+    const trimmed = String(rawOriginVal).trim();
+    if (!trimmed) return;
+    if (!artistToOrigins.has(artistKey)) artistToOrigins.set(artistKey, new Set());
+    const bucket = artistToOrigins.get(artistKey)!;
+    bucket.add(trimmed.toLowerCase());
+    const iso = extractCountrySlug(trimmed);
+    if (iso && iso !== 'global') bucket.add(iso);
+  };
+
+  data.nodes.forEach(node => {
+    if (node.type === 'artist' && node.origin) {
+      addOriginToken(node.id.toLowerCase(), node.origin);
+    }
+  });
+
   data.links.forEach(link => {
     const sourceId = typeof link.source === 'string' ? link.source : (link.source as Node).id;
     const targetId = typeof link.target === 'string' ? link.target : (link.target as Node).id;
@@ -830,23 +847,21 @@ const filterGraphByDiscoveryFilters = (data: GraphData, filters: DiscoveryFilter
         const year = parseInt(targetNode.id);
         if (!isNaN(year)) artistToYear.set(sourceId.toLowerCase(), year);
       } else if (targetNode?.type === 'country') {
-        if (!artistToOrigins.has(sourceId.toLowerCase())) artistToOrigins.set(sourceId.toLowerCase(), new Set());
-        artistToOrigins.get(sourceId.toLowerCase())!.add(targetNode.id.toLowerCase());
+        addOriginToken(sourceId.toLowerCase(), targetNode.origin || targetNode.countryName || targetNode.label || targetNode.id);
       }
     } else if (targetNode?.type === 'artist') {
       if (sourceNode?.type === 'founded') {
         const year = parseInt(sourceNode.id);
         if (!isNaN(year)) artistToYear.set(targetId.toLowerCase(), year);
       } else if (sourceNode?.type === 'country') {
-        if (!artistToOrigins.has(targetId.toLowerCase())) artistToOrigins.set(targetId.toLowerCase(), new Set());
-        artistToOrigins.get(targetId.toLowerCase())!.add(sourceNode.id.toLowerCase());
+        addOriginToken(targetId.toLowerCase(), sourceNode.origin || sourceNode.countryName || sourceNode.label || sourceNode.id);
       }
     }
   });
 
   data.nodes.forEach(node => {
     if (node.type === 'artist' && !seedArtistIds.has(node.id.toLowerCase())) {
-      // Level 2 Year Filter (Min Year — inclusive bound)
+      // Level 2 Year Filter (Min Year - inclusive bound)
       if (filters.foundedAfter) {
         const threshold = Number(filters.foundedAfter);
         const year = artistToYear.get(node.id.toLowerCase());
@@ -856,7 +871,7 @@ const filterGraphByDiscoveryFilters = (data: GraphData, filters: DiscoveryFilter
         }
       }
 
-      // Level 2 Year Filter (Max Year — inclusive bound)
+      // Level 2 Year Filter (Max Year - inclusive bound)
       if (filters.foundedBefore) {
         const maxThreshold = Number(filters.foundedBefore);
         const year = artistToYear.get(node.id.toLowerCase());
@@ -869,12 +884,13 @@ const filterGraphByDiscoveryFilters = (data: GraphData, filters: DiscoveryFilter
       // Note (Rule 41): Level 3 includeGenres and anchorLabels are Soft Scene Gravity pulls,
       // NOT hard deletion gates. Only Level 2 Origin and Era bounds prune non-seed nodes.
 
-      // Level 2 Origin Include Filter
+      // Level 2 Origin Include Filter (ISO-canonical so promoted City pins match parent Country)
       if (filters.includeOrigins && filters.includeOrigins.length > 0) {
         const origins = artistToOrigins.get(node.id.toLowerCase());
-        const allowed = filters.includeOrigins.map(o => o.toLowerCase());
+        const allowed = filters.includeOrigins.map(o => o.toLowerCase().trim());
+        const allowedIsos = filters.includeOrigins.map(o => extractCountrySlug(o)).filter(s => s && s !== 'global');
         if (origins) {
-          const hasAllowed = Array.from(origins).some(o => allowed.includes(o));
+          const hasAllowed = Array.from(origins).some(o => allowed.includes(o) || allowedIsos.includes(o));
           if (!hasAllowed) {
             nodesToRemove.add(node.id);
             return;
@@ -882,12 +898,13 @@ const filterGraphByDiscoveryFilters = (data: GraphData, filters: DiscoveryFilter
         }
       }
 
-      // Level 2 Origin Exclude Filter
+      // Level 2 Origin Exclude Filter (ISO-canonical so promoted City pins match parent Country)
       if (filters.excludeOrigins && filters.excludeOrigins.length > 0) {
         const origins = artistToOrigins.get(node.id.toLowerCase());
-        const forbidden = filters.excludeOrigins.map(o => o.toLowerCase());
+        const forbidden = filters.excludeOrigins.map(o => o.toLowerCase().trim());
+        const forbiddenIsos = filters.excludeOrigins.map(o => extractCountrySlug(o)).filter(s => s && s !== 'global');
         if (origins) {
-          const hasForbidden = Array.from(origins).some(o => forbidden.includes(o));
+          const hasForbidden = Array.from(origins).some(o => forbidden.includes(o) || forbiddenIsos.includes(o));
           if (hasForbidden) {
             nodesToRemove.add(node.id);
             return;
@@ -2162,7 +2179,7 @@ const App: React.FC = () => {
               try {
                 const parsed = JSON.parse(data.graphData);
                 const nodes = parsed.nodes || [];
-                const countries = nodes.filter((n: any) => n.type === 'country').map((n: any) => n.label || n.id);
+                const countries = nodes.filter((n: any) => n.type === 'country').map((n: any) => n.origin || n.countryName || n.label || n.id);
                 originVal = countries.join(', ');
                 const genres = nodes.filter((n: any) => n.type === 'genre').map((n: any) => n.label || n.id);
                 genreVal = genres.join(', ');
@@ -2170,17 +2187,31 @@ const App: React.FC = () => {
             }
             
             const normOrigin = originVal.toLowerCase().trim();
+            const originIsos = new Set(
+              originVal
+                .split(/[,/]+/)
+                .map(part => extractCountrySlug(part))
+                .filter(iso => iso && iso !== 'global')
+            );
             const normGenre = genreVal.toLowerCase().trim();
             let satisfiesFilters = true;
 
             if (filters.includeOrigins && filters.includeOrigins.length > 0) {
               const allowed = filters.includeOrigins.map(o => o.toLowerCase().trim());
-              const matchesOrigin = allowed.some(o => normOrigin.includes(o) || o.includes(normOrigin));
+              const matchesOrigin = allowed.some(o => {
+                const oIso = extractCountrySlug(o);
+                if (oIso && oIso !== 'global' && originIsos.has(oIso)) return true;
+                return normOrigin.includes(o) || o.includes(normOrigin);
+              });
               if (!matchesOrigin) satisfiesFilters = false;
             }
             if (filters.excludeOrigins && filters.excludeOrigins.length > 0) {
               const forbidden = filters.excludeOrigins.map(o => o.toLowerCase().trim());
-              const matchesOrigin = forbidden.some(o => normOrigin.includes(o) || o.includes(normOrigin));
+              const matchesOrigin = forbidden.some(o => {
+                const oIso = extractCountrySlug(o);
+                if (oIso && oIso !== 'global' && originIsos.has(oIso)) return true;
+                return normOrigin.includes(o) || o.includes(normOrigin);
+              });
               if (matchesOrigin) satisfiesFilters = false;
             }
             if (filters.includeGenres && filters.includeGenres.length > 0) {
@@ -5642,7 +5673,7 @@ const App: React.FC = () => {
           return graphData.nodes.find((no: any) => stripSceneNamespace(no.canonicalId || no.id).toLowerCase() === otherId.toLowerCase());
         })
         .filter((no: any) => no && no.type === 'country')
-        .map((no: any) => no.label || stripSceneNamespace(no.canonicalId || no.id));
+        .map((no: any) => no.origin || no.countryName || no.label || stripSceneNamespace(no.canonicalId || no.id));
         
       if (node.type !== 'label' && connectedCountries.length > 0) {
         const countryNorm = extractCountrySlug(connectedCountries[0]);
@@ -8524,15 +8555,24 @@ const App: React.FC = () => {
                 let parsedData = parseDetailsCacheSafely(entry.detailsCache);
                 const originVal = parsedData?.details?.origin || parsedData?.origin || parsedData?.location || parsedData?.country || "";
                 const normOrigin = originVal.toLowerCase().trim();
+                const originIso = extractCountrySlug(originVal);
                 let isOriginMismatched = false;
                 if (activeDiscoveryFilters.includeOrigins && activeDiscoveryFilters.includeOrigins.length > 0) {
                   isOriginMismatched = !activeDiscoveryFilters.includeOrigins.some(c => {
+                    const cIso = extractCountrySlug(c);
+                    if (cIso && cIso !== 'global' && originIso && originIso !== 'global') {
+                      return cIso === originIso;
+                    }
                     const normC = c.toLowerCase().trim();
                     return normOrigin.includes(normC) || normC.includes(normOrigin);
                   });
                 }
                 if (activeDiscoveryFilters.excludeOrigins && activeDiscoveryFilters.excludeOrigins.length > 0) {
                   const isExcluded = activeDiscoveryFilters.excludeOrigins.some(c => {
+                    const cIso = extractCountrySlug(c);
+                    if (cIso && cIso !== 'global' && originIso && originIso !== 'global') {
+                      return cIso === originIso;
+                    }
                     const normC = c.toLowerCase().trim();
                     return normOrigin.includes(normC) || normC.includes(normOrigin);
                   });
@@ -9529,11 +9569,14 @@ const App: React.FC = () => {
                 return merged.nodes.find((no: any) => no.id.toLowerCase() === otherId.toLowerCase());
               })
               .filter((no: any) => no && no.type === 'country')
-              .map((no: any) => no.label || no.id);
+              .map((no: any) => no.origin || no.countryName || no.label || no.id);
 
             const cachedOrigin = cachedDetails?.details?.origin || (cachedDetails as any)?.origin || '';
             const hasMismatch = connectedCountries.length > 0 && 
               !connectedCountries.some((c: string) => {
+                const cIso = extractCountrySlug(c);
+                const oIso = extractCountrySlug(cachedOrigin);
+                if (cIso && cIso !== 'global' && oIso && oIso !== 'global') return cIso === oIso;
                 const normC = c.toLowerCase().trim();
                 const normO = cachedOrigin.toLowerCase().trim();
                 return normO.includes(normC) || normC.includes(normO);
@@ -10109,11 +10152,14 @@ const App: React.FC = () => {
             return final.nodes.find((no: any) => no.id.toLowerCase() === otherId.toLowerCase());
           })
           .filter((no: any) => no && no.type === 'country')
-          .map((no: any) => no.label || no.id);
+          .map((no: any) => no.origin || no.countryName || no.label || no.id);
 
         const cachedOrigin = cachedDetails?.details?.origin || (cachedDetails as any)?.origin || '';
         const hasMismatch = connectedCountries.length > 0 && 
           !connectedCountries.some((c: string) => {
+            const cIso = extractCountrySlug(c);
+            const oIso = extractCountrySlug(cachedOrigin);
+            if (cIso && cIso !== 'global' && oIso && oIso !== 'global') return cIso === oIso;
             const normC = c.toLowerCase().trim();
             const normO = cachedOrigin.toLowerCase().trim();
             return normO.includes(normC) || normC.includes(normO);
@@ -10724,7 +10770,7 @@ const App: React.FC = () => {
           return nodes.find((no: any) => no.id.toLowerCase() === otherId.toLowerCase() || stripSceneNamespace(no.canonicalId || no.id).toLowerCase() === stripSceneNamespace(otherId).toLowerCase());
         })
         .filter((no: any) => no && no.type === 'country')
-        .map((no: any) => no.label || stripSceneNamespace(no.canonicalId || no.id));
+        .map((no: any) => no.origin || no.countryName || no.label || stripSceneNamespace(no.canonicalId || no.id));
 
       let cacheId = n.type === 'label' ? simpleId : (canonicalizeEntitySlugWithCountry(simpleId) || simpleId);
       if (n.type !== 'label' && connectedCountries.length > 0) {
@@ -13528,7 +13574,7 @@ const App: React.FC = () => {
               return graphData.nodes.find((no: any) => no.id.toLowerCase() === otherId.toLowerCase());
             })
             .filter((no: any) => no && no.type === 'country')
-            .map((no: any) => no.label || no.id);
+            .map((no: any) => no.origin || no.countryName || no.label || no.id);
             
           if (connectedCountries.length > 0) {
             const countryNorm = extractCountrySlug(connectedCountries[0]);
@@ -13542,6 +13588,9 @@ const App: React.FC = () => {
         let isSimpleKeyMismatched = false;
         if (simpleDetails && connectedCountries.length > 0) {
           isSimpleKeyMismatched = !connectedCountries.some((c: string) => {
+            const cIso = extractCountrySlug(c);
+            const oIso = extractCountrySlug(simpleOrigin);
+            if (cIso && cIso !== 'global' && oIso && oIso !== 'global') return cIso === oIso;
             const normC = c.toLowerCase().trim();
             const normO = simpleOrigin.toLowerCase().trim();
             return normO.includes(normC) || normC.includes(normO);
@@ -13554,6 +13603,9 @@ const App: React.FC = () => {
         let isSelectedMismatched = false;
         if (isSelected && selectedNode && connectedCountries.length > 0) {
           isSelectedMismatched = !connectedCountries.some((c: string) => {
+            const cIso = extractCountrySlug(c);
+            const oIso = extractCountrySlug(selectedOrigin);
+            if (cIso && cIso !== 'global' && oIso && oIso !== 'global') return cIso === oIso;
             const normC = c.toLowerCase().trim();
             const normO = selectedOrigin.toLowerCase().trim();
             return normO.includes(normC) || normC.includes(normO);
@@ -13618,7 +13670,7 @@ const App: React.FC = () => {
               return graphData.nodes.find((no: any) => no.id.toLowerCase() === otherId.toLowerCase());
             })
             .filter((no: any) => no && no.type === 'country')
-            .map((no: any) => no.label || no.id);
+            .map((no: any) => no.origin || no.countryName || no.label || no.id);
 
           let disambiguatedCacheId = simpleId;
           if (connectedCountries.length > 0) {

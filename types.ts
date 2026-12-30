@@ -24,6 +24,10 @@ export interface Node {
   type: 'artist' | 'genre' | 'label' | 'country' | 'founded';
   group: number;
   origin?: string;
+  originGranularity?: 'city' | 'country';
+  countryIso?: string;
+  countryName?: string;
+  cityKey?: string;
   isLoading?: boolean;
   isPending?: boolean;
   isSeed?: boolean;

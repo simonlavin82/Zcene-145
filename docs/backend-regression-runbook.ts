@@ -1,15 +1,15 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 62 test suites (1443 unit/integration tests; backend subset: 17 suites, 377 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 62 test suites (1441 unit/integration tests; backend subset: 18 suites, 386 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (62 test files, 1443 offline deterministic tests)
+# Run entire full-stack regression test suite (62 test files, 1441 offline deterministic tests)
 npm test
 
-# Run Cloud Functions backend regression suite (17 test files, 377 offline tests)
+# Run Cloud Functions backend regression suite (18 test files, 386 offline tests)
 cd functions && npm test
 
 # Run backend pipeline tests
@@ -300,6 +300,10 @@ npx vitest --ui
 
 28. **4-Way Audio Preview Sync & Lazy-on-Tap Map Snippet / Hero Overlays (\`tests/v40-itunes-preview.test.tsx\`, \`tests/v48-contextual-labels-genres-metadata-arcs.test.tsx\`, \`tests/v50-zine-audio-and-floating-pill.test.tsx\`):**
     *   *Assertion (Zero Mount/Hover Fetches, Reactive \`no preview\` Broadcast & Event Isolation):* Validates shared \`resolveHeroPreviewTarget\`, \`GlobalAudioController\` \`loadingPreview\` tokens (\`beginPreviewLoading\` / \`endPreviewLoading\`), and reactive \`subscribePreviewCacheUpdates\` synchronizing playing, pausing, loading, countdowns, and confirmed unavailable states across Map Snippet thumbnails (desktop pinned and mobile top sheet; transient hover stays \`pointer-events-none\`), Deep Cuts Hero artwork, matching Selected Works rows, and \`FloatingAudioPill\`. Confirms dimmed slash-circle badges with zero \`"No preview"\` text on Hero and Map Snippet (alongside \`"No preview"\` on Selected Works), non-artist snippet exclusion, mobile \`onTouchStart\` / \`onClick\` propagation isolation, lazy-on-tap fetching on both Hero and Map Snippet, and zero Firestore writes on \`/z/:id\` shared views.
+
+29. **Canonical \`City, Country\` Origin Standardization & Conditional 2+ Shared-City Promotion (\`v50.12\`, \`functions/tests/originCanonicalizationAndCityPromotion.test.ts\`, \`tests/v50_12-canonical-origin-and-city-promotion.test.tsx\`):**
+    *   *Assertion (Shared Normalizer, GeoNames Verification, Pre-Flight & Overarching Zine Parity):* Validates \`shared/originNormalization.ts\` (\`parseCanonicalOrigin\`, \`canonicalizeOriginString\`, \`buildCityOriginNodeId\`, \`formatCityCanvasLabel\` mapping \`gb -> UK\` and uppercase ISO-2 elsewhere, \`isCityOriginNode\`, \`CITY_ALIAS_MAP_BY_ISO\` metro/borough/exonym folding including \`Washington, D.C.\` comma guard, and \`NON_CITY_REGIONS_BY_ISO\` state/county/constituent-nation folding), \`originGeoVerifier.ts\` preserving raw GeoNames verification before canonical formatting, \`validateSeedOriginBackend\` / \`validateSeedOriginCallable\` canonicalization, and \`generateOverarchingZineBackend\` passing canonical \`origin\` on \`validEntities\` without map-UI promoted-city flags.
+    *   *Assertion (Option 1 Conditional 2+ City Promotion, Metadata Lens Isolation, Discovery Filters, Markers & Gravity Invariance):* Validates \`applyConditionalCityOriginPromotion\` inside \`buildCompositeCanvasGraph\` (single-scene and cross-scene 2+ unique canonical artists promoting \`origin-city-{iso}-{slug}\` with compact \`City, CC\` canvas labels and full \`City, Country\` hover tooltips, Option 1 Country-edge replacement, degree-0 Country pruning, duplicate-artist anti-inflation, \`boston-us\` band collision protection, \`Athens, US\` vs \`Athens, GR\` homonym isolation, \`canonicalizeAndPruneSceneGraph\` + \`normalizeGraphData\` preservation, Coordinate Memory stability, and duplicate-dimming cascade), \`getMetadataMatchKey\` separation (\`city:us:new-york\` vs \`us\`), ISO-canonical client Discovery Filters across \`App.tsx\`, \`DetailsPanel.tsx\` \`parseCanonicalOrigin\` Add-to-Markers extraction, \`shared/markerAnnotation.ts\` metro-alias parity (preserving constituent-nation specificity guards), and 100% Gravity \`computeLineageProximity\` invariance.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 

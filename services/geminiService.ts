@@ -961,7 +961,7 @@ const generateMockNodeDetails = (node: Node): NodeDetails => {
     members: members[norm] || defaultMembers,
     details: {
       genre: isGaye ? 'Soul / R&B' : 'Hardcore Punk',
-      origin: isGaye ? 'Washington, D.C., USA' : 'California, USA',
+      origin: isGaye ? 'Washington, D.C., United States' : 'United States',
       founded: isGaye ? '1959' : '2015',
       artist: isGaye ? 'Marvin Gaye' : capitalizedName
     },
