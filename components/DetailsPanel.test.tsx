@@ -2,7 +2,7 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { NodeDetailsCard, DetailsPanel, resolveHeroPreviewTarget, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote } from './DetailsPanel';
+import { NodeDetailsCard, DetailsPanel, resolveHeroPreviewTarget, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote, resolveDeepCutSwipeAxis, evaluateDeepCutSwipeCommit } from './DetailsPanel';
 import { audioController, stopGlobalAudio, AudioPreviewPlayer, AlbumAudioPreviewButton } from './AudioPreviewPlayer';
 import GraphPage from './GraphPage';
 import Header from './Header';
@@ -9832,6 +9832,329 @@ describe('DetailsPanel', () => {
                 expect(mobileSaveBtn).toHaveTextContent('Sign in to edit');
                 fireEvent.click(mobileSaveBtn);
                 expect(onAuthRequest).toHaveBeenCalledTimes(2);
+            });
+        });
+
+        describe('Deep Cuts mobile touch swipe axis-locking & scroll hardening', () => {
+            const makeSwipeNodes = () => ([
+                { id: 'artist-alpha-us', canonicalId: 'artist-alpha-us', type: 'artist', label: 'Alpha' },
+                { id: 'artist-beta-us', canonicalId: 'artist-beta-us', type: 'artist', label: 'Beta' },
+                { id: 'artist-gamma-us', canonicalId: 'artist-gamma-us', type: 'artist', label: 'Gamma' },
+            ] as unknown as Node[]);
+
+            const makeSwipeDetailsCache = () => {
+                const map = new Map<string, NodeDetails>();
+                const summary = 'Detailed biography text for swipe hardening regression testing with enough characters to be considered rich data in Deep Cuts panel mode.';
+                for (const [id, name] of [
+                    ['artist-alpha-us', 'Alpha'],
+                    ['artist-beta-us', 'Beta'],
+                    ['artist-gamma-us', 'Gamma'],
+                ] as const) {
+                    map.set(id, {
+                        summary,
+                        imageUrl: `https://example.com/${id}.jpg`,
+                        details: { artist: name, genre: 'Post-Punk', origin: 'US', founded: '1990' },
+                        links: [],
+                        discography: [],
+                    } as unknown as NodeDetails);
+                }
+                return map;
+            };
+
+            const renderSwipePanel = (overrides: Partial<React.ComponentProps<typeof DetailsPanel>> = {}) => {
+                const nodes = makeSwipeNodes();
+                const onNodeClick = vi.fn();
+                const props: React.ComponentProps<typeof DetailsPanel> = {
+                    selectedNode: nodes[1],
+                    activeNodes: nodes,
+                    detailsCache: makeSwipeDetailsCache(),
+                    onUpdateDetailsCache: vi.fn(),
+                    loadingNodeIds: new Set<string>(),
+                    onTogglePinNode: vi.fn(),
+                    pinnedNodes: new Set<string>(),
+                    onRefreshNode: vi.fn(),
+                    error: null,
+                    graphData: { nodes, links: [] } as any,
+                    libraryArtists: [],
+                    seedArtists: ['Alpha'],
+                    onAddArtist: vi.fn(),
+                    isCollapsed: false,
+                    onToggleCollapse: vi.fn(),
+                    isSmallScreen: true,
+                    activeMobileTab: 'details',
+                    onNodeClick,
+                    onNavigate: vi.fn(),
+                    isGlobalLoading: false,
+                    onCancelGlobalLoading: vi.fn(),
+                    unreadCount: 0,
+                    isMagazineViewOpen: false,
+                    onMagazineViewToggle: vi.fn(),
+                    chatHistories: new Map<string, ChatMessage[]>(),
+                    onUpdateChatHistories: vi.fn(),
+                    isActive: true,
+                    onAddToStack: vi.fn(),
+                    ...overrides,
+                };
+                const result = render(<DetailsPanel {...props} />);
+                const scrollContainer = result.container.querySelector('#magazine-scroll-container') as HTMLElement;
+                const activeCard = result.container.querySelector('#magazine-card-artist-beta-us') as HTMLElement;
+                const cardScrollEl = activeCard?.querySelector('.overflow-y-auto') as HTMLElement | null;
+                return { ...result, nodes, onNodeClick, scrollContainer, activeCard, cardScrollEl, props };
+            };
+
+            const t = (clientX: number, clientY: number, identifier = 0) => ({ clientX, clientY, identifier });
+
+            it('supports intentional left/right swipes, fast horizontal flicks, and clientX === 0 start/end coordinates', () => {
+                let fakeNow = 1000;
+                const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => fakeNow);
+                try {
+                    const { onNodeClick, scrollContainer, nodes, rerender, props } = renderSwipePanel();
+
+                    // Pure helper checks
+                    expect(resolveDeepCutSwipeAxis('pending', -20, 4)).toBe('x');
+                    expect(evaluateDeepCutSwipeCommit({ axis: 'x', dx: -80, dy: 10, elapsedMs: 300, hasVerticalScrollDelta: false })).toBe('next');
+                    expect(evaluateDeepCutSwipeCommit({ axis: 'x', dx: 44, dy: 4, elapsedMs: 120, hasVerticalScrollDelta: false })).toBe('prev');
+
+                    // Intentional left swipe -> next (Gamma)
+                    fakeNow = 1000;
+                    fireEvent.touchStart(scrollContainer, { touches: [t(260, 200)] });
+                    fakeNow = 1120;
+                    fireEvent.touchMove(scrollContainer, { touches: [t(220, 205)] });
+                    fakeNow = 1320;
+                    fireEvent.touchEnd(scrollContainer, { changedTouches: [t(180, 210)] });
+                    expect(onNodeClick).toHaveBeenCalledTimes(1);
+                    expect(onNodeClick).toHaveBeenLastCalledWith(nodes[2], true);
+
+                    // Reset selectedNode back to Beta for right swipe
+                    onNodeClick.mockClear();
+                    rerender(<DetailsPanel {...props} selectedNode={nodes[1]} />);
+
+                    // Intentional right swipe -> prev (Alpha)
+                    fakeNow = 2000;
+                    fireEvent.touchStart(scrollContainer, { touches: [t(120, 200)] });
+                    fakeNow = 2120;
+                    fireEvent.touchMove(scrollContainer, { touches: [t(160, 194)] });
+                    fakeNow = 2320;
+                    fireEvent.touchEnd(scrollContainer, { changedTouches: [t(200, 188)] });
+                    expect(onNodeClick).toHaveBeenCalledTimes(1);
+                    expect(onNodeClick).toHaveBeenLastCalledWith(nodes[0], true);
+
+                    // Fast crisp horizontal flick (|dx| = 44 < 56, elapsed = 110ms) -> next (Gamma)
+                    onNodeClick.mockClear();
+                    rerender(<DetailsPanel {...props} selectedNode={nodes[1]} />);
+                    fakeNow = 3000;
+                    fireEvent.touchStart(scrollContainer, { touches: [t(220, 200)] });
+                    fakeNow = 3050;
+                    fireEvent.touchMove(scrollContainer, { touches: [t(195, 201)] });
+                    fakeNow = 3110;
+                    fireEvent.touchEnd(scrollContainer, { changedTouches: [t(176, 204)] });
+                    expect(onNodeClick).toHaveBeenCalledTimes(1);
+                    expect(onNodeClick).toHaveBeenLastCalledWith(nodes[2], true);
+
+                    // Starting at clientX === 0 (right swipe -> prev)
+                    onNodeClick.mockClear();
+                    rerender(<DetailsPanel {...props} selectedNode={nodes[1]} />);
+                    fakeNow = 4000;
+                    fireEvent.touchStart(scrollContainer, { touches: [t(0, 200)] });
+                    fakeNow = 4150;
+                    fireEvent.touchMove(scrollContainer, { touches: [t(40, 202)] });
+                    fakeNow = 4320;
+                    fireEvent.touchEnd(scrollContainer, { changedTouches: [t(75, 204)] });
+                    expect(onNodeClick).toHaveBeenCalledTimes(1);
+                    expect(onNodeClick).toHaveBeenLastCalledWith(nodes[0], true);
+
+                    // Ending at clientX === 0 (left swipe -> next)
+                    onNodeClick.mockClear();
+                    rerender(<DetailsPanel {...props} selectedNode={nodes[1]} />);
+                    fakeNow = 5000;
+                    fireEvent.touchStart(scrollContainer, { touches: [t(80, 200)] });
+                    fakeNow = 5150;
+                    fireEvent.touchMove(scrollContainer, { touches: [t(35, 202)] });
+                    fakeNow = 5320;
+                    fireEvent.touchEnd(scrollContainer, { changedTouches: [t(0, 204)] });
+                    expect(onNodeClick).toHaveBeenCalledTimes(1);
+                    expect(onNodeClick).toHaveBeenLastCalledWith(nodes[2], true);
+                } finally {
+                    nowSpy.mockRestore();
+                }
+            });
+
+            it('locks fast vertical flicks with curved thumb arc to y and does not paginate (scrolled or at scrollTop === 0)', () => {
+                const { onNodeClick, cardScrollEl } = renderSwipePanel();
+                expect(cardScrollEl).toBeTruthy();
+
+                // Pure helper check: early y movement locks permanently
+                expect(resolveDeepCutSwipeAxis('pending', 4, -20)).toBe('y');
+                expect(resolveDeepCutSwipeAxis('y', 120, -20)).toBe('y');
+                expect(evaluateDeepCutSwipeCommit({ axis: 'y', dx: 70, dy: -360, elapsedMs: 180, hasVerticalScrollDelta: false })).toBeNull();
+
+                // At scrollTop === 0, curved vertical thumb flick (|dy| = 360, |dx| = 70)
+                cardScrollEl!.scrollTop = 0;
+                fireEvent.touchStart(cardScrollEl!, { touches: [t(200, 500)] });
+                fireEvent.touchMove(cardScrollEl!, { touches: [t(204, 480)] });
+                fireEvent.touchMove(cardScrollEl!, { touches: [t(265, 160)] });
+                fireEvent.touchEnd(cardScrollEl!, { changedTouches: [t(270, 140)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+
+                // Already scrolled mid-card, curved vertical thumb flick back up
+                cardScrollEl!.scrollTop = 320;
+                fireEvent.touchStart(cardScrollEl!, { touches: [t(220, 160)] });
+                fireEvent.touchMove(cardScrollEl!, { touches: [t(214, 184)] });
+                fireEvent.touchMove(cardScrollEl!, { touches: [t(152, 490)] });
+                fireEvent.touchEnd(cardScrollEl!, { changedTouches: [t(150, 520)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+            });
+
+            it('aborts swipe when card container or nested vertically scrollable ancestor scrollTop shifts by > 2px', () => {
+                const { onNodeClick, cardScrollEl } = renderSwipePanel();
+                expect(cardScrollEl).toBeTruthy();
+
+                // Scenario 1: outer card scroll container shifts during touchmove
+                cardScrollEl!.scrollTop = 40;
+                fireEvent.touchStart(cardScrollEl!, { touches: [t(260, 200)] });
+                cardScrollEl!.scrollTop = 45;
+                fireEvent.touchMove(cardScrollEl!, { touches: [t(180, 202)] });
+                fireEvent.touchEnd(cardScrollEl!, { changedTouches: [t(170, 202)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+
+                // Scenario 2: nested vertically scrollable ancestor (e.g., Q&A chat scroller) shifts before touchend
+                const nestedScroller = document.createElement('div');
+                nestedScroller.className = 'overflow-y-auto';
+                nestedScroller.style.overflowY = 'auto';
+                nestedScroller.scrollTop = 10;
+                const nestedChild = document.createElement('div');
+                nestedScroller.appendChild(nestedChild);
+                cardScrollEl!.appendChild(nestedScroller);
+
+                fireEvent.touchStart(nestedChild, { touches: [t(260, 200)] });
+                fireEvent.touchMove(nestedChild, { touches: [t(180, 202)] });
+                nestedScroller.scrollTop = 16;
+                fireEvent.touchEnd(nestedChild, { changedTouches: [t(170, 202)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+
+                // Scenario 3: nested child is stationary, outer ancestor shifts (scroll chaining)
+                cardScrollEl!.scrollTop = 100;
+                nestedScroller.scrollTop = 16;
+                fireEvent.touchStart(nestedChild, { touches: [t(260, 200)] });
+                cardScrollEl!.scrollTop = 108;
+                fireEvent.touchMove(nestedChild, { touches: [t(180, 202)] });
+                fireEvent.touchEnd(nestedChild, { changedTouches: [t(170, 202)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+
+                nestedScroller.remove();
+            });
+
+            it('cancels multi-touch/pinch gestures and clears gesture state on touchCancel', () => {
+                const { onNodeClick, scrollContainer } = renderSwipePanel();
+
+                // Multi-touch on touchStart
+                fireEvent.touchStart(scrollContainer, { touches: [t(260, 200, 0), t(120, 200, 1)] });
+                fireEvent.touchMove(scrollContainer, { touches: [t(150, 200, 0)] });
+                fireEvent.touchEnd(scrollContainer, { changedTouches: [t(150, 200, 0)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+
+                // Second finger added during touchMove
+                fireEvent.touchStart(scrollContainer, { touches: [t(260, 200, 0)] });
+                fireEvent.touchMove(scrollContainer, { touches: [t(200, 200, 0), t(140, 220, 1)] });
+                fireEvent.touchMove(scrollContainer, { touches: [t(160, 200, 0)] });
+                fireEvent.touchEnd(scrollContainer, { changedTouches: [t(160, 200, 0)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+
+                // touchCancel clears gesture so a trailing touchEnd cannot misfire
+                fireEvent.touchStart(scrollContainer, { touches: [t(260, 200, 0)] });
+                fireEvent.touchMove(scrollContainer, { touches: [t(170, 202, 0)] });
+                fireEvent.touchCancel(scrollContainer);
+                fireEvent.touchEnd(scrollContainer, { changedTouches: [t(160, 202, 0)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+            });
+
+            it('excludes touches starting on Q&A textarea, input/slider controls, and horizontally scrollable descendants', () => {
+                const { onNodeClick, activeCard, cardScrollEl } = renderSwipePanel();
+
+                // Q&A Deep Web textarea (if rendered or injected inside active card)
+                const textarea = document.createElement('textarea');
+                activeCard.appendChild(textarea);
+                fireEvent.touchStart(textarea, { touches: [t(260, 200)] });
+                fireEvent.touchMove(textarea, { touches: [t(160, 200)] });
+                fireEvent.touchEnd(textarea, { changedTouches: [t(150, 200)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+                textarea.remove();
+
+                // Input and slider controls
+                const input = document.createElement('input');
+                activeCard.appendChild(input);
+                fireEvent.touchStart(input, { touches: [t(260, 200)] });
+                fireEvent.touchMove(input, { touches: [t(160, 200)] });
+                fireEvent.touchEnd(input, { changedTouches: [t(150, 200)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+                input.remove();
+
+                const slider = document.createElement('div');
+                slider.setAttribute('role', 'slider');
+                activeCard.appendChild(slider);
+                fireEvent.touchStart(slider, { touches: [t(260, 200)] });
+                fireEvent.touchMove(slider, { touches: [t(160, 200)] });
+                fireEvent.touchEnd(slider, { changedTouches: [t(150, 200)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+                slider.remove();
+
+                // Horizontally scrollable descendant (scrollWidth > clientWidth)
+                const hScroller = document.createElement('div');
+                hScroller.className = 'overflow-x-auto';
+                hScroller.style.overflowX = 'auto';
+                Object.defineProperty(hScroller, 'scrollWidth', { value: 600, configurable: true });
+                Object.defineProperty(hScroller, 'clientWidth', { value: 300, configurable: true });
+                const hChild = document.createElement('span');
+                hScroller.appendChild(hChild);
+                (cardScrollEl || activeCard).appendChild(hScroller);
+
+                fireEvent.touchStart(hChild, { touches: [t(260, 200)] });
+                fireEvent.touchMove(hChild, { touches: [t(160, 200)] });
+                fireEvent.touchEnd(hChild, { changedTouches: [t(150, 200)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+                hScroller.remove();
+            });
+
+            it('ignores touches from React-portaled overlays, inactive mobile tabs, and Zine view', () => {
+                // 1. React-portaled overlay target (outside #magazine-scroll-container DOM)
+                const { onNodeClick, scrollContainer, rerender, props } = renderSwipePanel();
+                const portalEl = document.createElement('div');
+                document.body.appendChild(portalEl);
+                try {
+                    const startEvt = new Event('touchstart', { bubbles: true });
+                    Object.defineProperty(startEvt, 'target', { value: portalEl });
+                    Object.defineProperty(startEvt, 'touches', { value: [t(260, 200)] });
+                    scrollContainer.dispatchEvent(startEvt);
+                    fireEvent.touchMove(scrollContainer, { touches: [t(160, 200)] });
+                    fireEvent.touchEnd(scrollContainer, { changedTouches: [t(150, 200)] });
+                    expect(onNodeClick).not.toHaveBeenCalled();
+                } finally {
+                    portalEl.remove();
+                }
+
+                // 2. Inactive mobile tab (spiderweb)
+                rerender(<DetailsPanel {...props} activeMobileTab="spiderweb" />);
+                fireEvent.touchStart(scrollContainer, { touches: [t(260, 200)] });
+                fireEvent.touchMove(scrollContainer, { touches: [t(160, 200)] });
+                fireEvent.touchEnd(scrollContainer, { changedTouches: [t(150, 200)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+
+                // 3. Zine view open
+                rerender(<DetailsPanel {...props} activeMobileTab="details" isMagazineViewOpen={true} />);
+                fireEvent.touchStart(scrollContainer, { touches: [t(260, 200)] });
+                fireEvent.touchMove(scrollContainer, { touches: [t(160, 200)] });
+                fireEvent.touchEnd(scrollContainer, { changedTouches: [t(150, 200)] });
+                expect(onNodeClick).not.toHaveBeenCalled();
+            });
+
+            it('sets overscrollBehaviorY contain on side panel and preserves touch-pan-y and overscrollBehaviorX none on card track', () => {
+                const { cardScrollEl } = renderSwipePanel();
+                expect(cardScrollEl).toBeTruthy();
+                expect(cardScrollEl!.style.overscrollBehaviorY).toBe('contain');
+
+                const cardsContainer = screen.getByTestId('deep-cut-cards-container');
+                expect(cardsContainer.className).toContain('touch-pan-y');
+                expect(cardsContainer.style.overscrollBehaviorX).toBe('none');
             });
         });
     });

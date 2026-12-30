@@ -3536,7 +3536,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             key="side-panel"
             ref={panelScrollRef}
             className={`w-full min-w-[320px] bg-zinc-900 relative break-words ${isStaticMockup ? 'h-auto overflow-hidden' : 'h-full overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-800'} border border-zinc-900`}
-            style={{ overscrollBehaviorY: 'auto', '--scene-accent': localDominantColor } as React.CSSProperties}
+            style={{ overscrollBehaviorY: 'contain', '--scene-accent': localDominantColor } as React.CSSProperties}
             onScroll={isStaticMockup ? undefined : handleSidePanelScroll}
         >
             {panelContent}
@@ -5581,6 +5581,161 @@ export function shouldStepPreviewArtistSilently(params: {
     );
 }
 
+const DEEP_CUT_SWIPE_Y_LOCK_PX = 10;
+const DEEP_CUT_SWIPE_X_LOCK_PX = 12;
+const DEEP_CUT_SWIPE_AXIS_LOCK_RATIO = 1.6;
+const DEEP_CUT_SWIPE_FINAL_RATIO = 1.5;
+const DEEP_CUT_SWIPE_MIN_DISTANCE_PX = 56;
+const DEEP_CUT_SWIPE_FLICK_MIN_DISTANCE_PX = 40;
+const DEEP_CUT_SWIPE_FLICK_MAX_MS = 250;
+const DEEP_CUT_SWIPE_FLICK_MIN_VELOCITY_PX_MS = 0.3;
+const DEEP_CUT_SWIPE_FLICK_RATIO = 2.0;
+const DEEP_CUT_SWIPE_SCROLL_DELTA_TOLERANCE_PX = 2;
+const DEEP_CUT_SWIPE_INTERACTIVE_SELECTOR =
+    'input, textarea, select, [contenteditable="true"], [role="slider"], [data-swipe-ignore="true"]';
+
+export type DeepCutSwipeAxis = 'pending' | 'x' | 'y' | 'cancelled';
+
+export interface DeepCutScrollSnapshot {
+    el: HTMLElement;
+    initialScrollTop: number;
+}
+
+export interface DeepCutSwipeGesture {
+    touchId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    startTime: number;
+    axis: DeepCutSwipeAxis;
+    scrollAncestors: DeepCutScrollSnapshot[];
+}
+
+export function resolveDeepCutSwipeAxis(
+    currentAxis: DeepCutSwipeAxis,
+    dx: number,
+    dy: number
+): DeepCutSwipeAxis {
+    if (currentAxis !== 'pending') return currentAxis;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+    if (absDy >= DEEP_CUT_SWIPE_Y_LOCK_PX && absDx < absDy * DEEP_CUT_SWIPE_AXIS_LOCK_RATIO) {
+        return 'y';
+    }
+    if (absDx >= DEEP_CUT_SWIPE_X_LOCK_PX && absDx >= absDy * DEEP_CUT_SWIPE_AXIS_LOCK_RATIO) {
+        return 'x';
+    }
+    return 'pending';
+}
+
+export function evaluateDeepCutSwipeCommit(params: {
+    axis: DeepCutSwipeAxis;
+    dx: number;
+    dy: number;
+    elapsedMs: number;
+    hasVerticalScrollDelta: boolean;
+}): 'next' | 'prev' | null {
+    if (params.axis === 'y' || params.axis === 'cancelled' || params.hasVerticalScrollDelta) {
+        return null;
+    }
+    const absDx = Math.abs(params.dx);
+    const absDy = Math.abs(params.dy);
+    if (absDx < absDy * DEEP_CUT_SWIPE_FINAL_RATIO) {
+        return null;
+    }
+    const safeElapsed = Math.max(1, params.elapsedMs);
+    const vx = absDx / safeElapsed;
+    const isDeliberate = absDx >= DEEP_CUT_SWIPE_MIN_DISTANCE_PX;
+    const isCrispFlick =
+        absDx >= DEEP_CUT_SWIPE_FLICK_MIN_DISTANCE_PX &&
+        safeElapsed <= DEEP_CUT_SWIPE_FLICK_MAX_MS &&
+        vx >= DEEP_CUT_SWIPE_FLICK_MIN_VELOCITY_PX_MS &&
+        absDx >= absDy * DEEP_CUT_SWIPE_FLICK_RATIO;
+    if (!isDeliberate && !isCrispFlick) {
+        return null;
+    }
+    return params.dx < 0 ? 'next' : 'prev';
+}
+
+function isScrollableOverflowValue(val: string | undefined): boolean {
+    return val === 'auto' || val === 'scroll' || val === 'overlay';
+}
+
+function collectVerticalScrollAncestors(
+    targetEl: HTMLElement | null,
+    boundaryEl: HTMLElement
+): DeepCutScrollSnapshot[] {
+    const snapshots: DeepCutScrollSnapshot[] = [];
+    let el: HTMLElement | null = targetEl;
+    while (el && el !== boundaryEl) {
+        const computedOverflowY =
+            typeof window !== 'undefined' ? window.getComputedStyle(el).overflowY : '';
+        if (
+            isScrollableOverflowValue(computedOverflowY) ||
+            isScrollableOverflowValue(el.style.overflowY) ||
+            el.classList.contains('overflow-y-auto') ||
+            el.classList.contains('overflow-y-scroll')
+        ) {
+            snapshots.push({ el, initialScrollTop: el.scrollTop });
+        }
+        el = el.parentElement;
+    }
+    return snapshots;
+}
+
+function hasVerticalScrollMoved(ancestors: DeepCutScrollSnapshot[]): boolean {
+    return ancestors.some(
+        ({ el, initialScrollTop }) =>
+            Math.abs(el.scrollTop - initialScrollTop) > DEEP_CUT_SWIPE_SCROLL_DELTA_TOLERANCE_PX
+    );
+}
+
+function hasHorizontallyScrollableAncestor(
+    targetEl: HTMLElement | null,
+    boundaryEl: HTMLElement
+): boolean {
+    let el: HTMLElement | null = targetEl;
+    while (el && el !== boundaryEl) {
+        const computedOverflowX =
+            typeof window !== 'undefined' ? window.getComputedStyle(el).overflowX : '';
+        if (
+            (isScrollableOverflowValue(computedOverflowX) ||
+                isScrollableOverflowValue(el.style.overflowX) ||
+                el.classList.contains('overflow-x-auto') ||
+                el.classList.contains('overflow-x-scroll')) &&
+            el.scrollWidth > el.clientWidth + 1
+        ) {
+            return true;
+        }
+        el = el.parentElement;
+    }
+    return false;
+}
+
+function getTouchId(touch: React.Touch): number {
+    return typeof touch.identifier === 'number' ? touch.identifier : 0;
+}
+
+function findTouchById(
+    list: React.TouchList | undefined,
+    touchId: number
+): React.Touch | null {
+    if (!list || list.length === 0) return null;
+    for (let i = 0; i < list.length; i++) {
+        if (getTouchId(list[i]) === touchId) {
+            return list[i];
+        }
+    }
+    return null;
+}
+
+function getNowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+}
+
 const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     selectedNode, activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, onReorderPinNode, pinnedNodes, onRefreshNode,
     error, systemError, graphData, libraryArtists, seedArtists, onAddArtist, isCollapsed, onToggleCollapse,
@@ -6160,16 +6315,12 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
     const magazineBtnState: 'disabled' | 'attention' | 'neutral' = hasSeenMagazineView ? 'neutral' : 'attention';
 
-    const touchStartX = useRef<number | null>(null);
-    const touchEndX = useRef<number | null>(null);
-    const minSwipeDistance = 50;
-    // Fix B — Reset stale touch coordinates whenever the panel is shown/hidden.
-    // Prevents a prior gesture's coordinates from leaking across a tab switch
-    // and being misread as a forward swipe inside handleTouchEnd.
+    const touchGestureRef = useRef<DeepCutSwipeGesture | null>(null);
+    // Reset stale touch gesture state whenever visibility, mobile tab, or Zine mode changes.
+    // Prevents a prior gesture from leaking across tab switches or overlays.
     useEffect(() => {
-        touchStartX.current = null;
-        touchEndX.current = null;
-    }, [isActive]);
+        touchGestureRef.current = null;
+    }, [isActive, activeMobileTab, isMagazineViewOpen]);
 
     const trackRef = useRef<HTMLDivElement>(null);
     const activeDotRef = useRef<HTMLDivElement>(null);
@@ -7189,27 +7340,95 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         }
     }, [collapsedNextNode, syncViewedIndexForNode, onCollapsedStepNode, onNodeClick]);
 
-    const handleTouchStart = (e: React.TouchEvent) => {
-        // Fix A: ignore gestures when panel is not the active tab
-        if (isMagazineViewOpen || !isActive) return;
-        touchEndX.current = null;
-        touchStartX.current = e.targetTouches[0].clientX;
+    const isSwipeDisabled =
+        isMagazineViewOpen ||
+        !isActive ||
+        filteredAndSortedNodes.length <= 1 ||
+        (isSmallScreen && activeMobileTab !== undefined && activeMobileTab !== 'details');
+
+    const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+        if (isSwipeDisabled || e.touches.length !== 1) {
+            touchGestureRef.current = null;
+            return;
+        }
+        const domNodeCtor = typeof window !== 'undefined' ? window.Node : undefined;
+        if (!domNodeCtor || !(e.target instanceof domNodeCtor) || !e.currentTarget.contains(e.target)) {
+            touchGestureRef.current = null;
+            return;
+        }
+        const targetEl = e.target instanceof HTMLElement ? e.target : e.target.parentElement;
+        if (targetEl?.closest(DEEP_CUT_SWIPE_INTERACTIVE_SELECTOR)) {
+            touchGestureRef.current = null;
+            return;
+        }
+        if (hasHorizontallyScrollableAncestor(targetEl, e.currentTarget)) {
+            touchGestureRef.current = null;
+            return;
+        }
+        const touch = e.touches[0];
+        touchGestureRef.current = {
+            touchId: getTouchId(touch),
+            startX: touch.clientX,
+            startY: touch.clientY,
+            lastX: touch.clientX,
+            lastY: touch.clientY,
+            startTime: getNowMs(),
+            axis: 'pending',
+            scrollAncestors: collectVerticalScrollAncestors(targetEl, e.currentTarget),
+        };
     };
 
-    const handleTouchMove = (e: React.TouchEvent) => {
-        if (isMagazineViewOpen || !isActive) return;
-        touchEndX.current = e.targetTouches[0].clientX;
+    const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+        const gesture = touchGestureRef.current;
+        if (!gesture || isSwipeDisabled) {
+            touchGestureRef.current = null;
+            return;
+        }
+        if (e.touches.length > 1) {
+            gesture.axis = 'cancelled';
+            return;
+        }
+        const touch = findTouchById(e.touches, gesture.touchId);
+        if (!touch) {
+            gesture.axis = 'cancelled';
+            return;
+        }
+        gesture.lastX = touch.clientX;
+        gesture.lastY = touch.clientY;
+        if (gesture.axis === 'y' || gesture.axis === 'cancelled') {
+            return;
+        }
+        if (hasVerticalScrollMoved(gesture.scrollAncestors)) {
+            gesture.axis = 'y';
+            return;
+        }
+        gesture.axis = resolveDeepCutSwipeAxis(
+            gesture.axis,
+            touch.clientX - gesture.startX,
+            touch.clientY - gesture.startY
+        );
     };
 
-    const handleTouchEnd = () => {
-        // Fix A: ignore if panel is not active, or if we have no valid gesture coords
-        if (isMagazineViewOpen || !isActive || !touchStartX.current || !touchEndX.current) return;
-        const distance = touchStartX.current - touchEndX.current;
-        const isLeftSwipe = distance > minSwipeDistance;
-        const isRightSwipe = distance < -minSwipeDistance;
+    const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+        const gesture = touchGestureRef.current;
+        touchGestureRef.current = null;
+        if (!gesture || isSwipeDisabled) return;
+        const endedTouch = findTouchById(e.changedTouches, gesture.touchId);
+        const endX = endedTouch !== null ? endedTouch.clientX : gesture.lastX;
+        const endY = endedTouch !== null ? endedTouch.clientY : gesture.lastY;
+        const outcome = evaluateDeepCutSwipeCommit({
+            axis: gesture.axis,
+            dx: endX - gesture.startX,
+            dy: endY - gesture.startY,
+            elapsedMs: getNowMs() - gesture.startTime,
+            hasVerticalScrollDelta: hasVerticalScrollMoved(gesture.scrollAncestors),
+        });
+        if (outcome === 'next') handleNext();
+        if (outcome === 'prev') handlePrev();
+    };
 
-        if (isLeftSwipe) handleNext();
-        if (isRightSwipe) handlePrev();
+    const handleTouchCancel = () => {
+        touchGestureRef.current = null;
     };
 
     const toggleFullScreen = () => {
@@ -8801,6 +9020,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         onTouchStart={isMagazineViewOpen ? undefined : handleTouchStart}
                         onTouchMove={isMagazineViewOpen ? undefined : handleTouchMove}
                         onTouchEnd={isMagazineViewOpen ? undefined : handleTouchEnd}
+                        onTouchCancel={isMagazineViewOpen ? undefined : handleTouchCancel}
                         style={isMagazineViewOpen ? { overscrollBehaviorY: 'contain' } : {}}
                     >
                         {isMagazineViewOpen && (
