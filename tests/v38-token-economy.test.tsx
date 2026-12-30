@@ -1260,12 +1260,22 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     const tokenShell = screen.getByTestId('token-gate-modal');
+    const tokenHeader = tokenShell.querySelector('header')!;
     const tokenBody = screen.getByTestId('token-gate-modal-body');
     const tokenReceipt = screen.getByTestId('token-gate-receipt-summary');
     const tokenError = screen.getByTestId('token-gate-error-banner');
+    const tokenFooter = tokenShell.querySelector('footer')!;
+    const tokenPricingLink = screen.getByTestId('token-pricing-help-link');
     expect(tokenShell.className).toContain('max-w-lg');
     expect(tokenShell.className).not.toContain('sm:max-w-[480px]');
-    expect(tokenBody.className).toContain('p-4 sm:p-5 space-y-4 text-sm text-zinc-400');
+    expect(tokenHeader).toHaveClass('px-4', 'sm:px-5', 'py-3');
+    expect(tokenBody).toHaveClass('p-4', 'sm:p-5', 'space-y-4', 'text-sm', 'text-zinc-400');
+    expect(tokenError.parentElement).toHaveClass('px-4', 'sm:px-5', 'py-2.5');
+    expect(tokenFooter).toHaveClass('px-4', 'sm:px-5', 'pt-3');
+    expect(tokenPricingLink).toHaveClass('hover:underline', 'underline-offset-4', 'before:-inset-y-1');
+    expect(tokenPricingLink.className).not.toContain('-ml-3');
+    expect(tokenPricingLink.className).not.toContain('px-3');
+    expect(tokenPricingLink.className).not.toContain('hover:bg-zinc-800/50');
     expect(tokenReceipt.className).toContain(MODAL_RECEIPT_CARD_CLASS);
     expect(tokenError.className).toContain('bg-red-500/10');
     expect(tokenError.className).toContain('border-red-500/30');
@@ -1280,16 +1290,26 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
         initialTierId="gbp_10"
         currentBalance={40}
         onClose={vi.fn()}
+        onOpenTokenActivity={vi.fn()}
       />
     );
 
     const stripeShell = screen.getByTestId('simulated-stripe-modal');
+    const stripeHeader = stripeShell.querySelector('header')!;
     const stripeBody = screen.getByTestId('simulated-stripe-modal-body');
     const stripeReceipt = screen.getByTestId('topup-receipt-summary');
+    const stripeFooter = stripeShell.querySelector('footer')!;
+    const stripeActivityLink = screen.getByTestId('stripe-token-activity-link');
     const selectedPreset = screen.getByTestId('topup-preset-100');
     expect(stripeShell.className).toContain('max-w-lg');
     expect(stripeShell.className).not.toContain('sm:max-w-[480px]');
-    expect(stripeBody.className).toContain('p-4 sm:p-5 space-y-4 text-sm text-zinc-400');
+    expect(stripeHeader).toHaveClass('px-4', 'sm:px-5', 'py-3');
+    expect(stripeBody).toHaveClass('p-4', 'sm:p-5', 'space-y-4', 'text-sm', 'text-zinc-400');
+    expect(stripeFooter).toHaveClass('px-4', 'sm:px-5', 'pt-3');
+    expect(stripeActivityLink).toHaveClass('hover:underline', 'underline-offset-4', 'before:-inset-y-1');
+    expect(stripeActivityLink.className).not.toContain('-ml-3');
+    expect(stripeActivityLink.className).not.toContain('px-3');
+    expect(stripeActivityLink.className).not.toContain('hover:bg-zinc-800/50');
     expect(stripeReceipt.className).toContain(MODAL_RECEIPT_CARD_CLASS);
     expect(selectedPreset.className).toContain('rgba(246,228,104,0.15)');
     expect(selectedPreset.className).not.toContain('rgba(255,95,31,0.15)');
@@ -1322,10 +1342,22 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(dialogsSection).toContain('<TokenIcon');
     expect(dialogsSection).toContain('bg-zinc-950/80');
     expect(dialogsSection).toContain('max-w-lg');
+    expect(dialogsSection).toContain('MODAL_RAIL_X_CLASS');
     expect(dialogsSection).not.toContain('sm:max-w-[480px]');
     expect(dialogsSection).not.toContain('Please verify');
     expect(dialogsSection).not.toContain('1-Token Flash lookup');
     expect(dialogsSection).not.toContain('\u2014');
+
+    const linksStart = dsSrc.indexOf('<section id="links">');
+    const linksEnd = dsSrc.indexOf('<section id="loaders-status"');
+    expect(linksStart).toBeGreaterThan(-1);
+    expect(linksEnd).toBeGreaterThan(linksStart);
+    const linksSection = dsSrc.slice(linksStart, linksEnd);
+    expect(linksSection).toContain('LINK_INLINE_CLASS');
+    expect(linksSection).toContain('LINK_UTILITY_CLASS');
+    expect(linksSection).toContain('<ModalFooterLink');
+    expect(linksSection).not.toContain('Standard Text Links');
+    expect(linksSection).not.toContain('\u2014');
   });
 
   it('enforces universal max-w-lg modal width and Zcene Tone of Voice across production modals', () => {

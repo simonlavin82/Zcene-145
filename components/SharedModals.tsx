@@ -80,7 +80,7 @@ export const MyStackDialog: React.FC<{
                 </div>
                 <ModalCloseButton onClick={onClose} />
             </ModalHeader>
-            <ModalBody className="p-4 space-y-3">
+            <ModalBody className="space-y-3">
                 {stack.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center p-8 space-y-4">
                         <div className="w-16 h-16 rounded-2xl bg-zinc-800/50 flex items-center justify-center text-zinc-600">
@@ -400,7 +400,7 @@ export const MyTasteDialog: React.FC<{
           <ModalCloseButton onClick={onClose} />
         </ModalHeader>
 
-        <div className="bg-zinc-900/50 border-b border-zinc-800 px-3 py-2 flex flex-wrap items-center overflow-x-auto scrollbar-hide gap-1.5">
+        <div className="bg-zinc-900/50 border-b border-zinc-800 px-4 sm:px-5 py-2 flex flex-wrap items-center overflow-x-auto scrollbar-hide gap-1.5">
           {profiles.map(p => (
             <button
               key={p.id}
@@ -438,7 +438,7 @@ export const MyTasteDialog: React.FC<{
           )}
         </div>
 
-        <div className="flex-grow overflow-y-auto p-5 space-y-5 h-[400px]">
+        <div className="flex-grow overflow-y-auto p-4 sm:p-5 space-y-5 h-[400px]">
           {!activeProfile ? (
             <div className="flex items-center justify-center h-full text-zinc-500 text-sm">
               No markers yet. Click + to create one.
@@ -986,7 +986,7 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
 
         <ModalBody
           data-testid="simulated-stripe-modal-body"
-          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4 text-sm text-zinc-400"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-4 text-sm text-zinc-400"
         >
           {/* Flexible Preset Buttons (50T / 100T / 150T) */}
           <div className="grid grid-cols-3 gap-2.5">
@@ -1313,7 +1313,7 @@ export const TokenConfirmationDialog: React.FC<{
 
         <ModalBody
           data-testid="token-gate-modal-body"
-          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4 text-sm text-zinc-400"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-4 text-sm text-zinc-400"
         >
           {type === 'live_chat_search' ? (
             <p className="leading-relaxed text-zinc-300">
@@ -1589,7 +1589,7 @@ export const GenerativeRationaleModal: React.FC<{
           <ModalCloseButton onClick={onClose} title="Close modal" />
         </ModalHeader>
 
-        <div className="flex-grow overflow-y-auto p-5 space-y-4">
+        <div className="flex-grow overflow-y-auto p-4 sm:p-5 space-y-4">
           <div className="space-y-1">
             <div className="markdown-bio text-sm leading-relaxed text-zinc-300">
               <Markdown>{cleanRationaleMarkdown}</Markdown>
@@ -2248,7 +2248,7 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
               <ModalCloseButton onClick={() => onSelect('cancel')} />
             </ModalHeader>
 
-          <ModalBody className="p-5 flex flex-col gap-4 overflow-visible">
+          <ModalBody className="flex flex-col gap-4 overflow-visible">
             <p className="text-sm font-light text-zinc-400 leading-relaxed">
               {isLiveAISuggestions
                 ? <>We found a match for <span className="text-primary font-semibold">"{query}"</span>. Is this the artist you mean?</>
@@ -2353,7 +2353,7 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
             <ModalCloseButton onClick={() => onSelect('cancel')} />
           </ModalHeader>
 
-          <ModalBody className="p-5 flex flex-col gap-4 overflow-visible">
+          <ModalBody className="flex flex-col gap-4 overflow-visible">
             <p className="text-sm font-light text-zinc-400 leading-relaxed">
               {isLiveAISuggestions
                 ? <>We found multiple artists matching <span className="text-primary font-semibold">"{query}"</span>. Pick the right artist to map your scene.</>
@@ -2484,7 +2484,7 @@ export const FilterGuidanceModal: React.FC<{
           />
         </ModalHeader>
 
-        <div className="flex-grow overflow-y-auto p-5 space-y-5 max-h-[70vh]">
+        <div className="flex-grow overflow-y-auto p-4 sm:p-5 space-y-5 max-h-[70vh]">
           <div className="text-sm text-zinc-300 leading-relaxed space-y-3">
             <p>
               No musical paths matched your current Anchors.
@@ -3445,7 +3445,7 @@ export function ConsolidatedValidationModal({
             </div>
             <ModalCloseButton disabled={isSubmitting} onClick={handleRequestCancel} />
           </ModalHeader>
-          <ModalBody className="p-4 sm:p-5 flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto text-sm text-zinc-400">
+          <ModalBody className="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto text-sm text-zinc-400">
             {hasVerifyingSeeds && (
               <p className="text-sm font-light text-zinc-400 leading-relaxed flex-shrink-0">
                 Checking artist origins...
@@ -3791,7 +3791,7 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
         <ModalCloseButton onClick={onDismiss} />
       </ModalHeader>
 
-      <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-300">
+      <ModalBody className="space-y-4 text-sm text-zinc-300">
         <p data-testid="curation-failure-message" className="leading-relaxed text-zinc-200">
           {trimmedMessage}
         </p>
@@ -3945,7 +3945,7 @@ export const CurationPersonalNoteModal: React.FC<CurationPersonalNoteModalProps>
         />
       </ModalHeader>
 
-      <ModalBody className="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar text-sm text-zinc-300">
+      <ModalBody className="space-y-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar text-sm text-zinc-300">
         {isReady ? (
           <div
             data-testid="curation-note-ready-status"

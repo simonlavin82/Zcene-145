@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Callout } from './Primitives';
+import { Callout, LINK_UTILITY_CLASS } from './Primitives';
 
 export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () => void; className?: string }> = ({ children, onClick, className = '' }) => {
   const hasCustomZ = /\bz-(?:\[[^\]]+\]|\d+)/.test(className);
@@ -21,6 +21,7 @@ export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () =
 };
 
 export const MODAL_MAX_WIDTH_CLASS = 'max-w-lg';
+export const MODAL_RAIL_X_CLASS = 'px-4 sm:px-5';
 
 export const MODAL_TITLE_CLASS = 'text-base sm:text-lg font-medium text-white truncate';
 
@@ -79,13 +80,13 @@ export const ModalCloseButton: React.FC<{
 );
 
 export const ModalHeader: React.FC<{ children: React.ReactNode; className?: string; [key: string]: any }> = ({ children, className = '', ...rest }) => (
-  <header className={`p-3 bg-zinc-900 border-b border-zinc-700 flex justify-between items-center rounded-t-2xl sm:rounded-t-2xl print-keep-semantic ${className}`} {...rest}>
+  <header className={`${MODAL_RAIL_X_CLASS} py-3 bg-zinc-900 border-b border-zinc-700 flex justify-between items-center rounded-t-2xl sm:rounded-t-2xl print-keep-semantic ${className}`} {...rest}>
     {children}
   </header>
 );
 
 export const ModalBody: React.FC<{ children: React.ReactNode; className?: string; [key: string]: any }> = ({ children, className = '', ...rest }) => (
-  <div className={`p-4 text-sm text-zinc-400 overflow-y-auto ${className}`} {...rest}>
+  <div className={`p-4 sm:p-5 text-sm text-zinc-400 overflow-y-auto ${className}`} {...rest}>
     {children}
   </div>
 );
@@ -137,7 +138,7 @@ export const ModalErrorBanner: React.FC<{
   role?: string;
   [key: string]: any;
 }> = ({ children, className = '', ...rest }) => (
-  <div className="shrink-0 px-4 sm:px-5 py-2.5 border-t border-zinc-800/80 bg-background-dark">
+  <div className={`shrink-0 ${MODAL_RAIL_X_CLASS} py-2.5 border-t border-zinc-800/80 bg-background-dark`}>
     <Callout
       tone="error"
       density="compact"
@@ -162,7 +163,7 @@ export interface ModalFooterLinkProps {
 }
 
 const MODAL_FOOTER_LINK_BASE_CLASS =
-  'inline-flex items-center justify-center h-9 px-3 -ml-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/50 transition-colors cursor-pointer whitespace-nowrap shrink-0 leading-none';
+  `relative inline-flex items-center h-9 text-sm font-medium ${LINK_UTILITY_CLASS} touch-manipulation whitespace-nowrap shrink-0 leading-none before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none focus-visible:ring-1 focus-visible:ring-primary/70 focus-visible:rounded-sm disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline disabled:hover:text-zinc-400`;
 
 export const ModalFooterLink: React.FC<ModalFooterLinkProps> = ({
   children,
@@ -193,7 +194,7 @@ export const ModalFooterLink: React.FC<ModalFooterLinkProps> = ({
       type="button"
       disabled={disabled}
       onClick={onClick as React.MouseEventHandler<HTMLButtonElement> | undefined}
-      className={`${MODAL_FOOTER_LINK_BASE_CLASS} disabled:opacity-40 disabled:cursor-not-allowed ${className}`.trim()}
+      className={`${MODAL_FOOTER_LINK_BASE_CLASS} ${className}`.trim()}
       {...rest}
     >
       {children}
@@ -210,7 +211,7 @@ export const ModalFooter: React.FC<{
   if (leftAction) {
     return (
       <footer
-        className={`p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex items-center justify-between gap-2 w-full sm:rounded-b-2xl print-keep-semantic ${className}`}
+        className={`${MODAL_RAIL_X_CLASS} pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex items-center justify-between gap-2 w-full sm:rounded-b-2xl print-keep-semantic ${className}`}
         {...rest}
       >
         {leftAction}
@@ -222,7 +223,7 @@ export const ModalFooter: React.FC<{
   }
   return (
     <footer
-      className={`p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex justify-end gap-2 sm:rounded-b-2xl print-keep-semantic ${className}`}
+      className={`${MODAL_RAIL_X_CLASS} pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex justify-end gap-2 sm:rounded-b-2xl print-keep-semantic ${className}`}
       {...rest}
     >
       {children}

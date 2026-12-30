@@ -25,6 +25,7 @@ import {
   ModalReceiptCard,
   ModalReceiptRow,
   MODAL_TITLE_CLASS,
+  MODAL_RAIL_X_CLASS,
   MODAL_RECEIPT_CARD_CLASS,
 } from './ui/Dialog';
 import { TOP_UP_PRESET_QUANTITIES, formatGbpFromTokens, MIN_TOP_UP_TOKENS } from '../shared/tokenEconomy';
@@ -78,6 +79,8 @@ import {
   type PillVariant,
   type PillSize,
   BackButton,
+  LINK_INLINE_CLASS,
+  LINK_UTILITY_CLASS,
   Select,
   MarkerAnnotationSurface,
   MarkerLoop,
@@ -3916,7 +3919,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header, Title &amp; Close Button</h4>
-                                            <p className="text-sm text-zinc-400"><code className="text-xs text-zinc-300">&lt;ModalHeader&gt;</code> uses <code className="text-xs text-zinc-300">bg-zinc-900 border-b border-zinc-700</code>, standardized <code className="text-xs text-zinc-300">MODAL_TITLE_CLASS</code> (<code className="text-xs text-zinc-300">text-base sm:text-lg font-medium text-white truncate</code>), <code className="text-xs text-zinc-300">&lt;TokenIcon /&gt;</code> from <code className="text-xs text-zinc-300">Icons.tsx</code>, and <code className="text-xs text-zinc-300">&lt;ModalCloseButton /&gt;</code> (<code className="text-xs text-zinc-300">w-8 h-8 rounded-xl</code>).</p>
+                                            <p className="text-sm text-zinc-400">Every dialog band (<code className="text-xs text-zinc-300">&lt;ModalHeader&gt;</code>, <code className="text-xs text-zinc-300">&lt;ModalBody&gt;</code>, <code className="text-xs text-zinc-300">&lt;ModalErrorBanner&gt;</code>, and <code className="text-xs text-zinc-300">&lt;ModalFooter&gt;</code>) shares one horizontal rail via <code className="text-xs text-zinc-300">MODAL_RAIL_X_CLASS</code> (<code className="text-xs text-zinc-300">{MODAL_RAIL_X_CLASS}</code>: 16px mobile, 20px desktop). <code className="text-xs text-zinc-300">&lt;ModalHeader&gt;</code> uses <code className="text-xs text-zinc-300">py-3 bg-zinc-900 border-b border-zinc-700</code>, standardized <code className="text-xs text-zinc-300">MODAL_TITLE_CLASS</code> (<code className="text-xs text-zinc-300">text-base sm:text-lg font-medium text-white truncate</code>), <code className="text-xs text-zinc-300">&lt;TokenIcon /&gt;</code> from <code className="text-xs text-zinc-300">Icons.tsx</code>, and <code className="text-xs text-zinc-300">&lt;ModalCloseButton /&gt;</code> (<code className="text-xs text-zinc-300">w-8 h-8 rounded-xl</code>) aligned flush with the right rail without negative margin.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Recessed Receipt Card (<code className="text-xs text-zinc-300">&lt;ModalReceiptCard&gt;</code>)</h4>
@@ -3924,7 +3927,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Footer &amp; Split Utility</h4>
-                                            <p className="text-sm text-zinc-400"><code className="text-xs text-zinc-300">&lt;ModalFooter&gt;</code> uses <code className="text-xs text-zinc-300">bg-zinc-900 border-t border-zinc-700</code>. Split footers (<code className="text-xs text-zinc-300">MyStackDialog</code>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code>, <code className="text-xs text-zinc-300">TokenConfirmationDialog</code>) align on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">!px-4</code> Cancel so 375px viewports retain horizontal breathing room without stacking. Footer actions use unified <code className="text-xs text-zinc-300">36px</code> (<code className="text-xs text-zinc-300">h-9</code>) <code className="text-xs text-zinc-300">&lt;Button size=&quot;md&quot;&gt;</code> with vertical-only <code className="text-xs text-zinc-300">before:-inset-y-1</code> (<code className="text-xs text-zinc-300">44px</code> mobile touch height) so adjacent <code className="text-xs text-zinc-300">Cancel</code> and primary/destructive actions retain their full <code className="text-xs text-zinc-300">gap-2</code> (8px) horizontal buffer inside <code className="text-xs text-zinc-300">overflow-hidden</code> modal shells.</p>
+                                            <p className="text-sm text-zinc-400"><code className="text-xs text-zinc-300">&lt;ModalFooter&gt;</code> uses <code className="text-xs text-zinc-300">MODAL_RAIL_X_CLASS</code> (<code className="text-xs text-zinc-300">px-4 sm:px-5</code>) with <code className="text-xs text-zinc-300">pt-3 bg-zinc-900 border-t border-zinc-700</code> and safe-area bottom padding. Split footers (<code className="text-xs text-zinc-300">MyStackDialog</code>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code>, <code className="text-xs text-zinc-300">TokenConfirmationDialog</code>) align on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">!px-4</code> Cancel so 375px viewports retain horizontal breathing room without stacking. <code className="text-xs text-zinc-300">&lt;ModalFooterLink&gt;</code> renders as a Tier 2 quiet monochrome utility link (<code className="text-xs text-zinc-300">LINK_UTILITY_CLASS</code>) flush with the left rail, with no background box, hover brighten plus <code className="text-xs text-zinc-300">underline-offset-4</code>, and vertical-only <code className="text-xs text-zinc-300">h-9 before:-inset-y-1</code> (<code className="text-xs text-zinc-300">44px</code> mobile touch height). Adjacent buttons use unified <code className="text-xs text-zinc-300">36px</code> (<code className="text-xs text-zinc-300">h-9</code>) <code className="text-xs text-zinc-300">&lt;Button size=&quot;md&quot;&gt;</code> with <code className="text-xs text-zinc-300">gap-2</code> (8px) horizontal buffer inside <code className="text-xs text-zinc-300">overflow-hidden</code> modal shells.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Animation &amp; Destructive Alerts</h4>
@@ -4025,7 +4028,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                     <ModalCloseButton />
                                                 </ModalHeader>
-                                                <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
+                                                <ModalBody className="space-y-4 text-sm text-zinc-400">
                                                     <div className="space-y-1.5">
                                                         <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
                                                             Selected Artists
@@ -4113,7 +4116,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                     <ModalCloseButton />
                                                 </ModalHeader>
-                                                <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
+                                                <ModalBody className="space-y-4 text-sm text-zinc-400">
                                                     <div className="grid grid-cols-3 gap-2.5">
                                                         {TOP_UP_PRESET_QUANTITIES.map((presetQty) => {
                                                             const isSelected = demoTopUpQty === presetQty;
@@ -4266,7 +4269,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                     <ModalCloseButton />
                                                 </ModalHeader>
-                                                <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
+                                                <ModalBody className="space-y-4 text-sm text-zinc-400">
                                                     {demoValidationMode === 'collision' ? (
                                                         <div className={`flex flex-col gap-2.5 ${MODAL_RECEIPT_CARD_CLASS}`}>
                                                             <div className="flex flex-col">
@@ -5944,15 +5947,84 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     <section id="links">
                         <div className="flex items-baseline justify-between border-b-2 border-primary/50 pb-2 mb-8">
                             <h2 className="text-3xl font-medium text-white tracking-tight">Links</h2>
-                            <code className="text-[10px] text-zinc-500 font-mono bg-zinc-950 px-2 py-1 rounded-xl">text-sm</code>
+                            <code className="text-[10px] text-zinc-500 font-mono bg-zinc-950 px-2 py-1 rounded-xl">2-Tier System</code>
                         </div>
-                        <div className="space-y-12">
-                            <div className="space-y-4">
-                                <p className="text-xs text-zinc-500 uppercase tracking-widest">Standard Text Links</p>
-                                <div className="flex flex-wrap gap-8 p-8 bg-zinc-900/30 border border-zinc-800">
-                                    <a href="#" onClick={(e) => e.preventDefault()} className="text-zinc-400 hover:text-primary transition-colors text-sm underline underline-offset-4 decoration-zinc-700">Wikipedia</a>
-                                    <a href="#" onClick={(e) => e.preventDefault()} className="text-zinc-400 hover:text-primary transition-colors text-sm underline underline-offset-4 decoration-zinc-700 font-medium">Official Website</a>
+                        <div className="space-y-8">
+                            <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
+                                Zcene standardizes links into a 2-tier system exported from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/Primitives.tsx</code>. Brand yellow is reserved for inline prose and entity mentions, while standalone chrome and modal footer actions stay quiet monochrome with hover-only underlines so alignment never drifts.
+                            </p>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {/* Tier 1: Inline Accent Links */}
+                                <div className="p-6 bg-zinc-900/30 border border-zinc-800 rounded-xl space-y-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-xs text-zinc-400 font-semibold uppercase tracking-widest">Tier 1: Inline Accent Links</p>
+                                        <code className="text-[10px] text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full font-mono">LINK_INLINE_CLASS</code>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-lg space-y-3 text-sm text-zinc-400 leading-relaxed">
+                                        <p>
+                                            Read the{' '}
+                                            <a href="#links" onClick={(e) => e.preventDefault()} className={`${LINK_INLINE_CLASS} font-medium`}>
+                                                Terms of Service
+                                            </a>{' '}
+                                            or contact{' '}
+                                            <a href="#links" onClick={(e) => e.preventDefault()} className={`${LINK_INLINE_CLASS} font-mono`}>
+                                                support@zcene.online
+                                            </a>{' '}
+                                            for billing help.
+                                        </p>
+                                        <p className="text-zinc-300">
+                                            Auto-linked entity mention:{' '}
+                                            <span className="inline text-left text-primary font-normal hover:underline decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer">
+                                                Nations Afire
+                                            </span>{' '}
+                                            shared touring bills with{' '}
+                                            <span className="inline text-left text-primary font-normal hover:underline decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer">
+                                                Anberlin
+                                            </span>.
+                                        </p>
+                                    </div>
+                                    <p className="text-xs text-zinc-500 leading-relaxed">
+                                        Used inside body copy, legal waivers, Help/Terms cross-links, support emails, and Q&amp;A artist mentions. High contrast keeps links scannable without cluttering paragraphs with permanent underlines.
+                                    </p>
                                 </div>
+
+                                {/* Tier 2: Quiet Utility Links */}
+                                <div className="p-6 bg-zinc-900/30 border border-zinc-800 rounded-xl space-y-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-xs text-zinc-400 font-semibold uppercase tracking-widest">Tier 2: Quiet Utility Links</p>
+                                        <code className="text-[10px] text-zinc-300 bg-zinc-900 px-2 py-0.5 border border-zinc-700 rounded-full font-mono">LINK_UTILITY_CLASS</code>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-lg space-y-4">
+                                        <div className="space-y-1.5">
+                                            <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Modal Footer (&lt;ModalFooterLink&gt;)</span>
+                                            <div className="flex flex-wrap items-center gap-6">
+                                                <ModalFooterLink onClick={() => {}}>Token Activity</ModalFooterLink>
+                                                <ModalFooterLink onClick={() => {}}>Token Pricing</ModalFooterLink>
+                                                <ModalFooterLink onClick={() => {}}>Stack Archive</ModalFooterLink>
+                                            </div>
+                                        </div>
+                                        <div className="pt-3 border-t border-zinc-800/80 space-y-1.5">
+                                            <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Global Footer Chrome</span>
+                                            <div className="flex flex-wrap items-center gap-6 text-sm font-medium">
+                                                <a href="#links" onClick={(e) => e.preventDefault()} className={LINK_UTILITY_CLASS}>Help</a>
+                                                <a href="#links" onClick={(e) => e.preventDefault()} className={LINK_UTILITY_CLASS}>Terms of Service</a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p className="text-xs text-zinc-500 leading-relaxed">
+                                        Standalone links in split modal footers and global navigation. Flush left rail, zero background box, brightens to white with <code className="text-xs text-zinc-300 font-mono">underline-offset-4</code> on hover, and carries <code className="text-xs text-zinc-300 font-mono">h-9 before:-inset-y-1</code> (44px mobile tap height) in modal footers.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="p-5 bg-zinc-950/60 border border-zinc-800 rounded-xl space-y-2 text-xs text-zinc-400 leading-relaxed">
+                                <p>
+                                    <strong className="text-zinc-200">Links vs Ghost Buttons vs Outbound Action Cards:</strong> Use <strong className="text-zinc-200">Ghost Buttons</strong> (<code className="text-zinc-300 font-mono">variant=&quot;ghost&quot;</code>, <code className="text-zinc-300 font-mono">hover:bg-zinc-800/50</code>) for dialog actions like <code className="text-zinc-300 font-mono">Cancel</code>, <strong className="text-zinc-200">Tier 2 Utility Links</strong> (<code className="text-zinc-300 font-mono">&lt;ModalFooterLink&gt;</code>) for quiet navigation links in chrome, and <strong className="text-zinc-200">Outbound Action Cards</strong> (<code className="text-zinc-300 font-mono">bg-zinc-900 border-zinc-700 h-9 rounded-xl</code>) for external destination rows like <code className="text-zinc-300 font-mono">YouTube</code>, <code className="text-zinc-300 font-mono">Bandcamp</code>, <code className="text-zinc-300 font-mono">Wikipedia</code>, and <code className="text-zinc-300 font-mono">Official Website</code> in Deep Cuts.
+                                </p>
+                                <p>
+                                    <strong className="text-zinc-200">Card Escape-Hatch Exception:</strong> Compact secondary triggers inside dense verification cards (<code className="text-zinc-300 font-mono">Not this artist?</code>, <code className="text-zinc-300 font-mono">Not listed? Specify another origin</code>) intentionally pair <code className="text-zinc-300 font-mono">help_outline</code> with a subtle resting <code className="text-zinc-300 font-mono">decoration-zinc-700</code> underline so they are not misread as static metadata.
+                                </p>
                             </div>
                         </div>
                     </section>
@@ -7088,7 +7160,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Error Messages</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Zcene uses a tiered error handling system to maintain immersion while providing critical feedback when the curation engine or network encounters issues. For the visual styling of inline persistent callouts across all four semantic tones (Info, Positive, Warning, Error), see <a href="#alerts-callouts" className="text-primary underline underline-offset-4 hover:opacity-80">Alerts &amp; Callouts</a>.
+                                Zcene uses a tiered error handling system to maintain immersion while providing critical feedback when the curation engine or network encounters issues. For the visual styling of inline persistent callouts across all four semantic tones (Info, Positive, Warning, Error), see <a href="#alerts-callouts" onClick={(e) => handleNavClick(e, 'alerts-callouts')} className={LINK_INLINE_CLASS}>Alerts &amp; Callouts</a>.
                             </p>
 
                             {/* Rules of Engagement */}

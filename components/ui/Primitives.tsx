@@ -509,6 +509,14 @@ export const BackButton: React.FC<BackButtonProps> = ({
   );
 };
 
+// --- 2-Tier Link System ---
+
+export const LINK_INLINE_CLASS =
+  'text-primary hover:underline decoration-primary/70 underline-offset-4 transition-colors cursor-pointer focus-visible:outline-none focus-visible:underline';
+
+export const LINK_UTILITY_CLASS =
+  'text-zinc-400 hover:text-white hover:underline active:text-white underline-offset-4 decoration-zinc-500 transition-colors cursor-pointer focus-visible:outline-none focus-visible:text-white focus-visible:underline';
+
 export type CalloutTone = 'info' | 'positive' | 'warning' | 'error';
 export type CalloutDensity = 'default' | 'compact';
 

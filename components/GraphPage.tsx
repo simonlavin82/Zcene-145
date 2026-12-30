@@ -2949,7 +2949,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
           <ModalCloseButton onClick={() => setShowConfirmDelete(false)} />
         </ModalHeader>
 
-        <div className="p-5 space-y-4 text-sm text-zinc-400">
+        <div className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
           <p className="leading-relaxed">
             Remove all imported artists from your library? This cannot be undone.
           </p>

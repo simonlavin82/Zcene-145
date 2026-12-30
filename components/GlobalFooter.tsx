@@ -8,6 +8,7 @@ import {
 } from '../shared/tokenEconomy';
 import { analyticsService } from '../services/analyticsService';
 import { OPEN_COOKIE_SETTINGS_EVENT } from './CookieConsent';
+import { LINK_INLINE_CLASS, LINK_UTILITY_CLASS } from './ui/Primitives';
 
 export interface GlobalFooterProps {
   onNavigate: (view: View) => void;
@@ -95,26 +96,26 @@ export const GlobalFooter: React.FC<GlobalFooterProps> = ({
             <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-medium">
               <button 
                 onClick={handleHomeClick} 
-                className="hover:text-primary transition-colors cursor-pointer"
+                className={LINK_UTILITY_CLASS}
               >
                 Home
               </button>
               <button 
                 onClick={() => onNavigate(View.Graph)} 
-                className="hover:text-primary transition-colors cursor-pointer"
+                className={LINK_UTILITY_CLASS}
               >
                 App
               </button>
               <button 
                 onClick={() => onNavigate(View.Help)} 
-                className="hover:text-primary transition-colors cursor-pointer"
+                className={LINK_UTILITY_CLASS}
               >
                 Help
               </button>
               <button 
                 onClick={() => onNavigate(View.Terms)} 
                 data-testid="footer-terms-link"
-                className="hover:text-primary transition-colors cursor-pointer"
+                className={LINK_UTILITY_CLASS}
               >
                 Terms of Service
               </button>
@@ -122,7 +123,7 @@ export const GlobalFooter: React.FC<GlobalFooterProps> = ({
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent(OPEN_COOKIE_SETTINGS_EVENT))}
                 data-testid="footer-cookie-settings-btn"
-                className="hover:text-primary transition-colors cursor-pointer"
+                className={LINK_UTILITY_CLASS}
               >
                 Cookie Settings
               </button>
@@ -130,13 +131,13 @@ export const GlobalFooter: React.FC<GlobalFooterProps> = ({
                 <>
                   <button 
                     onClick={() => onNavigate(View.StyleGuide)} 
-                    className="hover:text-primary transition-colors cursor-pointer"
+                    className={LINK_UTILITY_CLASS}
                   >
                     Design System
                   </button>
                   <button 
                     onClick={() => onNavigate(View.Engine)} 
-                    className="hover:text-primary transition-colors cursor-pointer"
+                    className={LINK_UTILITY_CLASS}
                   >
                     Engine
                   </button>
@@ -154,7 +155,7 @@ export const GlobalFooter: React.FC<GlobalFooterProps> = ({
               <span className="text-zinc-500">Official Support:</span>
               <a 
                 href={ZCENE_SUPPORT_MAILTO} 
-                className="text-zinc-300 hover:text-primary transition-colors underline underline-offset-4 font-mono"
+                className={`${LINK_INLINE_CLASS} font-mono`}
               >
                 {ZCENE_SUPPORT_EMAIL}
               </a>
