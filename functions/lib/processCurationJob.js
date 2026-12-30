@@ -2471,6 +2471,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             else {
                 const seedNamesMap = inputPayload.seedNames || {};
                 const lockedSeedsMap = inputPayload.lockedSeeds || {};
+                const seedItunesIdsMap = inputPayload.seedItunesIds || {};
                 const disambigHintsMap = inputPayload.disambiguationHints || {};
                 const disambigGenresMap = inputPayload.disambiguationGenres || {};
                 const seedStubsMap = inputPayload.seedStubs || {};
@@ -2524,6 +2525,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     const matchedKey = directMatch?.key || hintOriginMatch?.key;
                     const hintGenre = direct?.genre || hintGenreMatch?.value || (matchedKey ? disambigGenresMap[matchedKey] : null) || stub?.details?.genre || null;
                     const cleanGenre = hintGenre && hintGenre !== 'Unknown' ? String(hintGenre) : null;
+                    const directItunesId = Number(direct?.itunesArtistId);
+                    const mapItunesEntry = lookupUnambiguousMapEntry(seedItunesIdsMap, idOrName, norm, bare);
+                    const mapItunesId = Number(mapItunesEntry?.value);
+                    const validItunesArtistId = Number.isFinite(directItunesId) && directItunesId > 0
+                        ? directItunesId
+                        : (Number.isFinite(mapItunesId) && mapItunesId > 0 ? mapItunesId : null);
                     const resolvedDisplayName = (typeof displayNameHint === 'string' && displayNameHint.trim() ? displayNameHint.trim() : null) ||
                         direct?.name ||
                         seedNamesMap[norm] ||
@@ -2537,9 +2544,9 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         explicitIso: direct?.countryIso,
                         originHint: cleanOrigin,
                     });
-                    if (!cleanOrigin && !countryIso && !cleanGenre)
+                    if (!cleanOrigin && !countryIso && !cleanGenre && !validItunesArtistId)
                         return null;
-                    return { origin: cleanOrigin, countryIso, genre: cleanGenre };
+                    return { origin: cleanOrigin, countryIso, genre: cleanGenre, itunesArtistId: validItunesArtistId };
                 };
                 artistList = (inputPayload.artists || '')
                     .split('::')
@@ -3484,6 +3491,9 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, {
                                             pacer: jobItunesPacer,
                                             essentialAlbums: details.essentialAlbums,
+                                            ...(isSeedEntity && entitySeedLock?.itunesArtistId
+                                                ? { preferredItunesArtistId: entitySeedLock.itunesArtistId }
+                                                : {}),
                                             ...(0, curatorService_1.getArtistScrapeCapOptions)(isSeedEntity),
                                         });
                                         if (scrapeResult && scrapeResult.imageUrl) {

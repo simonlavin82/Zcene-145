@@ -2914,6 +2914,7 @@ export const processCurationJob = onDocumentCreated({
       } else {
         const seedNamesMap: Record<string, string> = inputPayload.seedNames || {};
         const lockedSeedsMap: Record<string, any> = inputPayload.lockedSeeds || {};
+        const seedItunesIdsMap: Record<string, number> = inputPayload.seedItunesIds || {};
         const disambigHintsMap: Record<string, string> = inputPayload.disambiguationHints || {};
         const disambigGenresMap: Record<string, string> = inputPayload.disambiguationGenres || {};
         const seedStubsMap: Record<string, any> = inputPayload.seedStubs || {};
@@ -2954,7 +2955,7 @@ export const processCurationJob = onDocumentCreated({
           return null;
         };
 
-        const getSeedLock = (idOrName: string, displayNameHint?: string | null): { origin: string | null; countryIso: string | null; genre: string | null } | null => {
+        const getSeedLock = (idOrName: string, displayNameHint?: string | null): { origin: string | null; countryIso: string | null; genre: string | null; itunesArtistId: number | null } | null => {
           if (!idOrName) return null;
           const norm = normalizeArtistId(idOrName);
           const bare = normalizeArtistId(stripCountrySlug(idOrName));
@@ -2968,6 +2969,13 @@ export const processCurationJob = onDocumentCreated({
           const matchedKey = directMatch?.key || hintOriginMatch?.key;
           const hintGenre = direct?.genre || hintGenreMatch?.value || (matchedKey ? disambigGenresMap[matchedKey] : null) || stub?.details?.genre || null;
           const cleanGenre = hintGenre && hintGenre !== 'Unknown' ? String(hintGenre) : null;
+          const directItunesId = Number(direct?.itunesArtistId);
+          const mapItunesEntry = lookupUnambiguousMapEntry(seedItunesIdsMap, idOrName, norm, bare);
+          const mapItunesId = Number(mapItunesEntry?.value);
+          const validItunesArtistId =
+            Number.isFinite(directItunesId) && directItunesId > 0
+              ? directItunesId
+              : (Number.isFinite(mapItunesId) && mapItunesId > 0 ? mapItunesId : null);
           const resolvedDisplayName =
             (typeof displayNameHint === 'string' && displayNameHint.trim() ? displayNameHint.trim() : null) ||
             direct?.name ||
@@ -2982,8 +2990,8 @@ export const processCurationJob = onDocumentCreated({
             explicitIso: direct?.countryIso,
             originHint: cleanOrigin,
           });
-          if (!cleanOrigin && !countryIso && !cleanGenre) return null;
-          return { origin: cleanOrigin, countryIso, genre: cleanGenre };
+          if (!cleanOrigin && !countryIso && !cleanGenre && !validItunesArtistId) return null;
+          return { origin: cleanOrigin, countryIso, genre: cleanGenre, itunesArtistId: validItunesArtistId };
         };
 
         artistList = (inputPayload.artists || '')
@@ -4041,6 +4049,9 @@ export const processCurationJob = onDocumentCreated({
                       {
                         pacer: jobItunesPacer,
                         essentialAlbums: details.essentialAlbums,
+                        ...(isSeedEntity && entitySeedLock?.itunesArtistId
+                          ? { preferredItunesArtistId: entitySeedLock.itunesArtistId }
+                          : {}),
                         ...getArtistScrapeCapOptions(isSeedEntity),
                       }
                     );

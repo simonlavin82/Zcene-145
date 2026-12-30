@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('62 test suites (1421 unit/integration tests');
+      expect(runbookContent).toContain('62 test suites (1423 unit/integration tests');
+      expect(runbookContent).not.toContain('62 test suites (1421 unit/integration tests');
+      expect(runbookContent).not.toContain('1421 unit/integration tests');
       expect(runbookContent).not.toContain('62 test suites (1420 unit/integration tests');
       expect(runbookContent).not.toContain('1420 unit/integration tests');
       expect(runbookContent).not.toContain('62 test suites (1415 unit/integration tests');
@@ -932,7 +934,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('17 suites, 375 tests');
+      expect(runbookContent).toContain('17 suites, 377 tests');
+      expect(runbookContent).not.toContain('17 suites, 375 tests');
       expect(runbookContent).not.toContain('17 suites, 374 tests');
       expect(runbookContent).not.toContain('17 suites, 369 tests');
       expect(runbookContent).not.toContain('17 suites, 368 tests');
@@ -1069,6 +1072,16 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         expect(docSurface).not.toContain('Kindred');
         expect(docSurface).not.toContain('Curation in Progress');
       }
+
+      // End-to-end pre-flight seedItunesIds -> Priority-0 preferredItunesArtistId wiring parity
+      const appContent = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
+      const workerContent = fs.readFileSync(
+        path.resolve(__dirname, '../functions/src/processCurationJob.ts'),
+        'utf8'
+      );
+      expect(appContent).toContain('activeSeedItunesIds');
+      expect(appContent).toContain('...(seedItunesIds && Object.keys(seedItunesIds).length > 0 && { seedItunesIds })');
+      expect(workerContent).toContain('preferredItunesArtistId: entitySeedLock.itunesArtistId');
       expect(runbookContent).toContain('npx vitest run tests/v47-zine-print-pdf.test.tsx');
       expect(runbookContent).toContain('npx vitest run functions/tests/deleteUserAccount.test.ts');
       expect(runbookContent).toContain('cd functions && npx vitest run tests/v42-iso-disambiguation.test.ts');

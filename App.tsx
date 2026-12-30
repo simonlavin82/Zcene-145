@@ -329,7 +329,8 @@ const generateGraphDataViaCloudJob = async (
   sceneIndex?: number,
   scenes?: ProjectScene[],
   overarchingHistory?: string,
-  canvasLayout?: string
+  canvasLayout?: string,
+  seedItunesIds?: Record<string, number>
 ): Promise<{ graphData: GraphData, activeJobId?: string }> => {
   let success = false;
   let finalGraphData = null;
@@ -346,6 +347,7 @@ const generateGraphDataViaCloudJob = async (
       ...(disambiguationGenres && { disambiguationGenres }),
       ...(originalQueries && { originalQueries }),
       ...(seedNames && { seedNames }),
+      ...(seedItunesIds && Object.keys(seedItunesIds).length > 0 && { seedItunesIds }),
       ...(baseGraph && { baseGraph }),
       ...(cachedSubgraphsContext && { cachedSubgraphsContext }),
       ...(isSmartBypass !== undefined && { isSmartBypass }),
@@ -7026,7 +7028,8 @@ const App: React.FC = () => {
     originalQueries?: Record<string, string>,
     seedNames?: Record<string, string>,
     explicitProjectId?: string,
-    targetSceneIdOverride?: string
+    targetSceneIdOverride?: string,
+    seedItunesIds?: Record<string, number>
   ) => {
     if (!bypassTokenConfirmation) {
       sessionTokenApprovedRef.current = false;
@@ -7590,6 +7593,7 @@ const App: React.FC = () => {
       let activeDisambiguationGenres: Record<string, string> = disambiguationGenres || {};
       let activeOriginalQueries: Record<string, string> = originalQueries || {};
       let activeSeedNames: Record<string, string> = seedNames ? { ...seedNames } : {};
+      let activeSeedItunesIds: Record<string, number> = seedItunesIds ? { ...seedItunesIds } : {};
       let hasDisambiguated = false;
 
       let targetSceneSeeds: any[] = [];
@@ -8032,6 +8036,17 @@ const App: React.FC = () => {
             activeDisambiguationGenres[normId] = item.genre;
             activeDisambiguationGenres[canonicalBareId] = item.genre;
           }
+          const chosenCandidateForItunes =
+            item.isAmbiguous && item.selectedCandidateId && Array.isArray(item.candidates)
+              ? item.candidates.find(c => c.id === item.selectedCandidateId)
+              : undefined;
+          const resolvedPreFlightItunesId = Number(
+            chosenCandidateForItunes?.itunesArtistId ?? item.itunesArtistId
+          );
+          if (Number.isFinite(resolvedPreFlightItunesId) && resolvedPreFlightItunesId > 0) {
+            activeSeedItunesIds[normId] = resolvedPreFlightItunesId;
+            activeSeedItunesIds[canonicalBareId] = resolvedPreFlightItunesId;
+          }
           if (item.originalQuery || (item.selectedCandidateId && item.selectedCandidateId !== item.id)) {
             activeOriginalQueries[normId] = item.isCorrected && item.correctedQuery
               ? item.correctedQuery
@@ -8042,6 +8057,7 @@ const App: React.FC = () => {
           delete activeSeedNames[staleKey];
           delete activeDisambiguationHints[staleKey];
           delete activeDisambiguationGenres[staleKey];
+          delete activeSeedItunesIds[staleKey];
         });
 
         const updatedProjectScenes: ProjectScene[] = allTargetScenes.map((s, idx) => {
@@ -8255,6 +8271,15 @@ const App: React.FC = () => {
                 activeSeedNames[normalizeArtistId(searchId)] = cleanDisplayName;
                 activeDisambiguationHints[resolvedId] = rawCountryName;
                 if (preFlightSeed.genre) activeDisambiguationGenres[resolvedId] = preFlightSeed.genre;
+                const chosenAmbigItunes = Array.isArray(preFlightSeed.candidates)
+                  ? preFlightSeed.candidates.find((c: any) => c.id === preFlightSeed.selectedCandidateId)
+                  : undefined;
+                const ambigItunesId = Number(chosenAmbigItunes?.itunesArtistId ?? preFlightSeed.itunesArtistId);
+                if (Number.isFinite(ambigItunesId) && ambigItunesId > 0) {
+                  activeSeedItunesIds[resolvedId] = ambigItunesId;
+                  const bareRes = normalizeArtistId(stripCountrySlug(resolvedId, rawCountryName));
+                  if (bareRes) activeSeedItunesIds[bareRes] = ambigItunesId;
+                }
                 if (resolvedId !== searchId) {
                   activeOriginalQueries[resolvedId] = searchId;
                 } else if (preFlightSeed.originalQuery) {
@@ -8268,6 +8293,12 @@ const App: React.FC = () => {
                 activeSeedNames[normalizeArtistId(searchId)] = cleanDisplayName;
                 activeDisambiguationHints[resolvedId] = rawCountryName;
                 if (preFlightSeed.genre) activeDisambiguationGenres[resolvedId] = preFlightSeed.genre;
+                const hitItunesId = Number(preFlightSeed.itunesArtistId);
+                if (Number.isFinite(hitItunesId) && hitItunesId > 0) {
+                  activeSeedItunesIds[resolvedId] = hitItunesId;
+                  const bareRes = normalizeArtistId(stripCountrySlug(resolvedId, rawCountryName));
+                  if (bareRes) activeSeedItunesIds[bareRes] = hitItunesId;
+                }
                 if (resolvedId !== searchId) {
                   activeOriginalQueries[resolvedId] = preFlightSeed.isCorrected && preFlightSeed.correctedQuery
                     ? preFlightSeed.correctedQuery
@@ -8286,6 +8317,12 @@ const App: React.FC = () => {
                 activeSeedNames[normalizeArtistId(seedToUse)] = cleanDisplayName;
                 activeDisambiguationHints[seedToUse] = rawCountryName;
                 if (preFlightSeed.genre) activeDisambiguationGenres[seedToUse] = preFlightSeed.genre;
+                const pfItunesId = Number(preFlightSeed.itunesArtistId);
+                if (Number.isFinite(pfItunesId) && pfItunesId > 0) {
+                  activeSeedItunesIds[seedToUse] = pfItunesId;
+                  const bareRes = normalizeArtistId(stripCountrySlug(seedToUse, rawCountryName));
+                  if (bareRes) activeSeedItunesIds[bareRes] = pfItunesId;
+                }
                 if (seedToUse !== searchId) {
                   activeOriginalQueries[seedToUse] = preFlightSeed.isCorrected && preFlightSeed.correctedQuery
                     ? preFlightSeed.correctedQuery
@@ -8311,7 +8348,7 @@ const App: React.FC = () => {
           cacheCandidatesPerSeed.every(s => s.isTopologyHit || (s.isAmbiguous && !!s.selectedCandidateId));
         const nextSkipCacheLookup = !canCheckCacheOnPass2;
         
-        handleGenerateGraph(newArtistsStr, isRegeneration, graphToEnhance, nextSkipCacheLookup, true, overrideFilters, activeDisambiguationHints, true, activeDisambiguationGenres, activeOriginalQueries, activeSeedNames, explicitProjectId, lockedTargetSceneId);
+        handleGenerateGraph(newArtistsStr, isRegeneration, graphToEnhance, nextSkipCacheLookup, true, overrideFilters, activeDisambiguationHints, true, activeDisambiguationGenres, activeOriginalQueries, activeSeedNames, explicitProjectId, lockedTargetSceneId, activeSeedItunesIds);
         return;
       }
 
@@ -8974,7 +9011,14 @@ const App: React.FC = () => {
                 undefined, // seedImageUrl
                 undefined, // confirmTokenUsageHook
                 undefined, // closeTokenConfirmationHook
-                activeSeedNames
+                activeSeedNames,
+                undefined, // curationSessionId
+                undefined, // targetSceneId
+                undefined, // sceneIndex
+                undefined, // scenes
+                undefined, // overarchingHistory
+                undefined, // canvasLayout
+                activeSeedItunesIds
               ).catch(err => {
                  console.warn("[Smart Bypass] Background generation failed:", err);
               });
@@ -9332,7 +9376,13 @@ const App: React.FC = () => {
             confirmTokenUsage, // confirmTokenUsageHook
             closeTokenConfirmation, // closeTokenConfirmationHook
             activeSeedNames,
-            curationSessionIdRef.current
+            curationSessionIdRef.current,
+            undefined, // targetSceneId
+            undefined, // sceneIndex
+            undefined, // scenes
+            undefined, // overarchingHistory
+            undefined, // canvasLayout
+            activeSeedItunesIds
           );
         } else {
           partialGraphPromise = generateGraphData(toFetch.join('::'), pruned, activeDiscoveryFilters, user?.uid, controller?.signal, activeDisambiguationHints, activeDisambiguationGenres);
@@ -9780,7 +9830,8 @@ const App: React.FC = () => {
           (overarchingHistoryRef.current && Object.keys(overarchingHistoryRef.current).length > 0)
             ? JSON.stringify(overarchingHistoryRef.current)
             : undefined,
-          shiftedCanvasLayoutForJob || (lastSettledLayoutRef.current ? lastSettledLayoutRef.current : undefined)
+          shiftedCanvasLayoutForJob || (lastSettledLayoutRef.current ? lastSettledLayoutRef.current : undefined),
+          activeSeedItunesIds
         );
       } else {
         const payloadArtists = artistList.map(a => normalizeArtistId(a)).join('::');

@@ -8902,5 +8902,301 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
         fetchSpy.mockRestore();
       }
     });
+
+    it('Group 7: cold Bob Marley (JM, no preferredItunesArtistId) resolves #3174628 in <= 7 calls via secondary-US backing-band check under both seed (12) and peer (9) caps', async () => {
+      const makeWailersUsCols = () =>
+        BOB_MARLEY_DISCOGRAPHY.map((d, idx) => ({
+          wrapperType: 'collection',
+          collectionType: 'Album',
+          artistId: 3174628,
+          artistName: 'Bob Marley & The Wailers',
+          collectionId: 920100 + idx,
+          collectionName: `${d.albumName} (2013 Remaster)`,
+          primaryGenreName: 'Reggae',
+          releaseDate: `${d.releaseYear}-05-01T00:00:00Z`,
+          trackCount: 10,
+          artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/Music/bmw7_${idx}/100x100bb.jpg`,
+        }));
+
+      for (const isSeed of [true, false]) {
+        const requestedUrls: string[] = [];
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+          const url = String(input);
+          requestedUrls.push(url);
+          const isJm = url.includes('country=JM');
+          if (url.includes('entity=musicArtist') && url.includes('term=Bob%20Marley') && !url.includes('Bob%20Marley%20JM')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                  { wrapperType: 'artist', artistId: 3174628, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                  { wrapperType: 'artist', artistId: 1555470413, artistName: 'Bob Marley Experience', primaryGenreName: 'Reggae' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('lookup?id=121982')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                  ...BOB_MARLEY_STUB_COLLECTIONS,
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('lookup?id=3174628')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 3174628, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                  ...(isJm
+                    ? [
+                        {
+                          wrapperType: 'collection',
+                          collectionType: 'Album',
+                          artistId: 3174628,
+                          artistName: 'Bob Marley & The Wailers',
+                          collectionId: 920103,
+                          collectionName: 'Rastaman Vibration',
+                          primaryGenreName: 'Reggae',
+                          releaseDate: '1976-04-30T00:00:00Z',
+                          trackCount: 10,
+                          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/rv7/100x100bb.jpg',
+                        },
+                      ]
+                    : makeWailersUsCols()),
+                ],
+              }),
+            } as any;
+          }
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({ results: [] }),
+          } as any;
+        });
+
+        try {
+          const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+          const res = await scrapeImageUrlBackend(
+            'Bob Marley',
+            'artist',
+            'Reggae',
+            'Jamaican reggae pioneer.',
+            'Kingston, Jamaica',
+            BOB_MARLEY_DISCOGRAPHY,
+            'JM',
+            '1963',
+            { pacer, ...getArtistScrapeCapOptions(isSeed) }
+          );
+          expect(res.itunesArtistId).toBe(3174628);
+          expect(res.reconciledDiscography).toHaveLength(8);
+          expect(res.verifiedArtistName).toBeNull();
+          expect(res.perArtistCapReached).toBeUndefined();
+          expect(requestedUrls.length).toBeLessThanOrEqual(7);
+          expect(requestedUrls.some((u) => u.includes('entity=song'))).toBe(false);
+        } finally {
+          fetchSpy.mockRestore();
+        }
+      }
+    });
+
+    it('Group 8: Priority-0 preferredItunesArtistId resolves Bob Marley in <= 2 calls and falls through cleanly on unverified or foreign IDs', async () => {
+      const makeWailersUsCols = () =>
+        BOB_MARLEY_DISCOGRAPHY.map((d, idx) => ({
+          wrapperType: 'collection',
+          collectionType: 'Album',
+          artistId: 3174628,
+          artistName: 'Bob Marley & The Wailers',
+          collectionId: 930100 + idx,
+          collectionName: `${d.albumName} (2013 Remaster)`,
+          primaryGenreName: 'Reggae',
+          releaseDate: `${d.releaseYear}-05-01T00:00:00Z`,
+          trackCount: 10,
+          artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/Music/bmw8_${idx}/100x100bb.jpg`,
+        }));
+
+      // (a) Valid pre-flight backing-band ID #3174628 resolves in 2 calls (JM partial + US merge)
+      const callsA: string[] = [];
+      const spyA = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        callsA.push(url);
+        const isJm = url.includes('country=JM');
+        if (url.includes('lookup?id=3174628')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 3174628, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                ...(isJm
+                  ? [
+                      {
+                        wrapperType: 'collection',
+                        collectionType: 'Album',
+                        artistId: 3174628,
+                        artistName: 'Bob Marley & The Wailers',
+                        collectionId: 930103,
+                        collectionName: 'Rastaman Vibration',
+                        primaryGenreName: 'Reggae',
+                        releaseDate: '1976-04-30T00:00:00Z',
+                        trackCount: 10,
+                        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/rv8/100x100bb.jpg',
+                      },
+                    ]
+                  : makeWailersUsCols()),
+              ],
+            }),
+          } as any;
+        }
+        throw new Error(`Unexpected extra call: ${url}`);
+      });
+
+      try {
+        const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+        const res = await scrapeImageUrlBackend(
+          'Bob Marley',
+          'artist',
+          'Reggae',
+          'Jamaican reggae pioneer.',
+          'Kingston, Jamaica',
+          BOB_MARLEY_DISCOGRAPHY,
+          'JM',
+          '1963',
+          { pacer, preferredItunesArtistId: 3174628, ...getArtistScrapeCapOptions(true) }
+        );
+        expect(res.itunesArtistId).toBe(3174628);
+        expect(res.reconciledDiscography).toHaveLength(8);
+        expect(res.verifiedArtistName).toBeNull();
+        expect(callsA.length).toBeLessThanOrEqual(2);
+      } finally {
+        spyA.mockRestore();
+      }
+
+      // (b) Bad/unverified ID (#121982 bare stub) and foreign ID (#461717 Peter Tosh) fall through to rescue #3174628
+      for (const badId of [121982, 461717]) {
+        const spyB = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+          const url = String(input);
+          const isJm = url.includes('country=JM');
+          if (url.includes('lookup?id=461717')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 461717, artistName: 'Peter Tosh', primaryGenreName: 'Reggae' },
+                  {
+                    wrapperType: 'collection',
+                    collectionType: 'Album',
+                    artistId: 461717,
+                    artistName: 'Peter Tosh',
+                    collectionId: 4617171,
+                    collectionName: 'Legalize It',
+                    primaryGenreName: 'Reggae',
+                    releaseDate: '1976-01-01T00:00:00Z',
+                    trackCount: 9,
+                    artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/pt/100x100bb.jpg',
+                  },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('lookup?id=121982')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                  ...BOB_MARLEY_STUB_COLLECTIONS,
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('entity=musicArtist') && url.includes('term=Bob%20Marley') && !url.includes('Bob%20Marley%20JM')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                  { wrapperType: 'artist', artistId: 3174628, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('lookup?id=3174628')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 3174628, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                  ...(isJm
+                    ? [
+                        {
+                          wrapperType: 'collection',
+                          collectionType: 'Album',
+                          artistId: 3174628,
+                          artistName: 'Bob Marley & The Wailers',
+                          collectionId: 930103,
+                          collectionName: 'Rastaman Vibration',
+                          primaryGenreName: 'Reggae',
+                          releaseDate: '1976-04-30T00:00:00Z',
+                          trackCount: 10,
+                          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/rv8/100x100bb.jpg',
+                        },
+                      ]
+                    : makeWailersUsCols()),
+                ],
+              }),
+            } as any;
+          }
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({ results: [] }),
+          } as any;
+        });
+
+        try {
+          const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+          const res = await scrapeImageUrlBackend(
+            'Bob Marley',
+            'artist',
+            'Reggae',
+            'Jamaican reggae pioneer.',
+            'Kingston, Jamaica',
+            BOB_MARLEY_DISCOGRAPHY,
+            'JM',
+            '1963',
+            { pacer, preferredItunesArtistId: badId, ...getArtistScrapeCapOptions(true) }
+          );
+          expect(res.itunesArtistId).toBe(3174628);
+          expect(res.reconciledDiscography).toHaveLength(8);
+          expect(res.verifiedArtistName).toBeNull();
+          expect(res.perArtistCapReached).toBeUndefined();
+        } finally {
+          spyB.mockRestore();
+        }
+      }
+    });
   });
 });
