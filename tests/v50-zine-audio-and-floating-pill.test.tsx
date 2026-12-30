@@ -47,6 +47,7 @@ vi.mock('firebase/firestore', () => ({
 import { AudioPreviewPlayer, audioController, stopGlobalAudio, MAX_PREVIEW_SKIP_LOOKAHEAD } from '../components/AudioPreviewPlayer';
 import { FloatingAudioPill } from '../components/FloatingAudioPill';
 import {
+  NodeDetailsCard,
   ZineChapterListenButton,
   buildZineAudioChapters,
   shouldStepPreviewArtistSilently,
@@ -242,6 +243,141 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       });
       expect(audioController.getUnifiedState().mode).toBe('idle');
       expect(audioController.getUnifiedState().isVisible).toBe(false);
+    });
+
+    it('pauses active Zine narration on outbound YouTube and Bandcamp clicks with one-tap resume, keeps playing on Official Website, and stops on beforeprint', async () => {
+      mockGetDownloadURL.mockResolvedValueOnce('https://storage.example.com/ch1.mp3');
+
+      const controllerPauseSpy = vi.spyOn(audioController, 'pause');
+      const controllerStopSpy = vi.spyOn(audioController, 'stop');
+
+      try {
+        render(
+          <div>
+            <NodeDetailsCard
+              node={{ id: 'static-dress-gb', type: 'artist', label: 'Static Dress' } as any}
+              details={{
+                summary: 'A cool band.',
+                details: { artist: 'Static Dress' },
+                links: [],
+              } as any}
+              isLoading={false}
+              isGlobalLoading={false}
+              graphData={{ nodes: [], links: [] } as any}
+              libraryArtists={[]}
+              seedArtists={[]}
+              onAddArtist={() => {}}
+              isSmallScreen={false}
+              onClose={() => {}}
+              onNodeClick={() => {}}
+              onNavigate={() => {}}
+              chatHistory={[]}
+              onSendMessage={() => {}}
+              isChatLoading={false}
+              chatMode="instant"
+              onChatModeChange={() => {}}
+              liveMessageCount={0}
+              isInStack={false}
+              onToggleStack={() => {}}
+              stack={[]}
+            />
+            <FloatingAudioPill isSmallScreen={false} isMobileWorkspace={false} isMobileZineOpen={false} />
+          </div>
+        );
+
+        const youtubeLink = (await screen.findByText('YouTube')).closest('a')!;
+        const bandcampLink = (await screen.findByText('Bandcamp')).closest('a')!;
+        const officialLink = (await screen.findByText('Official Website')).closest('a')!;
+
+        await act(async () => {
+          await audioController.playNarrationQueue({
+            projectId: 'proj-outbound-links',
+            zceneTitle: 'Static Dress',
+            isAuthenticated: true,
+            chapters: [
+              {
+                id: 'overarching',
+                sectionKey: 'overarching',
+                chapterLabel: 'Overarching Zine',
+                rawMarkdown:
+                  'First chapter essay exploring the roots of independent underground guitar music and regional touring.',
+              },
+            ],
+          });
+          audioController.seek(24);
+        });
+
+        expect(audioController.getUnifiedState().mode).toBe('narration');
+        expect(audioController.getUnifiedState().isVisible).toBe(true);
+        expect(audioController.getUnifiedState().isPlaying).toBe(true);
+        expect(audioController.getUnifiedState().currentTime).toBe(24);
+        expect(screen.getByLabelText('Pause audio')).toBeInTheDocument();
+
+        // YouTube pauses narration and preserves pill and timestamp for one-tap resume
+        controllerPauseSpy.mockClear();
+        controllerStopSpy.mockClear();
+        act(() => {
+          fireEvent.click(youtubeLink);
+        });
+        expect(controllerPauseSpy).toHaveBeenCalledTimes(1);
+        expect(controllerStopSpy).not.toHaveBeenCalled();
+        expect(audioController.getUnifiedState().mode).toBe('narration');
+        expect(audioController.getUnifiedState().isVisible).toBe(true);
+        expect(audioController.getUnifiedState().isPlaying).toBe(false);
+        expect(audioController.getUnifiedState().currentTime).toBe(24);
+        expect(screen.getByLabelText('Play audio')).toBeInTheDocument();
+
+        await act(async () => {
+          fireEvent.click(screen.getByLabelText('Play audio'));
+          await Promise.resolve();
+        });
+        expect(audioController.getUnifiedState().isPlaying).toBe(true);
+        expect(audioController.getUnifiedState().currentTime).toBe(24);
+
+        // Bandcamp pauses narration and preserves pill and timestamp for one-tap resume
+        controllerPauseSpy.mockClear();
+        controllerStopSpy.mockClear();
+        act(() => {
+          fireEvent.click(bandcampLink);
+        });
+        expect(controllerPauseSpy).toHaveBeenCalledTimes(1);
+        expect(controllerStopSpy).not.toHaveBeenCalled();
+        expect(audioController.getUnifiedState().mode).toBe('narration');
+        expect(audioController.getUnifiedState().isVisible).toBe(true);
+        expect(audioController.getUnifiedState().isPlaying).toBe(false);
+        expect(audioController.getUnifiedState().currentTime).toBe(24);
+        expect(screen.getByLabelText('Play audio')).toBeInTheDocument();
+
+        await act(async () => {
+          fireEvent.click(screen.getByLabelText('Play audio'));
+          await Promise.resolve();
+        });
+        expect(audioController.getUnifiedState().isPlaying).toBe(true);
+        expect(audioController.getUnifiedState().currentTime).toBe(24);
+
+        // Official Website leaves narration playing untouched
+        controllerPauseSpy.mockClear();
+        controllerStopSpy.mockClear();
+        act(() => {
+          fireEvent.click(officialLink);
+        });
+        expect(controllerPauseSpy).not.toHaveBeenCalled();
+        expect(controllerStopSpy).not.toHaveBeenCalled();
+        expect(audioController.getUnifiedState().isPlaying).toBe(true);
+        expect(audioController.getUnifiedState().isVisible).toBe(true);
+        expect(audioController.getUnifiedState().currentTime).toBe(24);
+
+        // Native beforeprint still stops narration and dismisses the pill
+        act(() => {
+          window.dispatchEvent(new Event('beforeprint'));
+        });
+        expect(audioController.getUnifiedState().mode).toBe('idle');
+        expect(audioController.getUnifiedState().isVisible).toBe(false);
+        expect(screen.queryByTestId('floating-audio-pill')).toBeNull();
+      } finally {
+        controllerPauseSpy.mockRestore();
+        controllerStopSpy.mockRestore();
+      }
     });
   });
 
@@ -523,6 +659,7 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       const audioSection = screen.getByTestId('design-system-audio-section');
       expect(audioSection.id).toBe('audio');
       expect(audioSection.querySelectorAll('.print-preserve-surface').length).toBeGreaterThanOrEqual(2);
+      expect(audioSection.textContent).toContain('Outbound YouTube and Bandcamp links pause playback');
       expect(audioSection.textContent).not.toContain('\u2014');
       expect(container.querySelector('#magazine-view')).not.toBeNull();
 

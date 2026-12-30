@@ -3093,7 +3093,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             href={youtubeUrl}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            onClick={() => stopGlobalAudio()}
+                                                            onClick={() => audioController.pause()}
                                                             className="flex items-center justify-start px-4 h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600 relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
                                                         >
                                                             <div className="flex items-center gap-3">
@@ -3116,7 +3116,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             href={link.url}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            onClick={() => stopGlobalAudio()}
+                                                            onClick={isBandcamp ? () => audioController.pause() : undefined}
                                                             className="flex items-center justify-start px-4 h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600 relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
                                                         >
                                                             <div className="flex items-center gap-3">
@@ -7514,7 +7514,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     }, [activeAudioNodeId, filteredAndSortedNodes]);
 
     // Active audio previews persist site-wide across modals, Deep Cuts pagination, Zine View open/close, and subpage navigation.
-    // Playback stops only on clip end, explicit card pause, starting another preview, outbound YouTube/Bandcamp link, or Save as PDF print.
+    // Outbound YouTube/Bandcamp links pause playback (keeping the Floating Audio Pill open for resume); playback stops on clip end, dismiss, starting another stream, beforeprint, or Save as PDF print.
 
     // Gently pre-warm up to 12 uncached artist catalogs sequentially while Zine View is open
     // (1 at a time with 700ms spacing, preempted by viewport intersections and halted by HTTP 403/429 circuit breaker).

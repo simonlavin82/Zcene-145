@@ -1280,7 +1280,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Audio Previews &amp; Voice Dictation
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Only one audio stream (a 30-second artist preview or Zine Audio Narration) plays at a time through the <strong>Floating Audio Pill</strong>, staying uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused or closed, replaced by another track, silenced by an outbound YouTube or Bandcamp link, or stopped by Save as PDF. Continuous voice dictation in Zine Personal Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
+                                    Only one audio stream (a 30-second artist preview or Zine Audio Narration) plays at a time through the <strong>Floating Audio Pill</strong>, staying uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused or closed, replaced by another track, paused by an outbound YouTube or Bandcamp link (keeping the pill open for one-tap resume), or stopped by Save as PDF. Continuous voice dictation in Zine Personal Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
                                 </p>
                             </div>
                             <div

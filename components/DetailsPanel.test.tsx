@@ -4967,6 +4967,147 @@ describe('DetailsPanel', () => {
                     playSpy.mockRestore();
                 }
             });
+
+            it('pauses active 30s preview on outbound YouTube and Bandcamp clicks while keeping Official Website playing and stopping on beforeprint', async () => {
+                stopGlobalAudio();
+                const origAudio = global.Audio;
+                (global as any).Audio = function MockTrackedAudio(src?: string) {
+                    const el = new origAudio(src);
+                    Object.defineProperty(el, 'duration', { value: 30, configurable: true, writable: true });
+                    return el;
+                };
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: any) {
+                    Object.defineProperty(this, 'paused', { value: false, configurable: true });
+                    this.dispatchEvent(new Event('play'));
+                });
+                const pauseMediaSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: any) {
+                    Object.defineProperty(this, 'paused', { value: true, configurable: true });
+                    this.dispatchEvent(new Event('pause'));
+                });
+                const controllerPauseSpy = vi.spyOn(audioController, 'pause');
+                const controllerStopSpy = vi.spyOn(audioController, 'stop');
+
+                try {
+                    const mockNode = { id: 'static-dress-gb', type: 'artist', label: 'Static Dress' };
+                    const mockDetails = {
+                        summary: 'A cool band.',
+                        details: { artist: 'Static Dress' },
+                        links: [],
+                    };
+
+                    render(
+                        <NodeDetailsCard
+                            node={mockNode as any}
+                            details={mockDetails as any}
+                            isLoading={false}
+                            isGlobalLoading={false}
+                            graphData={{ nodes: [], links: [] } as any}
+                            libraryArtists={[]}
+                            seedArtists={[]}
+                            onAddArtist={() => { }}
+                            isSmallScreen={false}
+                            onClose={() => { }}
+                            onNodeClick={() => { }}
+                            onNavigate={() => { }}
+                            chatHistory={[]}
+                            onSendMessage={() => { }}
+                            isChatLoading={false}
+                            chatMode="instant"
+                            onChatModeChange={() => { }}
+                            liveMessageCount={0}
+                            isInStack={false}
+                            onToggleStack={() => { }}
+                            stack={[]}
+                        />
+                    );
+
+                    const youtubeLink = (await screen.findByText('YouTube')).closest('a')!;
+                    const bandcampLink = (await screen.findByText('Bandcamp')).closest('a')!;
+                    const officialLink = (await screen.findByText('Official Website')).closest('a')!;
+
+                    act(() => {
+                        audioController.play(
+                            'static-dress-gb',
+                            'https://audio-ssl.itunes.apple.com/preview.m4a',
+                            undefined,
+                            'Clean'
+                        );
+                        audioController.seek(12);
+                    });
+
+                    expect(audioController.getUnifiedState().mode).toBe('preview');
+                    expect(audioController.getUnifiedState().isVisible).toBe(true);
+                    expect(audioController.getUnifiedState().isPlaying).toBe(true);
+                    expect(audioController.getUnifiedState().currentTime).toBe(12);
+
+                    // YouTube pauses playback and keeps pill visible at timestamp
+                    controllerPauseSpy.mockClear();
+                    controllerStopSpy.mockClear();
+                    act(() => {
+                        fireEvent.click(youtubeLink);
+                    });
+                    expect(controllerPauseSpy).toHaveBeenCalledTimes(1);
+                    expect(controllerStopSpy).not.toHaveBeenCalled();
+                    expect(audioController.getUnifiedState().mode).toBe('preview');
+                    expect(audioController.getUnifiedState().isVisible).toBe(true);
+                    expect(audioController.getUnifiedState().isPlaying).toBe(false);
+                    expect(audioController.getUnifiedState().currentTime).toBe(12);
+
+                    await act(async () => {
+                        audioController.togglePlayPause();
+                        await Promise.resolve();
+                    });
+                    expect(audioController.getUnifiedState().isPlaying).toBe(true);
+                    expect(audioController.getUnifiedState().currentTime).toBe(12);
+
+                    // Bandcamp pauses playback and keeps pill visible at timestamp
+                    controllerPauseSpy.mockClear();
+                    controllerStopSpy.mockClear();
+                    act(() => {
+                        fireEvent.click(bandcampLink);
+                    });
+                    expect(controllerPauseSpy).toHaveBeenCalledTimes(1);
+                    expect(controllerStopSpy).not.toHaveBeenCalled();
+                    expect(audioController.getUnifiedState().mode).toBe('preview');
+                    expect(audioController.getUnifiedState().isVisible).toBe(true);
+                    expect(audioController.getUnifiedState().isPlaying).toBe(false);
+                    expect(audioController.getUnifiedState().currentTime).toBe(12);
+
+                    await act(async () => {
+                        audioController.togglePlayPause();
+                        await Promise.resolve();
+                    });
+                    expect(audioController.getUnifiedState().isPlaying).toBe(true);
+                    expect(audioController.getUnifiedState().currentTime).toBe(12);
+
+                    // Official Website leaves playback untouched
+                    controllerPauseSpy.mockClear();
+                    controllerStopSpy.mockClear();
+                    act(() => {
+                        fireEvent.click(officialLink);
+                    });
+                    expect(controllerPauseSpy).not.toHaveBeenCalled();
+                    expect(controllerStopSpy).not.toHaveBeenCalled();
+                    expect(audioController.getUnifiedState().isPlaying).toBe(true);
+                    expect(audioController.getUnifiedState().isVisible).toBe(true);
+                    expect(audioController.getUnifiedState().currentTime).toBe(12);
+
+                    // Native beforeprint still stops and dismisses playback
+                    act(() => {
+                        window.dispatchEvent(new Event('beforeprint'));
+                    });
+                    expect(audioController.getUnifiedState().mode).toBe('idle');
+                    expect(audioController.getUnifiedState().isVisible).toBe(false);
+                    expect(audioController.getCurrentTrackId()).toBeNull();
+                } finally {
+                    stopGlobalAudio();
+                    (global as any).Audio = origAudio;
+                    controllerPauseSpy.mockRestore();
+                    controllerStopSpy.mockRestore();
+                    playSpy.mockRestore();
+                    pauseMediaSpy.mockRestore();
+                }
+            });
         });
 
         describe('Mobile Zine Top Toolbar Geometry & Stability', () => {
