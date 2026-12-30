@@ -1786,33 +1786,84 @@ export const executeCurationPipeline = onCall({
         const normalizedDisambiguationGenres: Record<string, string> = { ...(payload.disambiguationGenres || {}) };
         const seedItunesIdsMap: Record<string, number> = payload.seedItunesIds || {};
 
-        for (const s of resolvedSeedArray) {
-          const bareId = stripIsoCountrySlug(normalizeArtistId(s.id));
-          const countryIso = extractTrailingCountryIso(s.id) || (s.origin ? normalizeIsoCode(extractCountrySlug(s.origin)) : null);
-          const lockedItunesId =
-            Number(seedItunesIdsMap[s.id]) ||
-            (bareId ? Number(seedItunesIdsMap[bareId]) : 0) ||
-            null;
-          const lockEntry = {
-            id: s.id,
-            bareId,
-            name: s.name,
-            origin: s.origin || "",
-            countryIso,
-            genre: s.genre || "",
-            ...(lockedItunesId && Number.isFinite(lockedItunesId) ? { itunesArtistId: lockedItunesId } : {}),
-          };
-          lockedSeeds[s.id] = lockEntry;
-          if (bareId) {
-            lockedSeeds[bareId] = lockEntry;
+        if (resolvedSeedArray.length > 0) {
+          for (const s of resolvedSeedArray) {
+            const bareId = stripIsoCountrySlug(normalizeArtistId(s.id));
+            const countryIso = extractTrailingCountryIso(s.id) || (s.origin ? normalizeIsoCode(extractCountrySlug(s.origin)) : null);
+            const lockedItunesId =
+              Number(seedItunesIdsMap[s.id]) ||
+              (bareId ? Number(seedItunesIdsMap[bareId]) : 0) ||
+              null;
+            const lockEntry = {
+              id: s.id,
+              bareId,
+              name: s.name,
+              origin: s.origin || "",
+              countryIso,
+              genre: s.genre || "",
+              ...(lockedItunesId && Number.isFinite(lockedItunesId) ? { itunesArtistId: lockedItunesId } : {}),
+            };
+            lockedSeeds[s.id] = lockEntry;
+            if (bareId) {
+              lockedSeeds[bareId] = lockEntry;
+            }
+            if (s.origin) {
+              normalizedDisambiguationHints[s.id] = s.origin;
+              if (bareId) normalizedDisambiguationHints[bareId] = s.origin;
+            }
+            if (s.genre) {
+              normalizedDisambiguationGenres[s.id] = s.genre;
+              if (bareId) normalizedDisambiguationGenres[bareId] = s.genre;
+            }
           }
-          if (s.origin) {
-            normalizedDisambiguationHints[s.id] = s.origin;
-            if (bareId) normalizedDisambiguationHints[bareId] = s.origin;
-          }
-          if (s.genre) {
-            normalizedDisambiguationGenres[s.id] = s.genre;
-            if (bareId) normalizedDisambiguationGenres[bareId] = s.genre;
+        } else {
+          // Deferred upfront batch (shouldDeferToWorker=true): hydrate lockedSeeds directly from
+          // pre-flight disambiguationHints/disambiguationGenres/seedNames so worker logs and payload
+          // maintain parity with single-scene runs.
+          for (const rawSeed of effectiveArtistList) {
+            const seedNorm = normalizeArtistId(rawSeed);
+            const bareId = stripIsoCountrySlug(seedNorm);
+            const origin =
+              normalizedDisambiguationHints[seedNorm] ||
+              (bareId ? normalizedDisambiguationHints[bareId] : "") ||
+              normalizedDisambiguationHints[rawSeed] ||
+              "";
+            const genre =
+              normalizedDisambiguationGenres[seedNorm] ||
+              (bareId ? normalizedDisambiguationGenres[bareId] : "") ||
+              normalizedDisambiguationGenres[rawSeed] ||
+              "";
+            const name =
+              seedNamesMap[seedNorm] ||
+              (bareId ? seedNamesMap[bareId] : "") ||
+              seedNamesMap[rawSeed] ||
+              rawSeed;
+            const countryIso =
+              extractTrailingCountryIso(seedNorm) ||
+              (origin ? normalizeIsoCode(extractCountrySlug(origin)) : null);
+            const lockId = countryIso
+              ? canonicalizeArtistSlugWithOrigin(bareId || seedNorm, origin || countryIso)
+              : seedNorm;
+            const lockedItunesId =
+              Number(seedItunesIdsMap[lockId]) ||
+              Number(seedItunesIdsMap[seedNorm]) ||
+              (bareId ? Number(seedItunesIdsMap[bareId]) : 0) ||
+              null;
+            if (origin || countryIso || genre) {
+              const lockEntry = {
+                id: lockId,
+                bareId,
+                name,
+                origin,
+                countryIso,
+                genre,
+                ...(lockedItunesId && Number.isFinite(lockedItunesId) ? { itunesArtistId: lockedItunesId } : {}),
+              };
+              lockedSeeds[lockId] = lockEntry;
+              if (bareId) {
+                lockedSeeds[bareId] = lockEntry;
+              }
+            }
           }
         }
 
@@ -1850,7 +1901,8 @@ export const executeCurationPipeline = onCall({
           }
         });
         await updateCurationLockJobId(caller.uid, settlement.curationSessionId, curationJobId);
-        console.log(`[Pipeline Diamond] -> Created curation job ${curationJobId} for background hydration (scene=${targetSceneId}, lockedSeeds=${resolvedSeedArray.map(s => s.id).join(', ')})`);
+        const lockedSeedIdsSummary = Array.from(new Set(Object.values(lockedSeeds).map(s => s.id))).join(', ');
+        console.log(`[Pipeline Diamond] -> Created curation job ${curationJobId} for background hydration (scene=${targetSceneId}, lockedSeeds=${lockedSeedIdsSummary})`);
 
         // Update project with activeJobId and lock status to curating
         await projectDocRef.set({

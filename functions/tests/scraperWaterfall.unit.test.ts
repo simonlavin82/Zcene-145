@@ -27,6 +27,7 @@ import {
   resolveItunesCanonicalArtistNameBackend,
   verifySeedInItunesCatalogBackend,
   artistNamesMatchWithOptionalThe,
+  isFrontmanBackingBandMatch,
   normalizeScraperArtistName,
   sanitizeTextOnlyDiscography,
   createItunesPacer,
@@ -6064,7 +6065,7 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
     }
   });
 
-  it('Pillar 2A: deduplicates Tier 1 -> Tier 3A rejected artistId and short-circuits duplicate US fallback when regional already rejected the same ID', async () => {
+  it('Pillar 2A: deduplicates Tier 1 -> Tier 3A rejected artistId and continues US fallback tiers without re-fetching rejected regional ID', async () => {
     const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
     const lookupAlbumUrls: string[] = [];
     const requestedUrls: string[] = [];
@@ -6132,10 +6133,10 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
         { pacer }
       );
       expect(res.imageUrl).toBeNull();
-      // #951828680 was looked up once on FR Tier 1 (+1 US fallback inside fetchArtistCollections if FR had 0? No, FR had 1 album),
-      // skipped in FR Tier 3A, and short-circuited on US Tier 1 (never running US Tier 2 or Tier 3B!).
+      // #951828680 was looked up once on FR Tier 1, skipped in FR Tier 3A and US Tier 1/3A/3B,
+      // while US fallback tiers (e.g. US Tier 3B entity=song) are still allowed to execute.
       expect(lookupAlbumUrls).toHaveLength(1);
-      expect(requestedUrls.some((u) => !u.includes('country=FR') && u.includes('entity=song'))).toBe(false);
+      expect(requestedUrls.some((u) => !u.includes('country=FR') && u.includes('entity=song'))).toBe(true);
     } finally {
       dedupeSpy.mockRestore();
     }
@@ -8132,6 +8133,771 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
         );
         expect(scRes.imageUrl).toBeNull();
         expect(scRes.itunesArtistId).toBeNull();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('Frontman vs. Backing-Band Catalog Corroboration & US Fallback Continuation', () => {
+    const BOB_MARLEY_DISCOGRAPHY = [
+      { albumName: 'Catch a Fire', releaseYear: '1973' },
+      { albumName: "Burnin'", releaseYear: '1973' },
+      { albumName: 'Natty Dread', releaseYear: '1974' },
+      { albumName: 'Rastaman Vibration', releaseYear: '1976' },
+      { albumName: 'Exodus', releaseYear: '1977' },
+      { albumName: 'Kaya', releaseYear: '1978' },
+      { albumName: 'Survival', releaseYear: '1979' },
+      { albumName: 'Uprising', releaseYear: '1980' },
+    ];
+
+    const BOB_MARLEY_WAILERS_COLLECTIONS = BOB_MARLEY_DISCOGRAPHY.map((d, idx) => ({
+      wrapperType: 'collection',
+      collectionType: 'Album',
+      artistId: 121989,
+      artistName: 'Bob Marley & The Wailers',
+      collectionId: 900100 + idx,
+      collectionName: d.albumName,
+      primaryGenreName: 'Reggae',
+      releaseDate: `${d.releaseYear}-05-01T00:00:00Z`,
+      trackCount: 10,
+      artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/Music/bmw${idx}/100x100bb.jpg`,
+    }));
+
+    const BOB_MARLEY_STUB_COLLECTIONS = [
+      {
+        wrapperType: 'collection',
+        collectionType: 'Album',
+        artistId: 121982,
+        artistName: 'Bob Marley',
+        collectionId: 800101,
+        collectionName: 'Early Demos',
+        primaryGenreName: 'Reggae',
+        releaseDate: '1971-01-01T00:00:00Z',
+        trackCount: 8,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/bmstub/100x100bb.jpg',
+      },
+    ];
+
+    it('Group 1: isFrontmanBackingBandMatch accepts split-credit backing bands and rejects tributes, karaoke, features, splits, and short tokens', () => {
+      // Positive split-credit cases
+      expect(isFrontmanBackingBandMatch('Bob Marley & The Wailers', 'Bob Marley')).toBe(true);
+      expect(isFrontmanBackingBandMatch('Tom Petty and the Heartbreakers', 'Tom Petty')).toBe(true);
+      expect(isFrontmanBackingBandMatch('Nick Cave & The Bad Seeds', 'Nick Cave')).toBe(true);
+      expect(isFrontmanBackingBandMatch('Prince & The Revolution', 'Prince')).toBe(true);
+      expect(isFrontmanBackingBandMatch('Bruce Springsteen & The E Street Band', 'Bruce Springsteen')).toBe(true);
+      expect(isFrontmanBackingBandMatch('Joan Jett & the Blackhearts', 'Joan Jett')).toBe(true);
+      expect(isFrontmanBackingBandMatch('Patti Smith Group', 'Patti Smith')).toBe(true);
+      expect(isFrontmanBackingBandMatch('Fela Kuti & Africa 70', 'Fela Kuti')).toBe(true);
+      expect(isFrontmanBackingBandMatch('The Jimi Hendrix Experience', 'Jimi Hendrix')).toBe(true);
+
+      // Negative cases
+      expect(isFrontmanBackingBandMatch('Various Artists', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Tribute to Bob Marley', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Bob Marley Tribute Band', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Bob Marley Karaoke', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Bob Marley feat. Lauryn Hill', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Bob Marley vs. Funkstar', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Bob Marley, Bunny Wailer & Peter Tosh', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Ziggy Marley', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Princes', 'Prince')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Bob Marley Jr.', 'Bob Marley')).toBe(false);
+      expect(isFrontmanBackingBandMatch('U2 & The Band', 'U2')).toBe(false);
+      expect(isFrontmanBackingBandMatch('Nick Cave & The Bad Seeds & Friends', 'Nick Cave & The Bad Seeds')).toBe(false);
+    });
+
+    it('Group 2: Tier 3A backing-band rescue resolves Bob Marley (JM) to Bob Marley & The Wailers with zero Tier 3B song calls and preserves display name', async () => {
+      const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+      const requestedUrls: string[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('entity=musicArtist') && url.includes('term=Bob%20Marley')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                { wrapperType: 'artist', artistId: 121989, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121982')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_STUB_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121989')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121989, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_WAILERS_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Bob Marley',
+          'artist',
+          'Reggae',
+          'Jamaican reggae pioneer.',
+          'Kingston, Jamaica',
+          BOB_MARLEY_DISCOGRAPHY,
+          'JM',
+          '1963',
+          { pacer }
+        );
+        expect(res.itunesArtistId).toBe(121989);
+        expect(res.imageUrl).toContain('600x600bb');
+        expect(res.reconciledDiscography).toHaveLength(8);
+        expect(res.verifiedArtistName).toBeNull();
+        expect(requestedUrls.some((u) => u.includes('entity=song'))).toBe(false);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('Group 3: Tier 3B backing-band rescue recovers Bob Marley & The Wailers when absent from top-20 musicArtist, and rejects 1-album duets and unanchored cover bands', async () => {
+      // (a) Happy path: backing band absent from Tier 1 top 20, corroborated across 2 album queries in Tier 3B
+      const pacerA = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+      const spyA = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121982')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_STUB_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('entity=song') && url.includes('Catch%20a%20Fire')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 121989,
+                  artistName: 'Bob Marley & The Wailers',
+                  collectionId: 900100,
+                  collectionName: 'Catch a Fire',
+                  trackName: 'Concrete Jungle',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '1973-04-13T00:00:00Z',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('entity=song') && url.includes('Natty%20Dread')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 121989,
+                  artistName: 'Bob Marley & The Wailers',
+                  collectionId: 900102,
+                  collectionName: 'Natty Dread',
+                  trackName: 'Lively Up Yourself',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '1974-10-25T00:00:00Z',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121989')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121989, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_WAILERS_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Bob Marley',
+          'artist',
+          'Reggae',
+          'Jamaican reggae pioneer.',
+          'Kingston, Jamaica',
+          BOB_MARLEY_DISCOGRAPHY.slice(0, 3),
+          'JM',
+          '1963',
+          { pacer: pacerA }
+        );
+        expect(res.itunesArtistId).toBe(121989);
+        expect(res.reconciledDiscography.length).toBeGreaterThanOrEqual(2);
+        expect(res.verifiedArtistName).toBeNull();
+      } finally {
+        spyA.mockRestore();
+      }
+
+      // (b) Negative path: 1-album duet (#888001) + modern 2022 cover band without year/reissue anchors (#888002)
+      const pacerB = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+      const spyB = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=song') && url.includes('Catch%20a%20Fire')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 888001,
+                  artistName: 'Bob Marley & Lauryn Hill',
+                  collectionId: 888101,
+                  collectionName: 'Catch a Fire',
+                  trackName: 'Turn Your Lights Down Low',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '1973-04-13T00:00:00Z',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('entity=song') && url.includes('Natty%20Dread')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 888002,
+                  artistName: 'Bob Marley & The Cover Project',
+                  collectionId: 888201,
+                  collectionName: 'Natty Dread',
+                  trackName: 'Track 1',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '2022-01-01T00:00:00Z',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('entity=song') && url.includes('Exodus')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 888002,
+                  artistName: 'Bob Marley & The Cover Project',
+                  collectionId: 888202,
+                  collectionName: 'Exodus',
+                  trackName: 'Track 2',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '2022-06-01T00:00:00Z',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Bob Marley',
+          'artist',
+          'Reggae',
+          'Jamaican reggae pioneer.',
+          'Kingston, Jamaica',
+          [
+            { albumName: 'Catch a Fire', releaseYear: '1973' },
+            { albumName: 'Natty Dread', releaseYear: '1974' },
+            { albumName: 'Exodus', releaseYear: '1977' },
+          ],
+          'JM',
+          '1963',
+          { pacer: pacerB }
+        );
+        expect(res.imageUrl).toBeNull();
+        expect(res.itunesArtistId).toBeNull();
+      } finally {
+        spyB.mockRestore();
+      }
+    });
+
+    it('Group 4: US fallback continues past rejected regional Tier 1 ID to rescue via US Tier 3B, and exact solo Tier 1 profiles remain preserved', async () => {
+      // (a) JM fails completely (#121982 rejected), US Tier 1 sees #121982 again (skipped, never re-fetched), US Tier 3B rescues #121989
+      const pacerUs = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+      const stubLookups: string[] = [];
+      const spyUs = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        const isRegionalJm = url.includes('country=JM');
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121982')) {
+          stubLookups.push(url);
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_STUB_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        if (!isRegionalJm && url.includes('entity=song') && url.includes('Catch%20a%20Fire')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 121989,
+                  artistName: 'Bob Marley & The Wailers',
+                  collectionId: 900100,
+                  collectionName: 'Catch a Fire',
+                  trackName: 'Concrete Jungle',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '1973-04-13T00:00:00Z',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (!isRegionalJm && url.includes('entity=song') && url.includes('Exodus')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 121989,
+                  artistName: 'Bob Marley & The Wailers',
+                  collectionId: 900104,
+                  collectionName: 'Exodus',
+                  trackName: 'Jamming',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '1977-06-03T00:00:00Z',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121989')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121989, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_WAILERS_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Bob Marley',
+          'artist',
+          'Reggae',
+          'Jamaican reggae pioneer.',
+          'Kingston, Jamaica',
+          [
+            { albumName: 'Catch a Fire', releaseYear: '1973' },
+            { albumName: 'Exodus', releaseYear: '1977' },
+          ],
+          'JM',
+          '1963',
+          { pacer: pacerUs }
+        );
+        expect(stubLookups).toHaveLength(1);
+        expect(res.itunesArtistId).toBe(121989);
+        expect(res.verifiedArtistName).toBeNull();
+      } finally {
+        spyUs.mockRestore();
+      }
+
+      // (b) Exact solo Tier 1 profile (Bruce Springsteen #178834) still wins directly over E Street Band
+      const pacerSolo = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+      const spySolo = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 178834, artistName: 'Bruce Springsteen', primaryGenreName: 'Rock' },
+                { wrapperType: 'artist', artistId: 178899, artistName: 'Bruce Springsteen & The E Street Band', primaryGenreName: 'Rock' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=178834')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 178834, artistName: 'Bruce Springsteen', primaryGenreName: 'Rock' },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 178834,
+                  artistName: 'Bruce Springsteen',
+                  collectionId: 500101,
+                  collectionName: 'Born to Run',
+                  primaryGenreName: 'Rock',
+                  releaseDate: '1975-08-25T00:00:00Z',
+                  trackCount: 8,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/btr/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 178834,
+                  artistName: 'Bruce Springsteen',
+                  collectionId: 500102,
+                  collectionName: 'Nebraska',
+                  primaryGenreName: 'Rock',
+                  releaseDate: '1982-09-30T00:00:00Z',
+                  trackCount: 10,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/neb/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        throw new Error(`Unexpected call to ${url}`);
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Bruce Springsteen',
+          'artist',
+          'Rock',
+          'American rock songwriter.',
+          'Long Branch, USA',
+          [
+            { albumName: 'Born to Run', releaseYear: '1975' },
+            { albumName: 'Nebraska', releaseYear: '1982' },
+          ],
+          'US',
+          '1965',
+          { pacer: pacerSolo }
+        );
+        expect(res.itunesArtistId).toBe(178834);
+        expect(res.verifiedArtistName).toBe('Bruce Springsteen');
+      } finally {
+        spySolo.mockRestore();
+      }
+    });
+
+    it('Group 5: verifySeedInItunesCatalogBackend prefers corroborated Bob Marley & The Wailers over uncorroborated bare stub #121982', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                { wrapperType: 'artist', artistId: 121989, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121982')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_STUB_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121989')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121989, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                ...BOB_MARLEY_WAILERS_COLLECTIONS,
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const proof = await verifySeedInItunesCatalogBackend({
+          artistName: 'Bob Marley',
+          genre: 'Reggae',
+          origin: 'Kingston, Jamaica',
+          foundedYear: '1963',
+          knownReleases: [
+            { title: 'Catch a Fire', year: '1973' },
+            { title: 'Exodus', year: '1977' },
+          ],
+          timeoutMs: 3000,
+        });
+        expect(proof.verified).toBe(true);
+        expect(proof.itunesArtistId).toBe(121989);
+        expect(proof.verifiedDisplayName).toBeNull();
+        expect(proof.matchedReleases.length).toBeGreaterThanOrEqual(2);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('Group 6: partial regional backing-band catalog (1/8 on JM) does not poison US escalation, and pre-flight rejects foreign artistId leakage and defers uncorroborated fallback', async () => {
+      const makeWailersUsCols = () =>
+        BOB_MARLEY_DISCOGRAPHY.map((d, idx) => ({
+          wrapperType: 'collection',
+          collectionType: 'Album',
+          artistId: 3174628,
+          artistName: 'Bob Marley & The Wailers',
+          collectionId: 910100 + idx,
+          collectionName: `${d.albumName} (2013 Remaster)`,
+          primaryGenreName: 'Reggae',
+          releaseDate: `${d.releaseYear}-05-01T00:00:00Z`,
+          trackCount: 10,
+          artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/Music/bmwus${idx}/100x100bb.jpg`,
+        }));
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        const isJm = url.includes('country=JM');
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                { wrapperType: 'artist', artistId: 3174628, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=121982')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 121982, artistName: 'Bob Marley', primaryGenreName: 'Reggae' },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 461717,
+                  artistName: 'Peter Tosh',
+                  collectionId: 700001,
+                  collectionName: 'Honorary Citizen',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '1997-01-01T00:00:00Z',
+                  trackCount: 12,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/tosh/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 121982,
+                  artistName: 'Bob Marley',
+                  collectionId: 700002,
+                  collectionName: 'Collections',
+                  primaryGenreName: 'Reggae',
+                  releaseDate: '2007-01-01T00:00:00Z',
+                  trackCount: 10,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/col/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=3174628')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 3174628, artistName: 'Bob Marley & The Wailers', primaryGenreName: 'Reggae' },
+                ...(isJm
+                  ? [
+                      {
+                        wrapperType: 'collection',
+                        collectionType: 'Album',
+                        artistId: 3174628,
+                        artistName: 'Bob Marley & The Wailers',
+                        collectionId: 910103,
+                        collectionName: 'Rastaman Vibration',
+                        primaryGenreName: 'Reggae',
+                        releaseDate: '1976-04-30T00:00:00Z',
+                        trackCount: 10,
+                        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/rv/100x100bb.jpg',
+                      },
+                    ]
+                  : makeWailersUsCols()),
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+        const scRes = await scrapeImageUrlBackend(
+          'Bob Marley',
+          'artist',
+          'Reggae',
+          'Jamaican reggae pioneer.',
+          'Kingston, Jamaica',
+          BOB_MARLEY_DISCOGRAPHY,
+          'JM',
+          '1963',
+          { pacer }
+        );
+        expect(scRes.itunesArtistId).toBe(3174628);
+        expect(scRes.reconciledDiscography).toHaveLength(8);
+        expect(scRes.verifiedArtistName).toBeNull();
+
+        const proof = await verifySeedInItunesCatalogBackend({
+          artistName: 'Bob Marley',
+          genre: 'Reggae',
+          origin: 'Kingston, Jamaica',
+          foundedYear: '1963',
+          knownReleases: BOB_MARLEY_DISCOGRAPHY.map((d) => ({ title: d.albumName, year: d.releaseYear })),
+          timeoutMs: 3000,
+        });
+        expect(proof.verified).toBe(true);
+        expect(proof.itunesArtistId).toBe(3174628);
+        expect(proof.verifiedDisplayName).toBeNull();
+        expect(proof.matchedReleases.length).toBeGreaterThanOrEqual(2);
+        expect(proof.matchedReleases).not.toContain('Honorary Citizen');
       } finally {
         fetchSpy.mockRestore();
       }
