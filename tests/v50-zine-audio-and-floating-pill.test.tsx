@@ -1299,7 +1299,7 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       }
     });
 
-    it('sets Zine Listen metadata, upgrades 100x100bb artwork to 600x600bb, uses 512x512 fallback, and updates on chapter changes', async () => {
+    it('sets Zine Listen metadata, upgrades 100x100bb artwork to 600x600bb, uses 1024x1024 fallback, and updates on chapter changes', async () => {
       const { session } = installMockMediaSession();
       mockGetDownloadURL.mockResolvedValue('https://storage.example.com/ch.mp3');
 
@@ -1338,8 +1338,8 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(session.metadata.artist).toBe('Kingston to Accra');
       expect(session.metadata.album).toBe('Zcene');
       expect(session.metadata.artwork).toHaveLength(1);
-      expect(session.metadata.artwork[0].src).toBe(`${window.location.origin}/zcene-media-artwork-512.png`);
-      expect(session.metadata.artwork[0].sizes).toBe('512x512');
+      expect(session.metadata.artwork[0].src).toBe(`${window.location.origin}/zcene-media-artwork-1024.png`);
+      expect(session.metadata.artwork[0].sizes).toBe('1024x1024');
       expect(session.metadata.artwork[0].type).toBe('image/png');
 
       await act(async () => {
@@ -1362,7 +1362,7 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       });
       expect(session.metadata.title).toBe('Scene 2 · Bridge');
       expect(session.metadata.artwork).toHaveLength(1);
-      expect(session.metadata.artwork[0].src).toBe(`${window.location.origin}/zcene-media-artwork-512.png`);
+      expect(session.metadata.artwork[0].src).toBe(`${window.location.origin}/zcene-media-artwork-1024.png`);
 
       await act(async () => {
         await audioController.previousChapter();
@@ -1802,8 +1802,8 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(keyWith.storagePath).toBe(keyWithout.storagePath);
     });
 
-    it('ships public/zcene-media-artwork-512.png as a valid 512x512 PNG asset', () => {
-      const assetPath = path.resolve(__dirname, '../public/zcene-media-artwork-512.png');
+    it('ships public/zcene-media-artwork-1024.png as a valid 1024x1024 PNG asset', () => {
+      const assetPath = path.resolve(__dirname, '../public/zcene-media-artwork-1024.png');
       expect(fs.existsSync(assetPath)).toBe(true);
       const buf = fs.readFileSync(assetPath);
       expect(buf.length).toBeGreaterThan(24);
@@ -1811,8 +1811,8 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(Array.from(buf.subarray(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
       // IHDR chunk width and height at bytes 16..24 (big-endian uint32)
       expect(buf.subarray(12, 16).toString('ascii')).toBe('IHDR');
-      expect(buf.readUInt32BE(16)).toBe(512);
-      expect(buf.readUInt32BE(20)).toBe(512);
+      expect(buf.readUInt32BE(16)).toBe(1024);
+      expect(buf.readUInt32BE(20)).toBe(1024);
     });
   });
 });

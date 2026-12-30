@@ -4,7 +4,7 @@
  */
 import { isDisallowedArtistImageHost } from './cacheQualification';
 
-export const MEDIA_SESSION_FALLBACK_ARTWORK_PATH = '/zcene-media-artwork-512.png' as const;
+export const MEDIA_SESSION_FALLBACK_ARTWORK_PATH = '/zcene-media-artwork-1024.png' as const;
 export const DEFAULT_MEDIA_SESSION_SEEK_OFFSET_SECONDS = 15;
 
 export const MEDIA_SESSION_ACTIONS: readonly MediaSessionAction[] = [
@@ -93,7 +93,7 @@ export function upgradeMediaSessionArtworkUrl(rawUrl?: string | null): MediaImag
 
 /**
  * Returns a single-entry MediaImage array so Chromium does not prefer the
- * declared 512x512 fallback over a valid external cover image before fetching.
+ * declared 1024x1024 fallback over a valid external cover image before fetching.
  */
 export function buildMediaSessionArtwork(artworkUrl?: string | null): MediaImage[] {
   const verified = upgradeMediaSessionArtworkUrl(artworkUrl);
@@ -103,7 +103,7 @@ export function buildMediaSessionArtwork(artworkUrl?: string | null): MediaImage
   return [
     {
       src: resolveAbsoluteMediaArtworkUrl(MEDIA_SESSION_FALLBACK_ARTWORK_PATH),
-      sizes: '512x512',
+      sizes: '1024x1024',
       type: 'image/png',
     },
   ];
