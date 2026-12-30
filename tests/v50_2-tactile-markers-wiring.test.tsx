@@ -563,10 +563,13 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
 
     fireEvent.click(fugaziLabelLoop);
     const overlapPopover = screen.getByTestId('marker-ink-popover');
-    expect(within(overlapPopover).getByText('Overlapping Markers')).toBeInTheDocument();
+    expect(within(overlapPopover).queryByText('Overlapping Markers')).toBeNull();
+    expect(within(overlapPopover).queryByLabelText('Show all markers')).toBeNull();
     const dcOption = screen.getByTestId('marker-popover-option-m-dc');
     fireEvent.click(dcOption);
     expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    expect(screen.getByTestId('marker-popover-clear-m-dc')).toBeInTheDocument();
+    expect(onUpdateTasteProfile).not.toHaveBeenCalled();
 
     // Re-tapping single-marker ink immediately clears solo focus
     fireEvent.click(fugaziFoundedLoop);
@@ -583,6 +586,249 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     fireEvent.pointerDown(document.body, { pointerId: 10, clientX: 5, clientY: 5 });
     fireEvent.pointerUp(document.body, { pointerId: 10, clientX: 5, clientY: 5 });
     expect(zineSurface).not.toHaveAttribute('data-marker-spotlight');
+    expect(onUpdateTasteProfile).not.toHaveBeenCalled();
+  });
+
+  it('keeps anchorEl connected and opens MarkerInkPopover when clicking markers inside Deep Cuts Bio bullets, Bio paragraphs, and Zine essays', () => {
+    const bioNode = makeArtistNode('the-verve-gb', 'The Verve', 'scene-1', true);
+    const bioDetails = makeArtistDetails({
+      summary: '- **Production Mastery:** Creating atmospheric soundscapes.\n\nFormed in 1990, the band reshaped guitar music.',
+      recommendationReason: 'Essential British rock act with expansive melodies.',
+      details: {
+        artist: 'The Verve',
+        genre: 'Shoegaze',
+        style: 'Dreamy',
+        origin: 'Wigan, United Kingdom',
+        founded: '1989',
+        notableArtists: ['Radiohead'],
+      },
+    });
+    const bioTaste: UserTaste = [
+      {
+        id: 'm-atmo',
+        name: 'Massive Attack',
+        color: 'teal',
+        isActive: true,
+        favoriteLabel: '',
+        favoriteGenre: '',
+        style: '',
+        favoriteOrigin: '',
+        eraMin: null,
+        eraMax: null,
+        keywords: 'atmospheric',
+      },
+      {
+        id: 'm-era-1990',
+        name: 'Early 90s',
+        color: 'purple',
+        isActive: true,
+        favoriteLabel: '',
+        favoriteGenre: '',
+        style: '',
+        favoriteOrigin: '',
+        eraMin: 1990,
+        eraMax: 1992,
+      },
+    ];
+    const onUpdateTasteProfile = vi.fn();
+
+    const { container, unmount } = render(
+      <NodeDetailsCard
+        node={bioNode}
+        details={bioDetails}
+        isLoading={false}
+        isGlobalLoading={false}
+        graphData={{ nodes: [bioNode], links: [] }}
+        libraryArtists={[]}
+        seedArtists={['The Verve']}
+        onAddArtist={vi.fn()}
+        isSmallScreen={false}
+        isPinned={false}
+        onNodeClick={vi.fn()}
+        onNavigate={vi.fn()}
+        chatHistory={[]}
+        isChatLoading={false}
+        chatMode="instant"
+        liveMessageCount={0}
+        onAddToStack={vi.fn()}
+        userTaste={bioTaste}
+        onUpdateTasteProfile={onUpdateTasteProfile}
+      />
+    );
+
+    const bioContainer = container.querySelector('.markdown-bio') as HTMLElement;
+    const bulletMarker = Array.from(
+      bioContainer.querySelectorAll('li [data-marker-annotation="underline"]')
+    ).find((el) => el.textContent === 'atmospheric') as HTMLElement;
+    expect(bulletMarker).toBeTruthy();
+
+    fireEvent.click(bulletMarker);
+    expect(bulletMarker.isConnected).toBe(true);
+    const bulletPopover = screen.getByTestId('marker-ink-popover');
+    expect(within(bulletPopover).getByText('Massive Attack')).toBeInTheDocument();
+    const surfaceEl = bulletMarker.closest('[data-marker-surface]') as HTMLElement;
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-atmo');
+
+    fireEvent.click(screen.getByTestId('marker-popover-clear-m-atmo'));
+    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+    expect(screen.queryByTestId('marker-ink-popover')).toBeNull();
+    expect(onUpdateTasteProfile).not.toHaveBeenCalled();
+
+    const paragraphMarker = Array.from(
+      bioContainer.querySelectorAll('p [data-marker-annotation="underline"]')
+    ).find((el) => el.textContent === '1990') as HTMLElement;
+    expect(paragraphMarker).toBeTruthy();
+
+    fireEvent.click(paragraphMarker);
+    expect(paragraphMarker.isConnected).toBe(true);
+    const paragraphPopover = screen.getByTestId('marker-ink-popover');
+    expect(within(paragraphPopover).getByText('Early 90s')).toBeInTheDocument();
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-era-1990');
+    unmount();
+
+    const zineScene: ProjectScene = {
+      sceneId: 'scene-1',
+      sceneIndex: 0,
+      title: 'The Verve',
+      seedArtists: 'The Verve',
+      seedIds: ['the-verve-gb'],
+      discoveryFilters: {
+        yearRange: { min: 1965, max: 2024 },
+        includedCountries: [],
+        excludedCountries: [],
+        genres: [],
+        labels: [],
+      } as any,
+      centerOffset: { x: 1000, y: 1000 },
+      status: 'completed',
+      updatedAt: 1700000000000,
+      synthesisRationale: 'An atmospheric chapter rooted in 1990 guitar exploration.',
+      graphData: { nodes: [bioNode], links: [] },
+    };
+    const zineDetailsCache = new Map<string, NodeDetails>([
+      [bioNode.id, bioDetails],
+      ['the-verve-gb', bioDetails],
+    ]);
+
+    const { container: zineContainer } = render(
+      <DetailsPanel
+        selectedNode={bioNode}
+        activeNodes={[bioNode]}
+        detailsCache={zineDetailsCache}
+        loadingNodeIds={new Set()}
+        onTogglePinNode={vi.fn()}
+        pinnedNodes={new Set()}
+        onRefreshNode={vi.fn()}
+        error={null}
+        systemError={null}
+        graphData={{ nodes: [bioNode], links: [] }}
+        libraryArtists={[]}
+        seedArtists={['The Verve']}
+        onAddArtist={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        isSmallScreen={false}
+        onNodeClick={vi.fn()}
+        onNavigate={vi.fn()}
+        isGlobalLoading={false}
+        unreadCount={0}
+        isActive={true}
+        isMagazineViewOpen={true}
+        onMagazineViewToggle={vi.fn()}
+        chatHistories={new Map()}
+        onUpdateChatHistories={vi.fn()}
+        onAddToStack={vi.fn()}
+        userTaste={bioTaste}
+        onUpdateTasteProfile={onUpdateTasteProfile}
+        scenes={[zineScene]}
+        activeSceneId="scene-1"
+      />
+    );
+
+    const essaySection = zineContainer.querySelector('[data-zine-section-body="scene-1"]') as HTMLElement;
+    const essayMarker = Array.from(
+      essaySection.querySelectorAll('p [data-marker-annotation="underline"]')
+    ).find((el) => el.textContent === 'atmospheric') as HTMLElement;
+    expect(essayMarker).toBeTruthy();
+
+    fireEvent.click(essayMarker);
+    expect(essayMarker.isConnected).toBe(true);
+    const zineSurface = screen.getByTestId('zine-marker-surface');
+    expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-atmo');
+    expect(screen.getByTestId('marker-ink-popover')).toBeInTheDocument();
+    expect(onUpdateTasteProfile).not.toHaveBeenCalled();
+  });
+
+  it('unifies single and overlapping MarkerInkPopover rows without header and shows clear-solo close only on the soloed row', () => {
+    const node = makeArtistNode('fugazi-us', 'Fugazi', 'scene-1', true);
+    const labelNode = makeLabelNode('dischord-records', 'Dischord Records', 'scene-1');
+    const graphData: GraphData = {
+      nodes: [node, labelNode],
+      links: [{ source: node.id, target: labelNode.id, value: 0.7, weight: 0.7 }],
+    };
+    const details = makeArtistDetails();
+    const onUpdateTasteProfile = vi.fn();
+
+    render(
+      <NodeDetailsCard
+        node={node}
+        details={details}
+        isLoading={false}
+        isGlobalLoading={false}
+        graphData={graphData}
+        libraryArtists={[]}
+        seedArtists={['Fugazi']}
+        onAddArtist={vi.fn()}
+        isSmallScreen={false}
+        isPinned={false}
+        onNodeClick={vi.fn()}
+        onNavigate={vi.fn()}
+        chatHistory={[]}
+        isChatLoading={false}
+        chatMode="instant"
+        liveMessageCount={0}
+        onAddToStack={vi.fn()}
+        userTaste={SAMPLE_TASTE}
+        onUpdateTasteProfile={onUpdateTasteProfile}
+      />
+    );
+
+    const labelLoop = screen.getByTestId('metadata-loop-label');
+    const foundedLoop = screen.getByTestId('metadata-loop-founded');
+    const surfaceEl = labelLoop.closest('[data-marker-surface]') as HTMLElement;
+
+    // Overlapping markers: no header, no clear-solo button before selecting a row
+    fireEvent.click(labelLoop);
+    const overlapPopover = screen.getByTestId('marker-ink-popover');
+    expect(within(overlapPopover).queryByText('Overlapping Markers')).toBeNull();
+    expect(within(overlapPopover).queryByLabelText('Show all markers')).toBeNull();
+    expect(within(overlapPopover).getByTestId('marker-popover-option-m-dc')).toHaveAttribute('aria-pressed', 'false');
+    expect(within(overlapPopover).getByTestId('marker-popover-option-m-emo')).toHaveAttribute('aria-pressed', 'false');
+
+    // Selecting a row solos it and renders its inline [x] clear-solo button instead of check
+    fireEvent.click(screen.getByTestId('marker-popover-option-m-dc'));
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    expect(screen.getByTestId('marker-popover-option-m-dc')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('marker-popover-clear-m-dc')).toBeInTheDocument();
+    expect(screen.queryByTestId('marker-popover-clear-m-emo')).toBeNull();
+    expect(within(overlapPopover).queryByText('check')).toBeNull();
+
+    // Clicking [x] restores all markers and closes popover without mutating userTaste
+    fireEvent.click(screen.getByTestId('marker-popover-clear-m-dc'));
+    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+    expect(screen.queryByTestId('marker-ink-popover')).toBeNull();
+    expect(onUpdateTasteProfile).not.toHaveBeenCalled();
+
+    // Single marker: unified headerless row with aria-pressed="true" and immediate [x] clear-solo button
+    fireEvent.click(foundedLoop);
+    const singlePopover = screen.getByTestId('marker-ink-popover');
+    expect(within(singlePopover).queryByText('Overlapping Markers')).toBeNull();
+    expect(within(singlePopover).getByTestId('marker-popover-option-m-dc')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(singlePopover).getByTestId('marker-popover-clear-m-dc')).toBeInTheDocument();
+
+    fireEvent.click(within(singlePopover).getByTestId('marker-popover-clear-m-dc'));
+    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+    expect(screen.queryByTestId('marker-ink-popover')).toBeNull();
     expect(onUpdateTasteProfile).not.toHaveBeenCalled();
   });
 

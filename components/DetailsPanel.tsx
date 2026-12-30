@@ -104,6 +104,115 @@ const BASE_ZINE_MARKDOWN_COMPONENTS = {
     li: ({ node, children, ...props }: any) => <li className="marker:text-primary" {...props}>{children}</li>,
 };
 
+interface AnnotatedMarkdownContextValue {
+    query?: string;
+    rules: readonly MarkerProseRule[];
+    seenKeys: Set<string>;
+    claimedByNode: Map<string, Set<string>>;
+    allowedKeys?: ReadonlySet<string>;
+}
+
+const AnnotatedMarkdownContext = React.createContext<AnnotatedMarkdownContextValue | null>(null);
+
+const getAnnotatedMarkdownNodeKey = (node: any, tag: string): string | null => {
+    const pos = node?.position;
+    if (!pos) return null;
+    const startOffset = pos.start?.offset;
+    const endOffset = pos.end?.offset;
+    if (typeof startOffset === 'number' && typeof endOffset === 'number') {
+        return `${tag}:${startOffset}:${endOffset}`;
+    }
+    const startLine = pos.start?.line;
+    const startCol = pos.start?.column;
+    const endLine = pos.end?.line;
+    const endCol = pos.end?.column;
+    if (
+        typeof startLine === 'number' &&
+        typeof startCol === 'number' &&
+        typeof endLine === 'number' &&
+        typeof endCol === 'number'
+    ) {
+        return `${tag}:${startLine}:${startCol}:${endLine}:${endCol}`;
+    }
+    return null;
+};
+
+const renderMarkdownNodeChildren = (
+    tag: string,
+    node: any,
+    children: React.ReactNode,
+    ctx: AnnotatedMarkdownContextValue | null
+): React.ReactNode => {
+    if (!ctx || ((!ctx.query || !ctx.query.trim()) && ctx.rules.length === 0)) {
+        return children;
+    }
+    const nodeKey = getAnnotatedMarkdownNodeKey(node, tag);
+    if (nodeKey) {
+        const previouslyClaimed = ctx.claimedByNode.get(nodeKey);
+        if (previouslyClaimed) {
+            const localSeen = new Set<string>();
+            ctx.seenKeys.forEach((key) => {
+                if (!previouslyClaimed.has(key)) {
+                    localSeen.add(key);
+                }
+            });
+            return renderAnnotatedProseChildren(children, ctx.query, ctx.rules, localSeen, ctx.allowedKeys);
+        }
+        const localSeen = new Set<string>(ctx.seenKeys);
+        const rendered = renderAnnotatedProseChildren(children, ctx.query, ctx.rules, localSeen, ctx.allowedKeys);
+        const newlyClaimed = new Set<string>();
+        localSeen.forEach((key) => {
+            if (!ctx.seenKeys.has(key)) {
+                newlyClaimed.add(key);
+                ctx.seenKeys.add(key);
+            }
+        });
+        ctx.claimedByNode.set(nodeKey, newlyClaimed);
+        return rendered;
+    }
+    return renderAnnotatedProseChildren(children, ctx.query, ctx.rules, ctx.seenKeys, ctx.allowedKeys);
+};
+
+const AnnotatedBioP = ({ node, children, ...props }: any) => {
+    const ctx = React.useContext(AnnotatedMarkdownContext);
+    return <p className="mb-4" {...props}>{renderMarkdownNodeChildren('p', node, children, ctx)}</p>;
+};
+const AnnotatedBioStrong = ({ node, children, ...props }: any) => {
+    const ctx = React.useContext(AnnotatedMarkdownContext);
+    return <strong className="font-semibold text-white" {...props}>{renderMarkdownNodeChildren('strong', node, children, ctx)}</strong>;
+};
+const AnnotatedBioLi = ({ node, children, ...props }: any) => {
+    const ctx = React.useContext(AnnotatedMarkdownContext);
+    return <li className="marker:text-primary" {...props}>{renderMarkdownNodeChildren('li', node, children, ctx)}</li>;
+};
+const ANNOTATED_BIO_MARKDOWN_COMPONENTS = {
+    p: AnnotatedBioP,
+    strong: AnnotatedBioStrong,
+    li: AnnotatedBioLi,
+};
+
+const AnnotatedZineP = ({ node, children, ...props }: any) => {
+    const ctx = React.useContext(AnnotatedMarkdownContext);
+    return <p className="mb-6" {...props}>{renderMarkdownNodeChildren('p', node, children, ctx)}</p>;
+};
+const AnnotatedZineStrong = ({ node, children, ...props }: any) => {
+    const ctx = React.useContext(AnnotatedMarkdownContext);
+    return <strong className="font-semibold text-white" {...props}>{renderMarkdownNodeChildren('strong', node, children, ctx)}</strong>;
+};
+const AnnotatedZineUl = ({ node, ...props }: any) => (
+    <ul className="list-disc pl-5 mb-6 space-y-2" {...props} />
+);
+const AnnotatedZineLi = ({ node, children, ...props }: any) => {
+    const ctx = React.useContext(AnnotatedMarkdownContext);
+    return <li className="marker:text-primary" {...props}>{renderMarkdownNodeChildren('li', node, children, ctx)}</li>;
+};
+const ANNOTATED_ZINE_MARKDOWN_COMPONENTS = {
+    p: AnnotatedZineP,
+    strong: AnnotatedZineStrong,
+    ul: AnnotatedZineUl,
+    li: AnnotatedZineLi,
+};
+
 export const isNodeInPopulatedScene = (node: Node, scene: ProjectScene): boolean => {
     const sceneNodes = scene?.graphData?.nodes || [];
     if (sceneNodes.length === 0) return false;
@@ -2040,25 +2149,18 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         if (!searchQuery && bioMarkerRules.length === 0) {
             return <Markdown components={BASE_BIO_MARKDOWN_COMPONENTS}>{bioText}</Markdown>;
         }
-        const bioSeen = new Set<string>();
-        const components = {
-            p: ({ node, children, ...props }: any) => (
-                <p className="mb-4" {...props}>
-                    {renderAnnotatedProseChildren(children, searchQuery, bioMarkerRules, bioSeen, bioMarkerBudget)}
-                </p>
-            ),
-            strong: ({ node, children, ...props }: any) => (
-                <strong className="font-semibold text-white" {...props}>
-                    {renderAnnotatedProseChildren(children, searchQuery, bioMarkerRules, bioSeen, bioMarkerBudget)}
-                </strong>
-            ),
-            li: ({ node, children, ...props }: any) => (
-                <li className="marker:text-primary" {...props}>
-                    {renderAnnotatedProseChildren(children, searchQuery, bioMarkerRules, bioSeen, bioMarkerBudget)}
-                </li>
-            ),
+        const ctxValue: AnnotatedMarkdownContextValue = {
+            query: searchQuery,
+            rules: bioMarkerRules,
+            seenKeys: new Set<string>(),
+            claimedByNode: new Map<string, Set<string>>(),
+            allowedKeys: bioMarkerBudget,
         };
-        return <Markdown components={components}>{bioText}</Markdown>;
+        return (
+            <AnnotatedMarkdownContext.Provider value={ctxValue}>
+                <Markdown components={ANNOTATED_BIO_MARKDOWN_COMPONENTS}>{bioText}</Markdown>
+            </AnnotatedMarkdownContext.Provider>
+        );
     };
 
     const gravityBlock = details && !isLabelNode ? (
@@ -8213,29 +8315,19 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 </Markdown>
             );
         }
-        const blockSeen = new Set<string>();
-        const components = {
-            p: ({ node, children, ...props }: any) => (
-                <p className="mb-6" {...props}>
-                    {renderAnnotatedProseChildren(children, magazineSearchQuery, zineMarkerProseRules, blockSeen, allowedKeys)}
-                </p>
-            ),
-            strong: ({ node, children, ...props }: any) => (
-                <strong className="font-semibold text-white" {...props}>
-                    {renderAnnotatedProseChildren(children, magazineSearchQuery, zineMarkerProseRules, blockSeen, allowedKeys)}
-                </strong>
-            ),
-            ul: ({ node, ...props }: any) => <ul className="list-disc pl-5 mb-6 space-y-2" {...props} />,
-            li: ({ node, children, ...props }: any) => (
-                <li className="marker:text-primary" {...props}>
-                    {renderAnnotatedProseChildren(children, magazineSearchQuery, zineMarkerProseRules, blockSeen, allowedKeys)}
-                </li>
-            ),
+        const ctxValue: AnnotatedMarkdownContextValue = {
+            query: magazineSearchQuery,
+            rules: zineMarkerProseRules,
+            seenKeys: new Set<string>(),
+            claimedByNode: new Map<string, Set<string>>(),
+            allowedKeys,
         };
         return (
-            <Markdown components={components}>
-                {markdownContent}
-            </Markdown>
+            <AnnotatedMarkdownContext.Provider value={ctxValue}>
+                <Markdown components={ANNOTATED_ZINE_MARKDOWN_COMPONENTS}>
+                    {markdownContent}
+                </Markdown>
+            </AnnotatedMarkdownContext.Provider>
         );
     }, [magazineSearchQuery, zineMarkerProseRules]);
 

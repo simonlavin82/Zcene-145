@@ -129,9 +129,9 @@ export interface MarkerInkPopoverProps {
 
 /**
  * Portaled contextual popover anchored directly to a tapped Marker loop or underline.
- * - Single marker: compact pill showing colored dot, profile name, and close button.
- * - Multi-marker overlap: compact list of all matching profiles (never capped at 2)
- *   so users immediately see why ink overlapped and can tap any profile to solo it.
+ * Uses one unified compact row pattern for both single and overlapping markers
+ * (never capped at 2, zero header chrome) with an inline clear-solo close button
+ * shown strictly on the currently soloed row.
  *
  * Repositioned on scroll via rAF; hides only the floating popover if its anchor
  * scrolls completely off-screen, never clearing solo focus.
@@ -174,7 +174,7 @@ export const MarkerInkPopover: React.FC<MarkerInkPopoverProps> = ({
 
       const measured = popoverRef.current?.getBoundingClientRect();
       const estW = isSingle ? 180 : 210;
-      const estH = isSingle ? 36 : 30 + markers.length * 32 + 12;
+      const estH = markers.length * 32 + 12;
       const popoverW = measured && measured.width > 0 ? measured.width : estW;
       const popoverH = measured && measured.height > 0 ? measured.height : estH;
 
@@ -258,92 +258,76 @@ export const MarkerInkPopover: React.FC<MarkerInkPopoverProps> = ({
         visibility: 'hidden',
       };
 
-  const singleMarker = isSingle ? markers[0] : null;
-  const singleToken = singleMarker ? resolveMarkerInkToken(singleMarker.color) : null;
-
-  const popoverBody = isSingle && singleMarker && singleToken ? (
+  const popoverBody = (
     <div
       ref={popoverRef}
       role="dialog"
-      aria-label={`Marker ${singleMarker.name}`}
+      aria-label={isSingle ? `Marker ${markers[0].name}` : 'Markers'}
       data-testid={popoverTestId}
       data-marker-popover="true"
       onClick={(e) => e.stopPropagation()}
       style={positionStyle}
-      className="max-w-[220px] rounded-2xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 px-2.5 py-1.5 flex items-center gap-2 antialiased print:hidden"
+      className="max-w-[240px] rounded-2xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-1.5 antialiased print:hidden"
     >
-      <span
-        className="w-2 h-2 rounded-full shrink-0"
-        style={{ backgroundColor: singleToken.darkInkHex }}
-      />
-      <span
-        className="text-xs font-medium text-white truncate min-w-0"
-        title={singleMarker.name}
-      >
-        {singleMarker.name}
-      </span>
-      <button
-        type="button"
-        aria-label="Show all markers"
-        title="Show all markers"
-        onClick={(e) => {
-          e.stopPropagation();
-          onClearSolo();
-        }}
-        className="w-4 h-4 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer"
-      >
-        <span className="material-symbols-outlined !text-[12px] leading-none">close</span>
-      </button>
-    </div>
-  ) : (
-    <div
-      ref={popoverRef}
-      role="dialog"
-      aria-label="Overlapping markers"
-      data-testid={popoverTestId}
-      data-marker-popover="true"
-      onClick={(e) => e.stopPropagation()}
-      style={positionStyle}
-      className="min-w-[176px] max-w-[240px] rounded-2xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-2 antialiased print:hidden"
-    >
-      <p className="text-[9px] font-mono uppercase tracking-widest text-zinc-500 px-1.5 pb-1 select-none">
-        Overlapping Markers
-      </p>
       <div className="flex flex-col gap-0.5 max-h-[200px] overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-800">
         {markers.map((marker) => {
           const token = resolveMarkerInkToken(marker.color);
           const isSolo = spotlightMarkerId === marker.id;
           return (
-            <button
+            <div
               key={marker.id}
-              type="button"
-              data-testid={`marker-popover-option-${marker.id}`}
-              aria-pressed={isSolo}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectMarker(marker.id);
-              }}
-              className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
-                isSolo
-                  ? 'bg-zinc-800/90 text-white'
-                  : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
+              data-testid={`marker-popover-row-${marker.id}`}
+              className={`flex items-center justify-between gap-2 rounded-xl px-2 py-1 transition-colors ${
+                isSingle
+                  ? 'text-white'
+                  : isSolo
+                    ? 'bg-zinc-800/90 text-white'
+                    : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                data-testid={`marker-popover-option-${marker.id}`}
+                aria-pressed={isSolo}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isSingle && isSolo) {
+                    onClearSolo();
+                  } else {
+                    onSelectMarker(marker.id);
+                  }
+                }}
+                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 rounded"
+              >
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: token.darkInkHex }}
                 />
-                <span className="text-xs font-medium truncate" title={marker.name}>
+                <span
+                  className="text-xs font-medium truncate min-w-0"
+                  title={marker.name}
+                >
                   {marker.name}
                 </span>
-              </span>
+              </button>
               {isSolo && (
-                <span className="material-symbols-outlined !text-[14px] text-primary shrink-0 leading-none">
-                  check
-                </span>
+                <button
+                  type="button"
+                  data-testid={`marker-popover-clear-${marker.id}`}
+                  aria-label="Show all markers"
+                  title="Show all markers"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClearSolo();
+                  }}
+                  className="w-4 h-4 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-700/80 transition-colors shrink-0 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined !text-[12px] leading-none">
+                    close
+                  </span>
+                </button>
               )}
-            </button>
+            </div>
           );
         })}
       </div>
