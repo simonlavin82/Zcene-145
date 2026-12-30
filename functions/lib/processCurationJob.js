@@ -18,6 +18,8 @@ exports.resolveChainedSceneSeedArtistsPayload = resolveChainedSceneSeedArtistsPa
 exports.hoistPrimarySeedsFirst = hoistPrimarySeedsFirst;
 exports.findFailedPrimarySeedInBatch = findFailedPrimarySeedInBatch;
 exports.resolvePartialHopFailureProjectTitle = resolvePartialHopFailureProjectTitle;
+exports.canonicalizeCachedProfileOrigin = canonicalizeCachedProfileOrigin;
+exports.computeStep6OriginSelfHealPatch = computeStep6OriginSelfHealPatch;
 exports.canonicalizeAndPruneSceneGraph = canonicalizeAndPruneSceneGraph;
 exports.derivePersistedProjectEntityLists = derivePersistedProjectEntityLists;
 exports.validateArtistDetailsSchema = validateArtistDetailsSchema;
@@ -1049,6 +1051,97 @@ function resolvePartialHopFailureProjectTitle(params) {
     return nextTitle && nextTitle !== 'Untitled Zcene' ? nextTitle : null;
 }
 /**
+ * Non-destructively verifies and canonicalizes a cached entity profile's `details.origin`
+ * to full `City, Country` (or `Country`) using `originGeoVerifier` + `shared/originNormalization.ts`.
+ * Handles both cached labels (`New Haven, USA` -> `New Haven, United States`) and cached artists
+ * (`Brooklyn, NY, USA` -> `New York, United States`).
+ */
+function canonicalizeCachedProfileOrigin(profile, expectedIso, fallbackName) {
+    if (!profile || typeof profile !== 'object' || !profile.details || typeof profile.details !== 'object') {
+        return { profile, didChange: false, wasStripped: false };
+    }
+    const rawOrigin = typeof profile.details.origin === 'string' ? profile.details.origin.trim() : '';
+    if (!rawOrigin) {
+        return { profile, didChange: false, wasStripped: false };
+    }
+    let candidateOrigin = rawOrigin;
+    let wasStripped = false;
+    if (!(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(rawOrigin, expectedIso)) {
+        const healResult = (0, originGeoVerifier_1.verifyOriginCityMatchesCountry)(rawOrigin, profile.members, profile.details.artist || fallbackName, expectedIso);
+        if (healResult.sanitizedOrigin) {
+            candidateOrigin = healResult.sanitizedOrigin;
+            wasStripped = healResult.wasStripped;
+        }
+    }
+    const canonicalOrigin = (0, originNormalization_1.canonicalizeOriginString)(candidateOrigin, expectedIso) || candidateOrigin;
+    if (!canonicalOrigin || canonicalOrigin === profile.details.origin) {
+        return { profile, didChange: false, wasStripped };
+    }
+    return {
+        profile: {
+            ...profile,
+            details: {
+                ...profile.details,
+                origin: canonicalOrigin,
+            },
+        },
+        didChange: true,
+        wasStripped,
+        previousOrigin: rawOrigin,
+        canonicalOrigin,
+    };
+}
+/**
+ * Computes the minimal Firestore self-heal patch to persist a canonicalized `details.origin`
+ * onto an existing Tier 1 `/labels/{id}` or `/artists/{id}` document when skipped by
+ * `shouldSkipStep6ProactiveCacheUpdate` (handling both object and legacy JSON-string `detailsCache`).
+ */
+function computeStep6OriginSelfHealPatch(existingDocData, recDetails, expectedIso) {
+    if (!existingDocData || !recDetails?.details?.origin || typeof recDetails.details.origin !== 'string') {
+        return {};
+    }
+    const targetOrigin = (0, originNormalization_1.canonicalizeOriginString)(recDetails.details.origin, expectedIso) || recDetails.details.origin.trim();
+    if (!targetOrigin || !(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(targetOrigin, expectedIso)) {
+        return {};
+    }
+    const rawExistingCache = existingDocData.detailsCache;
+    const isStringCache = typeof rawExistingCache === 'string';
+    let parsedExisting = rawExistingCache;
+    if (isStringCache) {
+        try {
+            parsedExisting = JSON.parse(rawExistingCache);
+        }
+        catch {
+            return {};
+        }
+    }
+    if (!parsedExisting || typeof parsedExisting !== 'object' || Array.isArray(parsedExisting)) {
+        return {};
+    }
+    const existingOriginVal = parsedExisting?.details?.origin;
+    if (typeof existingOriginVal !== 'string' || existingOriginVal === targetOrigin) {
+        return {};
+    }
+    const canonicalExistingVal = (0, originNormalization_1.canonicalizeOriginString)(existingOriginVal, expectedIso);
+    const needsOriginHeal = !(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(existingOriginVal, expectedIso) ||
+        (Boolean(canonicalExistingVal) && canonicalExistingVal !== existingOriginVal);
+    if (!needsOriginHeal) {
+        return {};
+    }
+    if (isStringCache) {
+        return {
+            detailsCache: JSON.stringify({
+                ...parsedExisting,
+                details: {
+                    ...(parsedExisting.details || {}),
+                    origin: targetOrigin,
+                },
+            }),
+        };
+    }
+    return { 'detailsCache.details.origin': targetOrigin };
+}
+/**
  * Canonicalizes label node IDs (collapsing suffix and alias variants such as `rca-victor` -> `rca`),
  * remaps and deduplicates edges, and prunes Degree-0 orphaned ghost nodes and non-canonical country nodes
  * whenever the graph carries links (preserving minimal `links: []` fixtures).
@@ -2058,11 +2151,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
         const storeTypedDetailsEntry = (key, profile, isLabelHint) => {
             if (!key || !profile)
                 return;
-            existingProjectDetailsMap.set(key, profile);
             const isLbl = typeof isLabelHint === "boolean" ? isLabelHint : inferIsLabelProfile(profile);
+            const { profile: canonicalProfile } = canonicalizeCachedProfileOrigin(profile, isLbl ? null : (0, isoCountries_1.extractTrailingCountryIso)(key), key);
+            existingProjectDetailsMap.set(key, canonicalProfile);
             const targetMap = isLbl ? existingLabelDetailsMap : existingArtistDetailsMap;
-            targetMap.set(key, profile);
-            targetMap.set(isLbl ? (0, curatorService_1.normalizeLabelId)(key) : (0, curatorService_1.normalizeArtistId)(key), profile);
+            targetMap.set(key, canonicalProfile);
+            targetMap.set(isLbl ? (0, curatorService_1.normalizeLabelId)(key) : (0, curatorService_1.normalizeArtistId)(key), canonicalProfile);
         };
         const ingestDetailsCacheIntoMap = (rawCache, targetEntityId) => {
             if (!rawCache)
@@ -3290,7 +3384,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             if (priorSceneCached &&
                                 (0, cacheQualification_1.isFullyQualifiedEntityProfile)(priorSceneCached, isLabel, expectedNodeIso, { requireMembersAndPeers: true }) &&
                                 (!isLabel || (0, curatorService_1.doesLabelProfileMatchSceneContext)(priorSceneCached, entityObj.connectedArtists, entityObj.connectedGenres))) {
-                                details = { ...priorSceneCached, _isReadOnly: true };
+                                const { profile: healedPriorProfile, didChange: priorOriginHealed, previousOrigin: priorOrig, canonicalOrigin: priorCanon } = canonicalizeCachedProfileOrigin(priorSceneCached, expectedNodeIso, rawName);
+                                if (priorOriginHealed) {
+                                    console.log(`[Read Gate / OriginNormalization] Canonicalized cross-scene cached origin on ${artistNormId}: "${priorOrig}" -> "${priorCanon}"`);
+                                }
+                                details = { ...healedPriorProfile, _isReadOnly: true };
                                 hadExistingCachedDoc = true;
                                 console.log(`[Curation Backend] [V43 Cross-Scene Cache Hit] Reusing project detailsCache for: ${artistNormId}`);
                             }
@@ -3329,18 +3427,10 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                                         cachedDetails = Array.isArray(cachedDetails[0]) ? cachedDetails[0][1] : cachedDetails[0];
                                                     }
                                                 }
-                                                if (cachedDetails?.details?.origin && !(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(cachedDetails.details.origin, expectedNodeIso)) {
-                                                    const healResult = (0, originGeoVerifier_1.verifyOriginCityMatchesCountry)(cachedDetails.details.origin, cachedDetails.members, cachedDetails.details.artist || rawName, expectedNodeIso);
-                                                    if (healResult.wasStripped && healResult.sanitizedOrigin) {
-                                                        console.warn(`[Read Gate / OriginGeoVerifier] Self-healing cached origin on ${artistNormId}: "${cachedDetails.details.origin}" -> "${healResult.sanitizedOrigin}"`);
-                                                        cachedDetails = {
-                                                            ...cachedDetails,
-                                                            details: {
-                                                                ...cachedDetails.details,
-                                                                origin: healResult.sanitizedOrigin,
-                                                            },
-                                                        };
-                                                    }
+                                                const cachedOriginCheck = canonicalizeCachedProfileOrigin(cachedDetails, expectedNodeIso, rawName);
+                                                if (cachedOriginCheck.didChange) {
+                                                    console.warn(`[Read Gate / OriginNormalization] Self-healing cached origin on ${artistNormId}: "${cachedOriginCheck.previousOrigin}" -> "${cachedOriginCheck.canonicalOrigin}"`);
+                                                    cachedDetails = cachedOriginCheck.profile;
                                                 }
                                                 // Architecture V33 (Rule 8 & Rule 40) Universal Cache Validation:
                                                 // A cached document is only a valid hit if it satisfies isFullyQualifiedEntityProfile
@@ -3380,7 +3470,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                             artistNormId = adopted.adoptedLabelId;
                                             entityObj.id = adopted.adoptedLabelId;
                                             hadExistingCachedDoc = true;
-                                            details = adopted.details;
+                                            const adoptedOriginCheck = canonicalizeCachedProfileOrigin(adopted.details, null, rawName);
+                                            if (adoptedOriginCheck.didChange) {
+                                                console.warn(`[Read Gate / OriginNormalization] Self-healing adopted label origin on ${adopted.adoptedLabelId}: "${adoptedOriginCheck.previousOrigin}" -> "${adoptedOriginCheck.canonicalOrigin}"`);
+                                            }
+                                            details = adoptedOriginCheck.profile;
                                             console.log(`[Curation Backend] [Label Leading-The Adoption] Adopted existing /labels/${adopted.adoptedLabelId} for "${rawName}" instead of minting /labels/${prevLabelId}`);
                                         }
                                     }
@@ -5576,29 +5670,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     selfHealPatch.searchTokens = tokens;
                                 }
                             }
-                            if (existingData &&
-                                recDetails?.details?.origin &&
-                                (0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(recDetails.details.origin, entityExpectedIso)) {
-                                let parsedExistingOriginDetails = existingData.detailsCache;
-                                if (typeof parsedExistingOriginDetails === 'string') {
-                                    try {
-                                        parsedExistingOriginDetails = JSON.parse(parsedExistingOriginDetails);
-                                    }
-                                    catch {
-                                        parsedExistingOriginDetails = null;
-                                    }
-                                }
-                                const existingOriginVal = parsedExistingOriginDetails?.details?.origin;
-                                if (typeof existingOriginVal === 'string') {
-                                    const canonicalExistingVal = (0, originNormalization_1.canonicalizeOriginString)(existingOriginVal, entityExpectedIso);
-                                    const needsOriginHeal = existingOriginVal !== recDetails.details.origin &&
-                                        (!(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(existingOriginVal, entityExpectedIso) ||
-                                            (canonicalExistingVal && canonicalExistingVal !== existingOriginVal));
-                                    if (needsOriginHeal) {
-                                        selfHealPatch['detailsCache.details.origin'] = recDetails.details.origin;
-                                    }
-                                }
-                            }
+                            const originSelfHealPatch = computeStep6OriginSelfHealPatch(existingData, recDetails, entityExpectedIso);
+                            Object.assign(selfHealPatch, originSelfHealPatch);
                             if (Object.keys(selfHealPatch).length > 0) {
                                 await recDocRef.update(selfHealPatch);
                                 console.log(`[Curation Backend] Self-healed metadata (${Object.keys(selfHealPatch).join(', ')}) for read-only doc: ${cleanCanonicalId}`);

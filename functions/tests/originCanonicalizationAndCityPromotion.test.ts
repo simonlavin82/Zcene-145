@@ -72,7 +72,11 @@ import {
   normalizeGraphData,
   validateSeedOriginBackend,
 } from '../src/services/curatorService';
-import { canonicalizeAndPruneSceneGraph } from '../src/processCurationJob';
+import {
+  canonicalizeAndPruneSceneGraph,
+  canonicalizeCachedProfileOrigin,
+  computeStep6OriginSelfHealPatch,
+} from '../src/processCurationJob';
 
 function makeScene(partial: Partial<ProjectScene> & { sceneId: string; sceneIndex: number }): ProjectScene {
   return {
@@ -455,6 +459,63 @@ describe('v50.12 Canonical City, Country Origin Normalization & Conditional 2+ C
       expect(res.origin).toBe('New York, United States');
       expect(res.candidates?.[0].origin).toBe('New York, United States');
       expect(res.candidates?.[1].origin).toBe('London, United Kingdom');
+    });
+
+    it('self-heals legacy cached label and artist origins on cache hit and emits minimal Step 6 Firestore patch', () => {
+      const revelationProfile = {
+        summary: 'Revelation Records shaped late-80s and 90s hardcore across the East Coast and beyond.',
+        details: { artist: 'Revelation', origin: 'New Haven, USA', genre: 'Hardcore Punk', founded: '1987' },
+        imageUrl: null,
+      };
+      const healedRev = canonicalizeCachedProfileOrigin(revelationProfile, null, 'Revelation');
+      expect(healedRev.didChange).toBe(true);
+      expect(healedRev.previousOrigin).toBe('New Haven, USA');
+      expect(healedRev.canonicalOrigin).toBe('New Haven, United States');
+      expect(healedRev.profile.details.origin).toBe('New Haven, United States');
+      expect(revelationProfile.details.origin).toBe('New Haven, USA');
+
+      const epitaphProfile = {
+        summary: 'Epitaph Records anchored Southern California melodic punk and hardcore.',
+        details: { artist: 'Epitaph', origin: 'Los Angeles, USA', genre: 'Punk Rock', founded: '1980' },
+        imageUrl: null,
+      };
+      const healedEpi = canonicalizeCachedProfileOrigin(epitaphProfile, null, 'Epitaph');
+      expect(healedEpi.didChange).toBe(true);
+      expect(healedEpi.canonicalOrigin).toBe('Los Angeles, United States');
+
+      const brooklynArtist = {
+        summary: 'New York hardcore institution formed in the late 1980s.',
+        details: { artist: 'Madball', origin: 'Brooklyn, NY, USA', genre: 'Hardcore Punk', founded: '1988' },
+      };
+      const healedArtist = canonicalizeCachedProfileOrigin(brooklynArtist, 'us', 'Madball');
+      expect(healedArtist.didChange).toBe(true);
+      expect(healedArtist.canonicalOrigin).toBe('New York, United States');
+
+      // Step 6 patch for structured object doc
+      const objPatch = computeStep6OriginSelfHealPatch(
+        { detailsCache: revelationProfile },
+        healedRev.profile,
+        null
+      );
+      expect(objPatch).toEqual({ 'detailsCache.details.origin': 'New Haven, United States' });
+
+      // Step 6 patch for legacy stringified detailsCache doc
+      const strPatch = computeStep6OriginSelfHealPatch(
+        { detailsCache: JSON.stringify(epitaphProfile) },
+        healedEpi.profile,
+        null
+      );
+      expect(typeof strPatch.detailsCache).toBe('string');
+      expect(JSON.parse(strPatch.detailsCache).details.origin).toBe('Los Angeles, United States');
+
+      // Already canonical -> empty patch
+      expect(
+        computeStep6OriginSelfHealPatch(
+          { detailsCache: healedRev.profile },
+          healedRev.profile,
+          null
+        )
+      ).toEqual({});
     });
   });
 });
