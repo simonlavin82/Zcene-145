@@ -3975,10 +3975,6 @@ export const CurationPersonalNoteModal: React.FC<CurationPersonalNoteModalProps>
           </div>
         )}
 
-        <p className="text-xs text-zinc-400 leading-relaxed">
-          Optional. Appears directly below your project title in Zine View and PDF exports.
-        </p>
-
         <PersonalNoteComposer
           ref={composerRef}
           value={draft}
@@ -3987,7 +3983,6 @@ export const CurationPersonalNoteModal: React.FC<CurationPersonalNoteModalProps>
           onListeningChange={setIsListening}
           maxLength={INPUT_LIMITS.ZINE_INTRO}
           label="Personal Note"
-          placeholder="Add a personal note below the title..."
           autoFocus={!inline}
           textareaTestId="curation-personal-note-input"
           clearAriaLabel="Clear note"

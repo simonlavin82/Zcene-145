@@ -47,7 +47,7 @@ export const PersonalNoteComposer = React.forwardRef<
       maxLength = INPUT_LIMITS.ZINE_INTRO,
       label = 'Personal Note',
       showHeader = true,
-      placeholder = 'Add a personal note below the title...',
+      placeholder = 'A memory, a gig, or a quick intro for your Zine...',
       autoFocus = false,
       disabled = false,
       textareaTestId,

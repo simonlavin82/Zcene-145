@@ -4343,7 +4343,6 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                     onChange={setDraftIntro}
                     maxLength={INPUT_LIMITS.ZINE_INTRO}
                     label="Personal Note"
-                    placeholder="Add a personal note below the title..."
                     autoFocus
                     textareaTestId={`zine-intro-input-${sectionKey}`}
                     clearAriaLabel="Clear note"

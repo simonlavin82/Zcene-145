@@ -455,7 +455,7 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       const form = screen.getByTestId('zine-intro-form-scene-1');
       expect(form.textContent).toContain('Personal Note');
       expect((screen.getByTestId('zine-intro-input-scene-1') as HTMLTextAreaElement).placeholder).toBe(
-        'Add a personal note below the title...'
+        'A memory, a gig, or a quick intro for your Zine...'
       );
     });
 

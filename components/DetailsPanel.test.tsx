@@ -4229,7 +4229,7 @@ describe('DetailsPanel', () => {
                     const textarea = screen.getByTestId('zine-intro-input-scene-1') as HTMLTextAreaElement;
                     expect(textarea.rows).toBe(4);
                     expect(textarea.className).toContain('min-h-[112px]');
-                    expect(textarea.placeholder).toBe('Add a personal note below the title...');
+                    expect(textarea.placeholder).toBe('A memory, a gig, or a quick intro for your Zine...');
 
                     // Start dictation, produce both final and interim text, then click Clear (×)
                     fireEvent.click(screen.getByLabelText('Start dictation'));

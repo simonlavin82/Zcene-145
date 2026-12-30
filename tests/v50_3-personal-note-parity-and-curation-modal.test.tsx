@@ -314,6 +314,10 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
       );
 
       expect(screen.getByTestId('curation-note-progress-status')).toHaveTextContent('Loading your Zcene now.');
+      expect(screen.queryByText(/Appears directly below/i)).not.toBeInTheDocument();
+      expect((screen.getByTestId('curation-personal-note-input') as HTMLTextAreaElement).placeholder).toBe(
+        'A memory, a gig, or a quick intro for your Zine...'
+      );
       expect(screen.getByTestId('curation-note-skip-btn')).toHaveTextContent('Skip');
       expect(screen.getByTestId('curation-note-save-btn')).toHaveTextContent('Save Note');
       expect(screen.getByTestId('curation-note-save-btn')).toBeDisabled();
@@ -338,6 +342,10 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
         />
       );
       expect(screen.getByTestId('curation-note-ready-status')).toHaveTextContent('Your Zcene is ready');
+      expect(screen.queryByText(/Appears directly below/i)).not.toBeInTheDocument();
+      expect((screen.getByTestId('curation-personal-note-input') as HTMLTextAreaElement).placeholder).toBe(
+        'A memory, a gig, or a quick intro for your Zine...'
+      );
       expect(screen.getByTestId('curation-note-open-btn')).toHaveTextContent('Open Zcene');
       expect(screen.queryByTestId('curation-note-save-btn')).not.toBeInTheDocument();
       expect(screen.queryByTestId('curation-note-skip-btn')).not.toBeInTheDocument();
