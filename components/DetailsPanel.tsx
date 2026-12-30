@@ -4505,7 +4505,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     const wikimediaAbortRef = useRef<AbortController | null>(null);
 
     useLayoutEffect(() => {
-        if (!url || isEditingZine || hasFailed) {
+        if (!url || hasFailed || isInputOpen) {
             setIsImgLoaded(false);
             return;
         }
@@ -4515,7 +4515,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         } else {
             setIsImgLoaded(false);
         }
-    }, [url, isEditingZine, hasFailed]);
+    }, [url, isEditingZine, isInputOpen, hasFailed]);
 
     const chips = blockChips || [];
     const isTouchViewport =
@@ -4678,6 +4678,9 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         className="mb-6 aspect-[16/10] w-full rounded-xl border border-zinc-800/70 bg-zinc-900/50 overflow-hidden relative print:hidden"
                     >
                         <div className="absolute inset-0 bg-gradient-to-br from-zinc-800/50 via-zinc-900/70 to-zinc-800/40 animate-pulse" />
+                        <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <Spinner size="md" tone="default" />
+                        </div>
                     </div>
                 );
             }
@@ -4694,8 +4697,10 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         <div
                             aria-hidden="true"
                             data-testid={`zine-image-loading-overlay-${sectionKey}-${slotIndex}`}
-                            className="absolute inset-0 bg-gradient-to-br from-zinc-800/45 via-zinc-900/65 to-zinc-800/35 animate-pulse pointer-events-none print:hidden"
-                        />
+                            className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-zinc-800/45 via-zinc-900/65 to-zinc-800/35 animate-pulse pointer-events-none print:hidden"
+                        >
+                            <Spinner size="md" tone="default" />
+                        </div>
                     )}
                     <img
                         ref={heroImgRef}
@@ -5098,15 +5103,29 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                 data-recently-moved={isRecentlyMoved ? 'true' : undefined}
                 className={`mb-6 rounded-xl border overflow-hidden bg-zinc-900/50 transition-[border-color,box-shadow] duration-500 ${isRecentlyMoved ? 'border-primary/70 ring-2 ring-primary/60 shadow-[0_0_24px_rgba(246,228,104,0.16)]' : 'border-zinc-800/80'}${isAutoSeededFadeIn ? ' animate-in fade-in duration-500' : ''}`}
             >
-                <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
+                    {!isImgLoaded && (
+                        <div
+                            aria-hidden="true"
+                            data-testid={`zine-image-loading-overlay-${sectionKey}-${slotIndex}`}
+                            className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-zinc-800/45 via-zinc-900/65 to-zinc-800/35 animate-pulse pointer-events-none print:hidden"
+                        >
+                            <Spinner size="md" tone="default" />
+                        </div>
+                    )}
                     <img
+                        ref={heroImgRef}
                         src={slot.url}
                         alt={slot.caption || `Block ${slotIndex + 1} editorial photo`}
                         referrerPolicy="no-referrer"
                         loading="lazy"
                         decoding="async"
-                        onError={() => onMarkFailed(slot.url)}
-                        className="w-full h-full object-cover block"
+                        onLoad={() => setIsImgLoaded(true)}
+                        onError={() => {
+                            setIsImgLoaded(false);
+                            onMarkFailed(slot.url);
+                        }}
+                        className={`w-full h-full object-cover block transition-opacity duration-300 ${isImgLoaded ? 'opacity-100' : 'opacity-0'}`}
                     />
                 </div>
                 {(slot.caption || slot.credit) && (

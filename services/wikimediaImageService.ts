@@ -84,14 +84,163 @@ export function stripHtmlToPlainText(raw: string): string {
     .trim();
 }
 
-const normalizeTokens = (raw: string): string[] =>
+const NON_SUBJECT_CATEGORY_RE =
+  /\b(meltdown|tribute|cover(?:s|ed|ing)?|memorial|museum|statue|mural|graffiti|plaque|street|award|influenced|inspired|supporting|opening|opener|curated|hosted)\b/i;
+const PASSING_MENTION_RE =
+  /\b(influenced\s+by|inspired\s+by|tribute\s+to|cover(?:ing|s)?\s+of|in\s+the\s+style\s+of|named\s+after|supporting|opening\s+for|opener\s+for|support\s+act|part\s+of\b[^.]{0,40}\bmeltdown|curated\s+by|hosted\s+by)\b/i;
+const WIKIPEDIA_DISALLOWED_TITLE_RE =
+  /\b(discography|meltdown|list\s+of|tribute|songs\s+written\s+by|filmography|videography|awards|tours?)\b/i;
+
+const escapeRegExp = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const splitCamelAndDigitBoundaries = (raw: string): string =>
+  (raw || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z])([0-9])/g, '$1 $2')
+    .replace(/([0-9])([a-z])/g, '$1 $2');
+
+const normalizeBoundaryTokens = (raw: string, elideApostrophes = false): string[] => {
+  const split = splitCamelAndDigitBoundaries(raw)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const normalized = elideApostrophes ? split.replace(/['\u2018\u2019]/g, '') : split;
+  return normalized
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && t !== 'the' && t !== 'and');
+};
+
+const normalizeTokens = (raw: string): string[] => normalizeBoundaryTokens(raw, false);
+
+const normalizeAlphaNum = (raw: string): string =>
   (raw || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length >= 2 && t !== 'the' && t !== 'and');
+    .replace(/[^a-z0-9]/g, '');
+
+const getArtistVariants = (artistName: string) => {
+  const standardTokens = normalizeBoundaryTokens(artistName, false);
+  const elidedTokens = normalizeBoundaryTokens(artistName, true);
+  const rawCollapsed = standardTokens.join('');
+  const rawElidedCollapsed = elidedTokens.join('');
+  const isMultiWord = standardTokens.length >= 2;
+  const collapsedMultiWord = isMultiWord && rawCollapsed.length >= 6 ? rawCollapsed : '';
+  const elidedCollapsed = isMultiWord && rawElidedCollapsed.length >= 6 ? rawElidedCollapsed : '';
+  const camelCollapsed = isMultiWord
+    ? splitCamelAndDigitBoundaries(artistName)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/['\u2018\u2019]/g, '')
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length >= 2 && t.toLowerCase() !== 'the' && t.toLowerCase() !== 'and')
+        .map((t) => t.charAt(0).toUpperCase() + t.slice(1))
+        .join('')
+    : '';
+  return {
+    standardTokens,
+    elidedTokens,
+    collapsedMultiWord,
+    elidedCollapsed,
+    camelCollapsed: camelCollapsed.length >= 6 ? camelCollapsed : '',
+  };
+};
+
+const hasTrailingPossessiveAfterArtist = (rawText: string, artistName: string): boolean => {
+  const norm = (s: string) =>
+    (s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\u2018\u2019]/g, "'")
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const text = norm(rawText);
+  const artist = norm(artistName).replace(/^the\s+/, '');
+  if (!text || !artist) return false;
+
+  const parts = artist.split(/[\s_]+/).filter(Boolean).map(escapeRegExp);
+  if (parts.length === 0) return false;
+  const pattern = new RegExp(`(?:^|[^a-z0-9])${parts.join('[\\s_-]+')}(?:'s|')(?=$|\\s|[^a-z0-9])`);
+  return pattern.test(text);
+};
+
+const matchesTokenList = (haystackTokens: string[], needleTokens: string[]): boolean => {
+  if (haystackTokens.length === 0 || needleTokens.length === 0) return false;
+  const hayPhrase = ` ${haystackTokens.join(' ')} `;
+  const needlePhrase = needleTokens.join(' ');
+  if (hayPhrase.includes(` ${needlePhrase} `)) return true;
+  const wordSet = new Set(haystackTokens);
+  return needleTokens.every((token) => wordSet.has(token));
+};
+
+const doesTitleMatchArtist = (rawTitle: string, artistName: string): boolean => {
+  const displayTitle = cleanDisplayTitle(rawTitle || '');
+  if (!displayTitle) return false;
+
+  const { standardTokens, elidedTokens, collapsedMultiWord, elidedCollapsed } = getArtistVariants(artistName);
+  if (standardTokens.length === 0 && elidedTokens.length === 0) {
+    const fallbackAlphaNum = normalizeAlphaNum(artistName);
+    if (!fallbackAlphaNum) return false;
+    const titleWords = splitCamelAndDigitBoundaries(displayTitle)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    return titleWords.includes(fallbackAlphaNum);
+  }
+
+  if (matchesTokenList(normalizeBoundaryTokens(displayTitle, false), standardTokens)) return true;
+  if (matchesTokenList(normalizeBoundaryTokens(displayTitle, true), elidedTokens)) return true;
+
+  if (collapsedMultiWord || elidedCollapsed) {
+    const titleCollapsed = normalizeAlphaNum(displayTitle);
+    if (collapsedMultiWord && titleCollapsed.includes(collapsedMultiWord)) return true;
+    if (elidedCollapsed && titleCollapsed.includes(elidedCollapsed)) return true;
+  }
+
+  return false;
+};
+
+const doesSubjectCategoryMatchArtist = (categoriesRaw: string | undefined, artistName: string): boolean => {
+  if (!categoriesRaw || !artistName) return false;
+  const { standardTokens, elidedTokens } = getArtistVariants(artistName);
+  if (standardTokens.length === 0 && elidedTokens.length === 0) return false;
+
+  const standardPhrase = standardTokens.join(' ');
+  const elidedPhrase = elidedTokens.join(' ');
+
+  const categories = categoriesRaw.split('|').map((c) => c.trim()).filter(Boolean);
+  for (const cat of categories) {
+    if (NON_SUBJECT_CATEGORY_RE.test(cat)) continue;
+    if (hasTrailingPossessiveAfterArtist(cat, artistName)) continue;
+
+    const catStandardPhrase = normalizeBoundaryTokens(cat, false).join(' ');
+    const catElidedPhrase = normalizeBoundaryTokens(cat, true).join(' ');
+
+    if (standardPhrase && catStandardPhrase) {
+      if (catStandardPhrase === standardPhrase) return true;
+      if (catStandardPhrase.startsWith(`${standardPhrase} `)) return true;
+      const prefixRe = new RegExp(`^(?:photographs|photos|portraits|images|concerts)\\s+of\\s+${escapeRegExp(standardPhrase)}(?:\\s|$)`);
+      if (prefixRe.test(catStandardPhrase)) return true;
+    }
+
+    if (elidedPhrase && catElidedPhrase) {
+      if (catElidedPhrase === elidedPhrase) return true;
+      if (catElidedPhrase.startsWith(`${elidedPhrase} `)) return true;
+      const elidedPrefixRe = new RegExp(`^(?:photographs|photos|portraits|images|concerts)\\s+of\\s+${escapeRegExp(elidedPhrase)}(?:\\s|$)`);
+      if (elidedPrefixRe.test(catElidedPhrase)) return true;
+    }
+  }
+
+  return false;
+};
 
 const getFilenameDedupKey = (title: string, url: string): string => {
   const cleanTitle = (title || '').replace(/^file:/i, '').trim().toLowerCase();
@@ -188,6 +337,9 @@ const formatAttribution = (artistRaw?: string, licenseRaw?: string): { attributi
 };
 
 const doesWikipediaTitleMatchArtist = (pageTitle: string, artistName: string): boolean => {
+  if (!pageTitle || !artistName) return false;
+  if (WIKIPEDIA_DISALLOWED_TITLE_RE.test(pageTitle)) return false;
+  if (hasTrailingPossessiveAfterArtist(pageTitle, artistName)) return false;
   const pageTokens = normalizeTokens(pageTitle);
   const artistTokens = normalizeTokens(artistName);
   if (artistTokens.length === 0 || pageTokens.length === 0) return false;
@@ -199,42 +351,32 @@ const doesWikipediaTitleMatchArtist = (pageTitle: string, artistName: string): b
 };
 
 /**
- * Strict relevance gate for Wikimedia Commons candidates:
- * Requires the filename/display title or clean description (not broad categories alone)
- * to match the artist's normalized name phrase or all normalized artist tokens as whole words.
+ * Subject-level relevance gate for Wikimedia Commons candidates:
+ * Requires the file title (including CamelCase/digit-split and multi-word collapsed forms)
+ * or a clean non-possessive subject category to match the artist. Description-only prose
+ * matches and passing-mention patterns are rejected.
  */
 export function doesCommonsCandidateMatchArtist(
-  meta: { title?: string; description?: string },
+  meta: { title?: string; categories?: string; description?: string },
   artistName: string
 ): boolean {
-  const titleText = cleanDisplayTitle(meta.title || '');
+  const displayTitle = cleanDisplayTitle(meta.title || '');
   const descText = stripHtmlToPlainText(meta.description || '');
-  const combinedRaw = `${titleText} ${descText}`.trim();
-  if (!combinedRaw) return false;
 
-  const combinedNormalized = combinedRaw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!combinedNormalized) return false;
-
-  const artistTokens = normalizeTokens(artistName);
-  if (artistTokens.length === 0) {
-    const fallbackAlphaNum = (artistName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (!fallbackAlphaNum) return false;
-    const words = combinedNormalized.split(' ');
-    return words.includes(fallbackAlphaNum);
+  if (displayTitle && (PASSING_MENTION_RE.test(displayTitle) || hasTrailingPossessiveAfterArtist(displayTitle, artistName))) {
+    return false;
   }
 
-  const artistPhrase = artistTokens.join(' ');
-  const paddedCombined = ` ${combinedNormalized} `;
-  if (paddedCombined.includes(` ${artistPhrase} `)) return true;
+  if (doesTitleMatchArtist(meta.title || '', artistName)) {
+    return true;
+  }
 
-  const wordSet = new Set(combinedNormalized.split(' '));
-  return artistTokens.every((token) => wordSet.has(token));
+  if (doesSubjectCategoryMatchArtist(meta.categories, artistName)) {
+    if (descText && PASSING_MENTION_RE.test(descText)) return false;
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -303,22 +445,27 @@ export function scoreWikimediaPhotoCandidate(
     score -= 15;
   }
 
-  const searchable = `${meta.title || ''} ${meta.description || ''} ${meta.categories || ''}`
+  const liveSearchable = `${meta.title || ''} ${meta.categories || ''} ${meta.description || ''}`
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-  const artistTokens = normalizeTokens(artistName);
-  if (artistTokens.length > 0) {
-    const matched = artistTokens.filter((token) => searchable.includes(token)).length;
-    if (matched === artistTokens.length) {
-      score += 25;
-    } else if (matched > 0) {
-      score += Math.round((matched / artistTokens.length) * 15);
-    }
+  if (meta.source === 'wikipedia') {
+    score += 30;
+  } else if (doesTitleMatchArtist(meta.title || '', artistName)) {
+    score += 35;
+  } else if (doesSubjectCategoryMatchArtist(meta.categories, artistName)) {
+    score += 20;
   }
 
-  if (EDITORIAL_LIVE_RE.test(searchable)) {
+  if (
+    NON_SUBJECT_CATEGORY_RE.test(meta.title || '') ||
+    /\b(wof|walk[_ -]of[_ -]fame)\b/i.test(meta.title || '')
+  ) {
+    score -= 40;
+  }
+
+  if (EDITORIAL_LIVE_RE.test(liveSearchable)) {
     score += 15;
   }
 
@@ -436,7 +583,7 @@ function parseCommonsCandidates(data: any, artistName: string): InternalScoredCa
     );
     const displayTitle = cleanDisplayTitle(rawTitle) || artistName;
 
-    if (!doesCommonsCandidateMatchArtist({ title: rawTitle, description }, artistName)) {
+    if (!doesCommonsCandidateMatchArtist({ title: rawTitle, categories, description }, artistName)) {
       continue;
     }
 
@@ -500,12 +647,16 @@ export async function searchWikimediaEditorialPhotos(
   }
 
   const runPromise = (async (): Promise<WikimediaPhotoCandidate[]> => {
-    const wikiQuery = `${cleanArtist} band ${cleanGenre}`.replace(/\s+/g, ' ').trim();
-    const commonsQuery = `"${cleanArtist}"${cleanGenre ? ` ${cleanGenre}` : ''}`.trim();
+    const wikiQuery = `${cleanArtist} ${cleanGenre || 'musician'}`.replace(/\s+/g, ' ').trim();
+    const { camelCollapsed } = getArtistVariants(cleanArtist);
+    const safeArtist = cleanArtist.replace(/"/g, ' ').replace(/\s+/g, ' ').trim();
+    const commonsQuery = camelCollapsed
+      ? `intitle:"${safeArtist}" OR intitle:${camelCollapsed}`
+      : `intitle:"${safeArtist}"`;
 
     const wikipediaUrl =
       `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-      `&gsrsearch=${encodeURIComponent(wikiQuery)}&gsrlimit=3` +
+      `&gsrsearch=${encodeURIComponent(wikiQuery)}&gsrlimit=5` +
       `&prop=pageimages&piprop=thumbnail|original|name&pithumbsize=800&pilicense=free` +
       `&format=json&origin=*`;
 
@@ -889,7 +1040,7 @@ export async function fetchVerifiedWikidataArtistPhoto(
         const p373Query = `deepcat:"${cleanP373}" "${cleanArtist}" (live OR concert OR festival OR performing OR stage)`;
         const p373Url =
           `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
-          `&gsrlimit=12&gsrsearch=${encodeURIComponent(p373Query)}` +
+          `&gsrlimit=18&gsrsearch=${encodeURIComponent(p373Query)}` +
           `&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=800` +
           `&format=json&origin=*`;
 
@@ -902,6 +1053,7 @@ export async function fetchVerifiedWikidataArtistPhoto(
         } else {
           const pagesObj = p373Data?.query?.pages;
           if (pagesObj && typeof pagesObj === 'object') {
+            const lowerP373 = cleanP373.toLowerCase();
             let bestCandidate: { photo: WikimediaPhotoCandidate; score: number; width: number } | null = null;
             for (const page of Object.values(pagesObj) as any[]) {
               const rawTitle = String(page?.title || '');
@@ -929,10 +1081,18 @@ export async function fetchVerifiedWikidataArtistPhoto(
               const description = stripHtmlToPlainText(ext.ImageDescription?.value || '');
               const combined = `${rawTitle} ${categories} ${description}`;
               if (DENYLIST_META_RE.test(combined) || P373_MEMORABILIA_DENYLIST_RE.test(combined)) continue;
-              if (!doesCommonsCandidateMatchArtist({ title: rawTitle, description }, artistName)) continue;
+              if (!doesCommonsCandidateMatchArtist({ title: rawTitle, categories, description }, artistName)) continue;
               if (!P373_LIVE_PERF_RE.test(combined)) continue;
 
-              const score = Math.max(0, 20 - Math.abs(ratio - TARGET_LANDSCAPE_RATIO) * 20) + (width >= 1000 ? 2 : 0);
+              const hasTitleMatch = doesTitleMatchArtist(rawTitle, artistName);
+              const hasExactP373Cat = categories
+                .split('|')
+                .some((cat) => cat.trim().toLowerCase() === lowerP373);
+              const score =
+                Math.max(0, 20 - Math.abs(ratio - TARGET_LANDSCAPE_RATIO) * 20) +
+                (width >= 1000 ? 2 : 0) +
+                (hasTitleMatch ? 10 : 0) +
+                (hasExactP373Cat ? 5 : 0);
               if (!bestCandidate || score > bestCandidate.score || (score === bestCandidate.score && width > bestCandidate.width)) {
                 const { attribution, credit, license } = formatAttribution(
                   ext.Artist?.value,

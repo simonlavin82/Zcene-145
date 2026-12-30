@@ -1125,6 +1125,86 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       expect(retried).not.toBeNull();
       expect(retried?.url).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/r/800px-Radiohead_Retry.jpg');
     });
+
+    it('rejects Sky Ferreira Meltdown subcategory match and selects collapsed GraceJonesCPBowl photo in P373 Step B3', async () => {
+      let seenDeepcatQuery = '';
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('www.wikidata.org') && url.includes('list=search')) {
+          return { ok: true, json: async () => ({ query: { search: [{ title: 'Q215364' }] } }) } as any;
+        }
+        if (url.includes('www.wikidata.org') && url.includes('wbgetentities')) {
+          return {
+            ok: true,
+            json: async () => ({
+              entities: {
+                Q215364: {
+                  claims: {
+                    P2850: [{ rank: 'normal', mainsnak: { datavalue: { value: '32200' } } }],
+                    P31: [{ rank: 'normal', mainsnak: { datavalue: { value: { id: 'Q5' } } } }],
+                    P373: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Grace Jones' } } }],
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        if (url.includes('commons.wikimedia.org') && url.includes('generator=search')) {
+          seenDeepcatQuery = decodeURIComponent(url);
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  1: {
+                    title: 'File:SkyFerrSthBnk160622-12.jpg',
+                    imageinfo: [
+                      {
+                        mime: 'image/jpeg',
+                        width: 6000,
+                        height: 3750,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/s/800px-SkyFerrSthBnk160622-12.jpg',
+                        extmetadata: {
+                          Artist: { value: 'Raph_PH' },
+                          LicenseShortName: { value: 'CC BY 2.0' },
+                          Categories: { value: "Sky Ferreira|Grace Jones' Meltdown" },
+                          ImageDescription: { value: "Part of Grace Jones' Meltdown at Southbank Centre." },
+                        },
+                      },
+                    ],
+                  },
+                  2: {
+                    title: 'File:GraceJonesCPBowl260724-27.jpg',
+                    imageinfo: [
+                      {
+                        mime: 'image/jpeg',
+                        width: 4800,
+                        height: 3200,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/g/800px-GraceJonesCPBowl260724-27.jpg',
+                        extmetadata: {
+                          Artist: { value: 'Raph_PH' },
+                          LicenseShortName: { value: 'CC BY 2.0' },
+                          Categories: { value: 'Grace Jones|Concerts at Crystal Palace Bowl' },
+                          ImageDescription: { value: 'Grace Jones live at Crystal Palace Bowl.' },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return { ok: true, json: async () => ({ query: { pages: {} } }) } as any;
+      });
+
+      const gjPhoto = await fetchVerifiedWikidataArtistPhoto('Grace Jones', 32200);
+      expect(seenDeepcatQuery).toContain('deepcat:"Grace Jones"');
+      expect(seenDeepcatQuery).toContain('"Grace Jones"');
+      expect(seenDeepcatQuery).not.toContain('intitle:gracejones*');
+      expect(gjPhoto).not.toBeNull();
+      expect(gjPhoto?.url).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/g/800px-GraceJonesCPBowl260724-27.jpg');
+    });
   });
 
   describe('5. Owner-Only Read-Mode Lazy Auto-Seed & Zero-Duplication Allocation', () => {
@@ -1896,6 +1976,11 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
         expect(shimmer).toHaveAttribute('aria-busy', 'true');
         expect(shimmer.className).toContain('print:hidden');
         expect(shimmer.className).toContain('aspect-[16/10]');
+        const shimmerSpinner = shimmer.querySelector('.animate-spin');
+        expect(shimmerSpinner).not.toBeNull();
+        expect(shimmerSpinner?.className).toContain('w-8');
+        expect(shimmerSpinner?.className).toContain('border-t-zinc-200');
+        expect(shimmerSpinner?.parentElement?.getAttribute('aria-hidden')).toBe('true');
         expect(screen.getByTestId('zine-editorial-grid-scene-1')).toBeInTheDocument();
 
         // Tablet (820px)
@@ -2123,11 +2208,66 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
         expect(uncachedImg.className).toContain('opacity-0');
         const loadingOverlay = screen.getByTestId('zine-image-loading-overlay-scene-1-0');
         expect(loadingOverlay.className).toContain('print:hidden');
+        expect(loadingOverlay.className).toContain('flex');
+        expect(loadingOverlay.className).toContain('items-center');
+        expect(loadingOverlay.className).toContain('justify-center');
+        const overlaySpinner = loadingOverlay.querySelector('.animate-spin');
+        expect(overlaySpinner).not.toBeNull();
+        expect(overlaySpinner?.className).toContain('w-8');
+        expect(overlaySpinner?.className).toContain('border-t-zinc-200');
 
         fireEvent.load(uncachedImg);
         expect(uncachedImg.className).toContain('opacity-100');
         expect(screen.queryByTestId('zine-image-loading-overlay-scene-1-0')).toBeNull();
         unmount();
+
+        // Mount Edit Mode preview with uncached image -> shows Spinner until onLoad, clears on onError
+        const { unmount: unmountEdit } = render(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              projectId: 'proj-img-edit-spinner',
+              scenes: [
+                {
+                  sceneId: 'scene-1',
+                  sceneIndex: 0,
+                  title: 'Oxford Alt Rock',
+                  seedArtists: 'Radiohead',
+                  seedIds: ['radiohead-gb'],
+                  discoveryFilters: {},
+                  graphData: { nodes: [node], links: [] },
+                  synthesisRationale: 'Chapter essay.',
+                  zineImages: [{ url: uncachedUrl, caption: 'Radiohead' }],
+                  zineAutoImagesSeeded: true,
+                  artistSnippets: {},
+                  centerOffset: { x: 1000, y: 1000 },
+                  status: 'completed',
+                  updatedAt: 1,
+                },
+              ],
+              activeNodes: [node],
+              selectedNode: node,
+              seedArtists: ['Radiohead'],
+              graphData: { nodes: [node], links: [] },
+              detailsCache: new Map([['radiohead-gb', makeArtistDetails('Radiohead', 657515)]]),
+              zineAutoImagesSeeded: true,
+            })}
+          />
+        );
+        fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+        const editFig = screen.getByTestId('zine-image-figure-scene-1-0');
+        const editImg = editFig.querySelector('img') as HTMLImageElement;
+        expect(editImg.className).toContain('opacity-0');
+        const editOverlay = screen.getByTestId('zine-image-loading-overlay-scene-1-0');
+        expect(editOverlay.className).toContain('print:hidden');
+        expect(editOverlay.querySelector('.animate-spin')?.className).toContain('border-t-zinc-200');
+        fireEvent.load(editImg);
+        expect(editImg.className).toContain('opacity-100');
+        expect(screen.queryByTestId('zine-image-loading-overlay-scene-1-0')).toBeNull();
+        // Simulate error after reload/swap -> spinner never gets stuck, recovery card shows
+        fireEvent.error(editImg);
+        expect(screen.queryByTestId('zine-image-loading-overlay-scene-1-0')).toBeNull();
+        expect(screen.getByTestId('zine-slot-broken-scene-1-0')).toBeInTheDocument();
+        unmountEdit();
 
         // Mount with already-cached image (complete: true, naturalWidth: 800) -> opacity-100 immediately
         Object.defineProperty(HTMLImageElement.prototype, 'complete', { get: () => true, configurable: true });

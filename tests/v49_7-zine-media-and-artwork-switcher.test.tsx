@@ -411,6 +411,187 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       }, 'SPACED')).toBe(true);
     });
 
+    it('enforces subject-level title/category matching, handles collapsed filenames and internal apostrophes, and rejects passing-mention prose', async () => {
+      // Rejects Lady Gaga description-only mention
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Lady_Gaga_live_Sydney.jpg',
+        categories: 'Lady Gaga|Concerts in Sydney',
+        description: 'She has been influenced by Madonna, David Bowie, Judy Garland, Grace Jones.',
+      }, 'Grace Jones')).toBe(false);
+
+      // Rejects Sky Ferreira curated-event subcategory and description
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:SkyFerrSthBnk160622-12.jpg',
+        categories: "Sky Ferreira|Grace Jones' Meltdown",
+        description: "Part of Grace Jones' Meltdown at Southbank Centre.",
+      }, 'Grace Jones')).toBe(false);
+
+      // Rejects trailing possessive inside title too
+      expect(doesCommonsCandidateMatchArtist({
+        title: "File:Sky_Ferreira_Grace_Jones'_Meltdown.jpg",
+        categories: 'Sky Ferreira',
+        description: 'Live at Southbank.',
+      }, 'Grace Jones')).toBe(false);
+
+      // Rejects passing-mention prose even when a subject category matches
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Opening_act_live_2024.jpg',
+        categories: 'Grace Jones',
+        description: 'Opening for Grace Jones on tour.',
+      }, 'Grace Jones')).toBe(false);
+
+      // Accepts collapsed CamelCase multi-word title and clean subject categories
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:GraceJonesCPBowl260724-27.jpg',
+        categories: 'Grace Jones in 2024|Concerts at Crystal Palace Bowl',
+        description: 'Live performance in London.',
+      }, 'Grace Jones')).toBe(true);
+
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Bob_Marley_Crystal_Palace_Bowl_1980.jpg',
+        categories: 'Bob Marley',
+        description: 'Crystal Palace Bowl.',
+      }, 'Bob Marley')).toBe(true);
+
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Tuff_Gong_stage_1980.jpg',
+        categories: 'Bob Marley|Concerts in London',
+        description: 'Live at Crystal Palace Bowl.',
+      }, 'Bob Marley')).toBe(true);
+
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:BurningSpearLive2023.jpg',
+        categories: 'Burning Spear',
+        description: 'Performing live.',
+      }, 'Burning Spear')).toBe(true);
+
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Fela_Kuti_1978.jpg',
+        categories: 'Fela Kuti',
+        description: 'Live in Lagos.',
+      }, 'Fela Kuti')).toBe(true);
+
+      // Internal-apostrophe artist sanity checks
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:JanesAddiction2012.jpg',
+        categories: "Jane's Addiction in 2012",
+        description: 'Live on stage.',
+      }, "Jane's Addiction")).toBe(true);
+
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Live_stage_2010.jpg',
+        categories: "Jane's Addiction in 2010",
+        description: 'Performing live at festival.',
+      }, "Jane's Addiction")).toBe(true);
+
+      expect(doesCommonsCandidateMatchArtist({
+        title: "File:Destiny's_Child_live.jpg",
+        categories: "Destiny's Child",
+        description: 'Live.',
+      }, "Destiny's Child")).toBe(true);
+
+      expect(doesCommonsCandidateMatchArtist({
+        title: "File:The_B-52's_live_2019.jpg",
+        categories: "The B-52's",
+        description: 'Live concert.',
+      }, "B-52's")).toBe(true);
+
+      // Trailing possessive after an internal-apostrophe artist is still rejected
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Other_Band_2015.jpg',
+        categories: "Jane's Addiction's Festival",
+        description: 'Festival opener.',
+      }, "Jane's Addiction")).toBe(false);
+
+      // End-to-end Quick Search ranking for Grace Jones
+      const requestedUrls: string[] = [];
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('en.wikipedia.org')) {
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  '1': {
+                    title: "Grace Jones' Meltdown",
+                    pageimage: 'SkyFerr.jpg',
+                    thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/thumb/s/800px-SkyFerr.jpg', width: 800, height: 500 },
+                    original: { width: 1600, height: 1000 },
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                '10': {
+                  title: 'File:Lady_Gaga_live_Sydney.jpg',
+                  imageinfo: [{
+                    thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/l/800px-Lady_Gaga.jpg',
+                    width: 1600,
+                    height: 1000,
+                    mime: 'image/jpeg',
+                    extmetadata: {
+                      Artist: { value: 'Eva Rinaldi' },
+                      LicenseShortName: { value: 'CC BY-SA 2.0' },
+                      Categories: { value: 'Lady Gaga|Concerts' },
+                      ImageDescription: { value: 'She has been influenced by Madonna, David Bowie, Judy Garland, Grace Jones.' },
+                    },
+                  }],
+                },
+                '11': {
+                  title: 'File:SkyFerrSthBnk160622-12.jpg',
+                  imageinfo: [{
+                    thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/s/800px-SkyFerr.jpg',
+                    width: 1600,
+                    height: 1000,
+                    mime: 'image/jpeg',
+                    extmetadata: {
+                      Artist: { value: 'Raph_PH' },
+                      LicenseShortName: { value: 'CC BY 2.0' },
+                      Categories: { value: "Sky Ferreira|Grace Jones' Meltdown" },
+                      ImageDescription: { value: "Part of Grace Jones' Meltdown" },
+                    },
+                  }],
+                },
+                '12': {
+                  title: 'File:GraceJonesCPBowl260724-27.jpg',
+                  imageinfo: [{
+                    thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/g/800px-GraceJonesCPBowl260724-27.jpg',
+                    width: 1600,
+                    height: 1000,
+                    mime: 'image/jpeg',
+                    extmetadata: {
+                      Artist: { value: 'Raph_PH' },
+                      LicenseShortName: { value: 'CC BY 2.0' },
+                      Categories: { value: 'Grace Jones in 2024|Concerts' },
+                      ImageDescription: { value: 'Grace Jones live at Crystal Palace Bowl.' },
+                    },
+                  }],
+                },
+              },
+            },
+          }),
+        } as any;
+      });
+
+      const gjResults = await searchWikimediaEditorialPhotos('Grace Jones', 'Post-Disco');
+      const decoded = requestedUrls.map((u) => decodeURIComponent(u));
+      expect(decoded[0]).toContain('Grace Jones Post-Disco');
+      expect(decoded[1]).toContain('intitle:"Grace Jones"');
+      expect(decoded[1]).toContain('intitle:GraceJones');
+      expect(decoded[1]).not.toContain('incategory:');
+      expect(decoded[1]).not.toContain('GraceJones*');
+      expect(gjResults.length).toBe(1);
+      expect(gjResults[0].thumbUrl).toContain('GraceJonesCPBowl260724-27.jpg');
+    });
+
     it('omits Wikimedia section silently on zero hits and toggles fallback CTA between More and Search on Google Images', async () => {
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       vi.spyOn(globalThis, 'fetch').mockResolvedValue({
@@ -1575,7 +1756,7 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf8');
       const helpStart = helpSrc.indexOf('30-Second Audio Previews &amp; Selected Works');
       expect(helpStart).toBeGreaterThan(-1);
-      const helpSlice = helpSrc.slice(helpStart, helpStart + 800);
+      const helpSlice = helpSrc.slice(helpStart, helpStart + 1200);
       expect(helpSlice).toContain('Choose Cover Art');
       expect(helpSlice).not.toMatch(/iTunes|Apple Music|\u2014/i);
     });
