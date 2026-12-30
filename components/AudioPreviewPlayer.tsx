@@ -14,6 +14,13 @@ import {
   AudioPreviewResult,
 } from '../services/itunesPreviewService';
 import { resolveZineChapterAudio } from '../services/zineAudioService';
+import {
+  clearMediaSession,
+  syncMediaSessionActionHandlers,
+  updateMediaSessionMetadata,
+  updateMediaSessionPlaybackState,
+  updateMediaSessionPositionState,
+} from '../services/mediaSessionService';
 import { extractTrailingCountryIso } from '../shared/isoCountries';
 import { stripSceneNamespace } from '../shared/multiSceneUtils';
 
@@ -161,6 +168,7 @@ export interface AudioTrackMeta {
   artistName?: string;
   artworkUrl?: string | null;
   collectionId?: number | null;
+  albumName?: string | null;
 }
 
 export type UnifiedAudioMode = 'idle' | 'preview' | 'narration';
@@ -170,6 +178,7 @@ export interface ZineNarrationChapterItem {
   sectionKey: string;
   chapterLabel: string;
   rawMarkdown: string;
+  artworkUrl?: string | null;
 }
 
 export interface PausedNarrationBookmark {
@@ -261,6 +270,7 @@ class GlobalAudioController {
   private currentTrackName: string | null = null;
   private currentArtistName: string | null = null;
   private currentArtworkUrl: string | null = null;
+  private currentAlbumName: string | null = null;
   private currentCollectionId: number | null = null;
   private previewIsLoading: boolean = false;
   private previewNeedsGestureRetry: boolean = false;
@@ -529,18 +539,102 @@ class GlobalAudioController {
     this.currentTrackName = null;
     this.currentArtistName = null;
     this.currentArtworkUrl = null;
+    this.currentAlbumName = null;
     this.currentCollectionId = null;
     this.previewIsLoading = false;
     this.previewNeedsGestureRetry = false;
+  }
+
+  private syncMediaSessionMetadataAndHandlers() {
+    if (this.mode === 'idle') {
+      clearMediaSession();
+      return;
+    }
+
+    const isPlaying = !!this.audio && !this.audio.paused && !this.audio.ended;
+
+    if (this.mode === 'narration') {
+      const chapter = this.narrationQueue[this.narrationChapterIndex] || null;
+      const hasNext = this.narrationChapterIndex < this.narrationQueue.length - 1;
+      updateMediaSessionMetadata({
+        title: chapter?.chapterLabel || 'Zine Narration',
+        artist: this.narrationZceneTitle || 'Zcene',
+        album: 'Zcene',
+        artworkUrl: chapter?.artworkUrl ?? null,
+      });
+      updateMediaSessionPlaybackState(isPlaying ? 'playing' : 'paused');
+      syncMediaSessionActionHandlers({
+        mode: 'narration',
+        hasNext,
+        onPlay: () => this.resume(),
+        onPause: () => this.pause(),
+        onStop: () => this.stop(),
+        onSeekTo: (t) => this.seek(t),
+        onSeekBy: (delta) => {
+          if (this.audio) {
+            this.seek((this.audio.currentTime || 0) + delta);
+          }
+        },
+        onNextTrack: () => {
+          if (this.mode === 'narration') {
+            void this.nextChapter();
+          }
+        },
+        onPreviousTrack: () => {
+          if (this.mode === 'narration') {
+            void this.previousChapter();
+          }
+        },
+      });
+      return;
+    }
+
+    const hasNext = this.getHasNextPreviewArtist();
+    updateMediaSessionMetadata({
+      title: this.currentTrackName || '30s Preview',
+      artist: this.currentArtistName || 'Zcene',
+      album: this.currentAlbumName || 'Zcene',
+      artworkUrl: this.currentArtworkUrl,
+    });
+    updateMediaSessionPlaybackState(isPlaying ? 'playing' : 'paused');
+    syncMediaSessionActionHandlers({
+      mode: 'preview',
+      hasNext,
+      onPlay: () => this.resume(),
+      onPause: () => this.pause(),
+      onStop: () => this.stop(),
+      onSeekTo: (t) => this.seek(t),
+      onNextTrack: () => {
+        if (this.mode === 'preview') {
+          void this.nextPreviewArtist();
+        }
+      },
+    });
+  }
+
+  private syncMediaSessionPosition() {
+    if (this.mode === 'idle' || !this.audio) return;
+    const isLoading = this.mode === 'narration' ? this.narrationIsLoading : this.previewIsLoading;
+    updateMediaSessionPositionState({
+      duration: this.audio.duration,
+      position: this.audio.currentTime,
+      playbackRate: this.audio.playbackRate,
+      isLoading,
+    });
   }
 
   public setPreviewDeckContext(context: PreviewDeckContext | null): void {
     const prevHasNext = this.getHasNextPreviewArtist();
     this.previewDeckContext = context;
     const nextHasNext = this.getHasNextPreviewArtist();
-    if (prevHasNext !== nextHasNext && this.unifiedListeners.size > 0) {
-      const unified = this.getUnifiedState();
-      this.unifiedListeners.forEach((fn) => fn(unified));
+    if (prevHasNext !== nextHasNext) {
+      if (this.mode === 'preview') {
+        this.syncMediaSessionMetadataAndHandlers();
+      }
+      if (this.unifiedListeners.size > 0) {
+        const unified = this.getUnifiedState();
+        this.unifiedListeners.forEach((fn) => fn(unified));
+      }
     }
   }
 
@@ -558,6 +652,7 @@ class GlobalAudioController {
     } catch {
       return;
     }
+    this.syncMediaSessionPosition();
     this.notify();
   }
 
@@ -610,10 +705,12 @@ class GlobalAudioController {
     if (isSameTrack && this.audio) {
       if (meta?.artistName !== undefined) this.currentArtistName = meta.artistName || null;
       if (meta?.artworkUrl !== undefined) this.currentArtworkUrl = meta.artworkUrl || null;
+      if (meta?.albumName !== undefined) this.currentAlbumName = meta.albumName || null;
       if (meta?.collectionId !== undefined) {
         const numericCol = Number(meta.collectionId);
         this.currentCollectionId = numericCol > 0 && !isNaN(numericCol) ? numericCol : null;
       }
+      this.syncMediaSessionMetadataAndHandlers();
       if (this.audio.ended || (this.audio.duration > 0 && this.audio.currentTime >= this.audio.duration - 0.2)) {
         this.audio.currentTime = 0;
       }
@@ -647,6 +744,7 @@ class GlobalAudioController {
       this.currentTrackName = trackName ?? null;
       this.currentArtistName = meta?.artistName ?? null;
       this.currentArtworkUrl = meta?.artworkUrl ?? null;
+      this.currentAlbumName = meta?.albumName ?? null;
       const numericColId = Number(meta?.collectionId);
       this.currentCollectionId = numericColId > 0 && !isNaN(numericColId) ? numericColId : null;
       const audio = new Audio(previewUrl);
@@ -660,11 +758,15 @@ class GlobalAudioController {
       audio.addEventListener('play', () => {
         if (this.audio !== audio) return;
         this.previewNeedsGestureRetry = false;
+        updateMediaSessionPlaybackState('playing');
+        this.syncMediaSessionPosition();
         this.notify();
       }, { signal });
 
       audio.addEventListener('pause', () => {
         if (this.audio !== audio) return;
+        updateMediaSessionPlaybackState('paused');
+        this.syncMediaSessionPosition();
         this.notify();
       }, { signal });
 
@@ -675,7 +777,13 @@ class GlobalAudioController {
 
       audio.addEventListener('loadedmetadata', () => {
         if (this.audio !== audio) return;
+        this.syncMediaSessionPosition();
         this.notify();
+      }, { signal });
+
+      audio.addEventListener('ratechange', () => {
+        if (this.audio !== audio) return;
+        this.syncMediaSessionPosition();
       }, { signal });
 
       audio.addEventListener('ended', () => {
@@ -694,6 +802,7 @@ class GlobalAudioController {
         this.stopPreviewOnly();
       }, { signal });
 
+      this.syncMediaSessionMetadataAndHandlers();
       this.notify();
 
       audio.play().catch(err => {
@@ -727,6 +836,7 @@ class GlobalAudioController {
     this.teardownAudioElement();
     this.clearPreviewFields();
     this.mode = 'idle';
+    clearMediaSession();
     this.notify();
   }
 
@@ -761,6 +871,8 @@ class GlobalAudioController {
     this.currentTrackName = firstUpcoming.artistName;
     this.currentArtistName = firstUpcoming.artistName;
     this.currentArtworkUrl = firstUpcoming.artworkUrl;
+    this.currentAlbumName = firstUpcoming.heroAlbumName ?? null;
+    this.syncMediaSessionMetadataAndHandlers();
     this.notify();
 
     let networkProbesUsed = 0;
@@ -871,6 +983,7 @@ class GlobalAudioController {
             {
               artistName: candidate.artistName,
               artworkUrl: candidate.artworkUrl,
+              albumName: candidate.heroAlbumName ?? null,
               collectionId: resolved.itunesCollectionId ?? null,
             }
           );
@@ -933,6 +1046,7 @@ class GlobalAudioController {
     this.narrationIsLoading = true;
     this.narrationNeedsGestureRetry = false;
     this.narrationCurrentUrl = null;
+    this.syncMediaSessionMetadataAndHandlers();
     this.notify();
 
     try {
@@ -973,11 +1087,15 @@ class GlobalAudioController {
       audio.addEventListener('play', () => {
         if (this.audio !== audio) return;
         this.narrationNeedsGestureRetry = false;
+        updateMediaSessionPlaybackState('playing');
+        this.syncMediaSessionPosition();
         this.notify();
       }, { signal });
 
       audio.addEventListener('pause', () => {
         if (this.audio !== audio) return;
+        updateMediaSessionPlaybackState('paused');
+        this.syncMediaSessionPosition();
         this.notify();
       }, { signal });
 
@@ -988,7 +1106,13 @@ class GlobalAudioController {
             audio.currentTime = initialTime;
           } catch {}
         }
+        this.syncMediaSessionPosition();
         this.notify();
+      }, { signal });
+
+      audio.addEventListener('ratechange', () => {
+        if (this.audio !== audio) return;
+        this.syncMediaSessionPosition();
       }, { signal });
 
       audio.addEventListener('timeupdate', () => {
@@ -1015,6 +1139,8 @@ class GlobalAudioController {
         errCb?.(e);
       }, { signal });
 
+      this.syncMediaSessionMetadataAndHandlers();
+      this.syncMediaSessionPosition();
       this.notify();
 
       audio.play().catch((err) => {
@@ -1126,6 +1252,45 @@ class GlobalAudioController {
     await this.loadAndPlayNarrationChapter(this.narrationChapterIndex + 1, 0, requestId);
   }
 
+  public async previousChapter(): Promise<void> {
+    if (this.mode !== 'narration') return;
+    if (this.audio && Number.isFinite(this.audio.currentTime) && this.audio.currentTime > 3) {
+      this.seek(0);
+      return;
+    }
+    if (this.narrationChapterIndex > 0) {
+      const requestId = ++this.narrationRequestId;
+      await this.loadAndPlayNarrationChapter(this.narrationChapterIndex - 1, 0, requestId);
+      return;
+    }
+    if (this.audio) {
+      this.seek(0);
+    }
+  }
+
+  public resume(): void {
+    if (this.mode === 'idle') return;
+    if (this.mode === 'narration' && this.narrationIsLoading) return;
+    if (this.mode === 'preview' && this.previewIsLoading) return;
+    if (!this.audio) return;
+    if (!this.audio.paused && !this.audio.ended) return;
+
+    if (this.audio.ended || (this.audio.duration > 0 && this.audio.currentTime >= this.audio.duration - 0.2)) {
+      this.audio.currentTime = 0;
+    }
+    this.narrationNeedsGestureRetry = false;
+    this.previewNeedsGestureRetry = false;
+    this.audio.play().catch((err) => {
+      if (err?.name === 'AbortError') return;
+      if (this.mode === 'narration' && err?.name === 'NotAllowedError') {
+        this.narrationNeedsGestureRetry = true;
+      } else if (this.mode === 'preview' && err?.name === 'NotAllowedError') {
+        this.previewNeedsGestureRetry = true;
+      }
+      this.notify();
+    });
+  }
+
   public togglePlayPause(): void {
     if (this.mode === 'idle') return;
     if (this.mode === 'narration' && this.narrationIsLoading) return;
@@ -1180,6 +1345,7 @@ class GlobalAudioController {
     this.clearPreviewFields();
     this.clearNarrationFields();
     this.pausedNarrationBookmark = null;
+    clearMediaSession();
 
     if (hadState) {
       this.notify();
@@ -1600,7 +1766,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
                   }
                 },
                 freshRes.previewTrackName,
-                { artistName, artworkUrl, collectionId: streamCollectionId ?? null }
+                { artistName, artworkUrl, albumName: heroAlbumName ?? null, collectionId: streamCollectionId ?? null }
               );
             } else {
               if (
@@ -1627,7 +1793,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
       } else {
         console.warn('[GlobalAudioController] Audio playback error:', mediaErr);
       }
-    }, trackPreviewName, { artistName, artworkUrl, collectionId: effectiveColId });
+    }, trackPreviewName, { artistName, artworkUrl, albumName: heroAlbumName ?? null, collectionId: effectiveColId });
   }, [nodeId, artistName, artworkUrl, itunesArtistId, heroCollectionId, heroAlbumName, countryIso, resolveHeroPreview]);
 
   // Subscribe to global playback & loading updates (4-way sync across Map Snippet, Hero, Selected Works & Floating Pill)
@@ -2429,6 +2595,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
                 }, fresh.previewTrackName || albumName, {
                   artistName,
                   artworkUrl,
+                  albumName: albumName ?? null,
                   collectionId: freshCol > 0 && !isNaN(freshCol) ? freshCol : null,
                 });
               } else if (
@@ -2450,7 +2617,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
               setIsLocalLoading(false);
             });
         }
-      }, trackPreviewName || albumName, { artistName, artworkUrl, collectionId: effectiveColId });
+      }, trackPreviewName || albumName, { artistName, artworkUrl, albumName: albumName ?? null, collectionId: effectiveColId });
     },
     [trackId, nodeId, artistName, albumName, artworkUrl, itunesArtistId, itunesCollectionId, countryIso, onUnavailableChange]
   );

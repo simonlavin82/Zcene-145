@@ -1227,4 +1227,592 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(container.firstChild).toBeNull();
     });
   });
+
+  describe('OS Media Session API, Artwork Hierarchy & Lock-Screen Controls', () => {
+    const origMediaSessionDescriptor = Object.getOwnPropertyDescriptor(navigator, 'mediaSession');
+    const origMediaMetadata = (globalThis as any).MediaMetadata;
+
+    type MockMediaSessionHandle = {
+      session: {
+        metadata: any;
+        playbackState: MediaSessionPlaybackState;
+        setActionHandler: ReturnType<typeof vi.fn>;
+        setPositionState: ReturnType<typeof vi.fn>;
+      };
+      handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
+    };
+
+    const installMockMediaSession = (overrides?: {
+      setActionHandler?: (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => void;
+      setPositionState?: (state?: MediaPositionState) => void;
+    }): MockMediaSessionHandle => {
+      const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
+      const session = {
+        metadata: null as any,
+        playbackState: 'none' as MediaSessionPlaybackState,
+        setActionHandler: vi.fn((action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+          if (overrides?.setActionHandler) {
+            overrides.setActionHandler(action, handler);
+            return;
+          }
+          handlers.set(action, handler);
+        }),
+        setPositionState: vi.fn((state?: MediaPositionState) => {
+          if (overrides?.setPositionState) {
+            overrides.setPositionState(state);
+          }
+        }),
+      };
+
+      (globalThis as any).MediaMetadata = class MockMediaMetadata {
+        title: string;
+        artist: string;
+        album: string;
+        artwork: MediaImage[];
+        constructor(init: MediaMetadataInit = {}) {
+          this.title = init.title || '';
+          this.artist = init.artist || '';
+          this.album = init.album || '';
+          this.artwork = Array.isArray(init.artwork) ? [...init.artwork] : [];
+        }
+      };
+
+      Object.defineProperty(navigator, 'mediaSession', {
+        configurable: true,
+        writable: true,
+        value: session,
+      });
+
+      return { session, handlers };
+    };
+
+    afterEach(() => {
+      if (origMediaSessionDescriptor) {
+        Object.defineProperty(navigator, 'mediaSession', origMediaSessionDescriptor);
+      } else {
+        delete (navigator as any).mediaSession;
+      }
+      if (origMediaMetadata === undefined) {
+        delete (globalThis as any).MediaMetadata;
+      } else {
+        (globalThis as any).MediaMetadata = origMediaMetadata;
+      }
+    });
+
+    it('sets Zine Listen metadata, upgrades 100x100bb artwork to 600x600bb, uses 512x512 fallback, and updates on chapter changes', async () => {
+      const { session } = installMockMediaSession();
+      mockGetDownloadURL.mockResolvedValue('https://storage.example.com/ch.mp3');
+
+      await act(async () => {
+        await audioController.playNarrationQueue({
+          projectId: 'proj-ms-1',
+          zceneTitle: 'Kingston to Accra',
+          chapters: [
+            {
+              id: 'overarching',
+              sectionKey: 'overarching',
+              chapterLabel: 'Overarching Zine',
+              rawMarkdown: 'Overarching essay connecting reggae sound systems with West African highlife.',
+              artworkUrl: null,
+            },
+            {
+              id: 'scene-1',
+              sectionKey: 'scene-1',
+              chapterLabel: 'Scene 1 · Bob Marley',
+              rawMarkdown: 'Bob Marley pioneered global roots reggae out of Trench Town recording studios.',
+              artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/aa/bb/cc/source/100x100bb.jpg',
+            },
+            {
+              id: 'bridge-1',
+              sectionKey: 'bridge-1',
+              chapterLabel: 'Scene 2 · Bridge',
+              rawMarkdown: 'Cross-scene bridge essay linking rhythmic guitar syncopation across two scenes.',
+              artworkUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg',
+            },
+          ],
+          isAuthenticated: true,
+        });
+      });
+
+      expect(session.metadata.title).toBe('Overarching Zine');
+      expect(session.metadata.artist).toBe('Kingston to Accra');
+      expect(session.metadata.album).toBe('Zcene');
+      expect(session.metadata.artwork).toHaveLength(1);
+      expect(session.metadata.artwork[0].src).toBe(`${window.location.origin}/zcene-media-artwork-512.png`);
+      expect(session.metadata.artwork[0].sizes).toBe('512x512');
+      expect(session.metadata.artwork[0].type).toBe('image/png');
+
+      await act(async () => {
+        createdAudioInstances[0].dispatchEvent(new Event('ended'));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(session.metadata.title).toBe('Scene 1 · Bob Marley');
+      });
+      expect(session.metadata.artwork).toHaveLength(1);
+      expect(session.metadata.artwork[0]).toEqual({
+        src: 'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/aa/bb/cc/source/600x600bb.jpg',
+        sizes: '600x600',
+        type: 'image/jpeg',
+      });
+
+      await act(async () => {
+        await audioController.nextChapter();
+      });
+      expect(session.metadata.title).toBe('Scene 2 · Bridge');
+      expect(session.metadata.artwork).toHaveLength(1);
+      expect(session.metadata.artwork[0].src).toBe(`${window.location.origin}/zcene-media-artwork-512.png`);
+
+      await act(async () => {
+        await audioController.previousChapter();
+      });
+      expect(session.metadata.title).toBe('Scene 1 · Bob Marley');
+      expect(session.metadata.artwork[0].src).toBe(
+        'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/aa/bb/cc/source/600x600bb.jpg'
+      );
+    });
+
+    it('publishes Deep Cut preview metadata, updates on nextPreviewArtist, restores narration on handoff, and clears on stop/dismiss/beforeprint', async () => {
+      const { session, handlers } = installMockMediaSession();
+      mockGetDownloadURL.mockResolvedValue('https://storage.example.com/narr.mp3');
+
+      await act(async () => {
+        await audioController.playNarrationQueue({
+          projectId: 'proj-handoff',
+          zceneTitle: 'Post-Punk Lineage',
+          chapters: [
+            {
+              id: 'scene-1',
+              sectionKey: 'scene-1',
+              chapterLabel: 'Scene 1 · Wire',
+              rawMarkdown: 'Wire stripped punk down to angular minimalism across three landmark studio albums.',
+              artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music1/v4/11/22/33/source/300x300bb.jpg',
+            },
+          ],
+          isAuthenticated: true,
+        });
+      });
+
+      expect(session.metadata.title).toBe('Scene 1 · Wire');
+      expect(session.playbackState).toBe('playing');
+
+      audioController.setPreviewDeckContext({
+        projectId: 'proj-handoff',
+        artists: [
+          {
+            node: { id: 'scene-1::wire-uk', label: 'Wire', type: 'artist' },
+            nodeId: 'scene-1::wire-uk',
+            canonicalTrackId: 'wire-uk',
+            artistName: 'Wire',
+            artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music1/v4/11/22/33/source/100x100bb.jpg',
+            previewUrl: 'https://audio-ssl.itunes.apple.com/wire.m4a',
+            previewTrackName: 'Pink Flag',
+            previewCollectionId: 1001,
+            heroCollectionId: 1001,
+            heroAlbumName: 'Pink Flag',
+          },
+          {
+            node: { id: 'scene-1::gang-of-four-uk', label: 'Gang of Four', type: 'artist' },
+            nodeId: 'scene-1::gang-of-four-uk',
+            canonicalTrackId: 'gang-of-four-uk',
+            artistName: 'Gang of Four',
+            artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music2/v4/44/55/66/source/100x100bb.jpg',
+            previewUrl: 'https://audio-ssl.itunes.apple.com/gof.m4a',
+            previewTrackName: 'Damaged Goods',
+            previewCollectionId: 1002,
+            heroCollectionId: 1002,
+            heroAlbumName: 'Entertainment!',
+          },
+        ],
+        onStepToArtist: vi.fn(),
+      });
+
+      act(() => {
+        audioController.play('scene-1::wire-uk', 'https://audio-ssl.itunes.apple.com/wire.m4a', undefined, 'Pink Flag', {
+          artistName: 'Wire',
+          albumName: 'Pink Flag',
+          artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music1/v4/11/22/33/source/100x100bb.jpg',
+          collectionId: 1001,
+        });
+      });
+
+      expect(session.metadata.title).toBe('Pink Flag');
+      expect(session.metadata.artist).toBe('Wire');
+      expect(session.metadata.album).toBe('Pink Flag');
+      expect(session.metadata.artwork[0].src).toBe(
+        'https://is1-ssl.mzstatic.com/image/thumb/Music1/v4/11/22/33/source/600x600bb.jpg'
+      );
+
+      await act(async () => {
+        await audioController.nextPreviewArtist();
+      });
+      expect(session.metadata.title).toBe('Damaged Goods');
+      expect(session.metadata.artist).toBe('Gang of Four');
+      expect(session.metadata.album).toBe('Entertainment!');
+      expect(session.metadata.artwork[0].src).toBe(
+        'https://is1-ssl.mzstatic.com/image/thumb/Music2/v4/44/55/66/source/600x600bb.jpg'
+      );
+
+      await act(async () => {
+        const resumed = await audioController.resumePausedNarration();
+        expect(resumed).toBe(true);
+      });
+      expect(session.metadata.title).toBe('Scene 1 · Wire');
+      expect(session.metadata.artist).toBe('Post-Punk Lineage');
+      expect(session.metadata.album).toBe('Zcene');
+
+      const assertCleared = () => {
+        expect(session.playbackState).toBe('none');
+        expect(session.metadata).toBeNull();
+        for (const action of [
+          'play',
+          'pause',
+          'stop',
+          'previoustrack',
+          'nexttrack',
+          'seekto',
+          'seekbackward',
+          'seekforward',
+        ] as MediaSessionAction[]) {
+          expect(handlers.get(action)).toBeNull();
+        }
+      };
+
+      act(() => {
+        audioController.stop();
+      });
+      assertCleared();
+
+      act(() => {
+        audioController.play('t-dismiss', 'https://audio-ssl.itunes.apple.com/d.m4a', undefined, 'Cut');
+      });
+      expect(session.metadata.title).toBe('Cut');
+      act(() => {
+        audioController.dismiss();
+      });
+      assertCleared();
+
+      act(() => {
+        audioController.play('t-print', 'https://audio-ssl.itunes.apple.com/p.m4a', undefined, 'Print Cut');
+      });
+      expect(session.metadata.title).toBe('Print Cut');
+      act(() => {
+        window.dispatchEvent(new Event('beforeprint'));
+      });
+      assertCleared();
+    });
+
+    it('wires idempotent play, pause, stop, seekto, seekbackward/seekforward, nexttrack, and previoustrack handlers per mode', async () => {
+      const { session, handlers } = installMockMediaSession();
+      mockGetDownloadURL.mockResolvedValue('https://storage.example.com/ctrl.mp3');
+
+      await act(async () => {
+        await audioController.playNarrationQueue({
+          projectId: 'proj-ctrl',
+          zceneTitle: 'Control Tests',
+          chapters: [
+            {
+              id: 'ch-0',
+              sectionKey: 'ch-0',
+              chapterLabel: 'Overarching Zine',
+              rawMarkdown: 'First chapter text long enough for narration handler verification tests.',
+            },
+            {
+              id: 'ch-1',
+              sectionKey: 'ch-1',
+              chapterLabel: 'Scene 1 · Second',
+              rawMarkdown: 'Second chapter text long enough for narration handler verification tests.',
+            },
+          ],
+          isAuthenticated: true,
+        });
+      });
+
+      const el0 = createdAudioInstances[0];
+      const playSpy = vi.spyOn(el0, 'play');
+      const pauseSpy = vi.spyOn(el0, 'pause');
+
+      // play handler is idempotent (must NOT pause an already-playing track)
+      act(() => {
+        handlers.get('play')?.({ action: 'play' });
+      });
+      expect(pauseSpy).not.toHaveBeenCalled();
+
+      act(() => {
+        handlers.get('pause')?.({ action: 'pause' });
+      });
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      expect(session.playbackState).toBe('paused');
+
+      playSpy.mockClear();
+      act(() => {
+        handlers.get('play')?.({ action: 'play' });
+      });
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      expect(session.playbackState).toBe('playing');
+
+      // seekto and default 15s + custom seekOffset in narration mode
+      act(() => {
+        handlers.get('seekto')?.({ action: 'seekto', seekTime: 25 });
+      });
+      expect(el0.currentTime).toBe(25);
+
+      act(() => {
+        handlers.get('seekforward')?.({ action: 'seekforward' });
+      });
+      expect(el0.currentTime).toBe(40);
+
+      act(() => {
+        handlers.get('seekbackward')?.({ action: 'seekbackward', seekOffset: 10 });
+      });
+      expect(el0.currentTime).toBe(30);
+
+      // nexttrack advances chapter 0 -> chapter 1, then disables nexttrack at end of queue
+      expect(typeof handlers.get('nexttrack')).toBe('function');
+      await act(async () => {
+        handlers.get('nexttrack')?.({ action: 'nexttrack' });
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(audioController.getUnifiedState().activeChapterId).toBe('ch-1');
+      });
+      expect(handlers.get('nexttrack')).toBeNull();
+      expect(typeof handlers.get('previoustrack')).toBe('function');
+
+      // previoustrack restarts current chapter when currentTime > 3
+      const el1 = createdAudioInstances[1];
+      Object.defineProperty(el1, 'currentTime', { value: 12, configurable: true, writable: true });
+      await act(async () => {
+        handlers.get('previoustrack')?.({ action: 'previoustrack' });
+        await Promise.resolve();
+      });
+      expect(el1.currentTime).toBe(0);
+      expect(audioController.getUnifiedState().activeChapterId).toBe('ch-1');
+
+      // previoustrack jumps to prior chapter when currentTime <= 3
+      await act(async () => {
+        handlers.get('previoustrack')?.({ action: 'previoustrack' });
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(audioController.getUnifiedState().activeChapterId).toBe('ch-0');
+      });
+
+      // previoustrack on chapter 0 restarts chapter 0 to 0
+      const el0Back = createdAudioInstances[2];
+      Object.defineProperty(el0Back, 'currentTime', { value: 8, configurable: true, writable: true });
+      await act(async () => {
+        handlers.get('previoustrack')?.({ action: 'previoustrack' });
+        await Promise.resolve();
+      });
+      expect(el0Back.currentTime).toBe(0);
+
+      // stop handler clears playback and Media Session
+      act(() => {
+        handlers.get('stop')?.({ action: 'stop' });
+      });
+      expect(audioController.getUnifiedState().mode).toBe('idle');
+      expect(session.metadata).toBeNull();
+
+      // Preview mode clears seekbackward/seekforward/previoustrack and gates nexttrack
+      audioController.setPreviewDeckContext(null);
+      act(() => {
+        audioController.play('solo-prev', 'https://audio-ssl.itunes.apple.com/solo.m4a', undefined, 'Solo');
+      });
+      expect(handlers.get('seekbackward')).toBeNull();
+      expect(handlers.get('seekforward')).toBeNull();
+      expect(handlers.get('previoustrack')).toBeNull();
+      expect(handlers.get('nexttrack')).toBeNull();
+
+      audioController.setPreviewDeckContext({
+        projectId: 'proj-ctrl',
+        artists: [
+          {
+            node: { id: 'solo-prev', label: 'Artist A', type: 'artist' },
+            nodeId: 'solo-prev',
+            canonicalTrackId: 'solo-prev',
+            artistName: 'Artist A',
+            artworkUrl: null,
+          },
+          {
+            node: { id: 'next-prev', label: 'Artist B', type: 'artist' },
+            nodeId: 'next-prev',
+            canonicalTrackId: 'next-prev',
+            artistName: 'Artist B',
+            artworkUrl: null,
+          },
+        ],
+        onStepToArtist: vi.fn(),
+      });
+      expect(typeof handlers.get('nexttrack')).toBe('function');
+    });
+
+    it('guards setPositionState against loading and non-finite durations, clamps position, and syncs on media events', () => {
+      const { session } = installMockMediaSession();
+
+      act(() => {
+        audioController.play('pos-track', 'https://audio-ssl.itunes.apple.com/pos.m4a', undefined, 'Pos Track');
+      });
+
+      const el = createdAudioInstances[0];
+      session.setPositionState.mockClear();
+
+      // Invalid durations must be skipped
+      Object.defineProperty(el, 'duration', { value: NaN, configurable: true, writable: true });
+      act(() => {
+        el.dispatchEvent(new Event('loadedmetadata'));
+      });
+      expect(session.setPositionState).not.toHaveBeenCalled();
+
+      Object.defineProperty(el, 'duration', { value: Infinity, configurable: true, writable: true });
+      act(() => {
+        el.dispatchEvent(new Event('ratechange'));
+      });
+      expect(session.setPositionState).not.toHaveBeenCalled();
+
+      Object.defineProperty(el, 'duration', { value: 0, configurable: true, writable: true });
+      act(() => {
+        el.dispatchEvent(new Event('pause'));
+      });
+      expect(session.setPositionState).not.toHaveBeenCalled();
+
+      // Valid duration syncs and clamps position within [0, duration]
+      Object.defineProperty(el, 'duration', { value: 30, configurable: true, writable: true });
+      Object.defineProperty(el, 'currentTime', { value: 99, configurable: true, writable: true });
+      act(() => {
+        el.dispatchEvent(new Event('loadedmetadata'));
+      });
+      expect(session.setPositionState).toHaveBeenLastCalledWith({
+        duration: 30,
+        playbackRate: 1,
+        position: 30,
+      });
+
+      Object.defineProperty(el, 'playbackRate', { value: 1.5, configurable: true, writable: true });
+      Object.defineProperty(el, 'currentTime', { value: 12, configurable: true, writable: true });
+      act(() => {
+        el.dispatchEvent(new Event('ratechange'));
+      });
+      expect(session.setPositionState).toHaveBeenLastCalledWith({
+        duration: 30,
+        playbackRate: 1.5,
+        position: 12,
+      });
+
+      act(() => {
+        audioController.seek(18);
+      });
+      expect(session.setPositionState).toHaveBeenLastCalledWith({
+        duration: 30,
+        playbackRate: 1.5,
+        position: 18,
+      });
+    });
+
+    it('degrades gracefully when navigator.mediaSession or MediaMetadata is missing or throws TypeError', () => {
+      delete (navigator as any).mediaSession;
+      delete (globalThis as any).MediaMetadata;
+
+      expect(() => {
+        audioController.play('no-ms', 'https://audio-ssl.itunes.apple.com/noms.m4a', undefined, 'No MS');
+        audioController.seek(5);
+        audioController.pause();
+        audioController.resume();
+        audioController.stop();
+      }).not.toThrow();
+
+      installMockMediaSession({
+        setActionHandler: () => {
+          throw new TypeError('Unsupported action');
+        },
+        setPositionState: () => {
+          throw new TypeError('Invalid position state');
+        },
+      });
+
+      expect(() => {
+        audioController.play('throw-ms', 'https://audio-ssl.itunes.apple.com/throw.m4a', undefined, 'Throw MS');
+        createdAudioInstances[createdAudioInstances.length - 1].dispatchEvent(new Event('loadedmetadata'));
+        audioController.seek(10);
+        audioController.stop();
+      }).not.toThrow();
+    });
+
+    it('attaches root artist artwork only to non-bridge chapters in buildZineAudioChapters without altering SHA-256 hash keys', async () => {
+      const rootMarkdown =
+        'Bob Marley transformed Jamaican roots reggae into an international musical vocabulary.';
+      const bridgeMarkdown =
+        'Bridge essay tracing studio engineering links between Kingston dub and Accra highlife.';
+      const overarchingMarkdown =
+        'Overarching synthesis tying both scenes together across Atlantic vinyl distribution.';
+
+      const scenes: any[] = [
+        {
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          seedArtists: ['Bob Marley'],
+          synthesisRationale: rootMarkdown,
+          graphData: { nodes: [] },
+        },
+        {
+          sceneId: 'bridge-1',
+          sceneIndex: 1,
+          isAutoBridge: true,
+          seedArtists: ['Bob Marley', 'Ebo Taylor'],
+          synthesisRationale: bridgeMarkdown,
+          graphData: { nodes: [] },
+        },
+      ];
+
+      const withArtwork = buildZineAudioChapters({
+        scenes,
+        sanitizedOverarchingRationale: overarchingMarkdown,
+        sanitizedSingleRationale: '',
+        activeSceneFilterKey: null,
+        activeOverlapSceneKeys: null,
+        isAllBridgesFilterActive: false,
+        singleSceneTitle: 'Bob Marley',
+        getSceneChapterTitle: (_s, i) => `Chapter ${i + 1}`,
+        getSceneChapterArtwork: () =>
+          'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/aa/bb/cc/source/600x600bb.jpg',
+      });
+
+      const withoutArtwork = buildZineAudioChapters({
+        scenes,
+        sanitizedOverarchingRationale: overarchingMarkdown,
+        sanitizedSingleRationale: '',
+        activeSceneFilterKey: null,
+        activeOverlapSceneKeys: null,
+        isAllBridgesFilterActive: false,
+        singleSceneTitle: 'Bob Marley',
+        getSceneChapterTitle: (_s, i) => `Chapter ${i + 1}`,
+      });
+
+      expect(withArtwork[0].artworkUrl).toBeNull();
+      expect(withArtwork[1].artworkUrl).toBe(
+        'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/aa/bb/cc/source/600x600bb.jpg'
+      );
+      expect(withArtwork[2].artworkUrl).toBeNull();
+
+      expect(withArtwork[1].rawMarkdown).toBe(withoutArtwork[1].rawMarkdown);
+      const keyWith = await computeChapterAudioKey(withArtwork[1].rawMarkdown);
+      const keyWithout = await computeChapterAudioKey(withoutArtwork[1].rawMarkdown);
+      expect(keyWith.hash).toBe(keyWithout.hash);
+      expect(keyWith.storagePath).toBe(keyWithout.storagePath);
+    });
+
+    it('ships public/zcene-media-artwork-512.png as a valid 512x512 PNG asset', () => {
+      const assetPath = path.resolve(__dirname, '../public/zcene-media-artwork-512.png');
+      expect(fs.existsSync(assetPath)).toBe(true);
+      const buf = fs.readFileSync(assetPath);
+      expect(buf.length).toBeGreaterThan(24);
+      // PNG 8-byte signature
+      expect(Array.from(buf.subarray(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      // IHDR chunk width and height at bytes 16..24 (big-endian uint32)
+      expect(buf.subarray(12, 16).toString('ascii')).toBe('IHDR');
+      expect(buf.readUInt32BE(16)).toBe(512);
+      expect(buf.readUInt32BE(20)).toBe(512);
+    });
+  });
 });

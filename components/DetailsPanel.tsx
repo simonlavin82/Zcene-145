@@ -9,6 +9,7 @@ import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from 
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups, getFilteredNotableArtists } from '../services/qaContextBuilder';
 import { normalizeArtistId, normalizeArtistMatchKey, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
+import { isDisallowedArtistImageHost } from '../services/cacheQualification';
 import { analyticsService } from '../services/analyticsService';
 import { trackZinePdfExported } from '../services/analyticsEvents';
 import { Spinner, HelpIcon, MicIcon, LoadingSpinner, DETAIL_THINKING_STEPS, StackIcon, BandcampIcon } from './Icons';
@@ -4204,6 +4205,7 @@ export interface BuildZineAudioChaptersParams {
     isAllBridgesFilterActive: boolean;
     singleSceneTitle: string;
     getSceneChapterTitle: (scene: ProjectScene, idx: number) => string;
+    getSceneChapterArtwork?: (scene: ProjectScene, idx: number) => string | null;
 }
 
 /**
@@ -4220,6 +4222,7 @@ export function buildZineAudioChapters({
     isAllBridgesFilterActive,
     singleSceneTitle,
     getSceneChapterTitle,
+    getSceneChapterArtwork,
 }: BuildZineAudioChaptersParams): ZineNarrationChapterItem[] {
     const chapters: ZineNarrationChapterItem[] = [];
 
@@ -4231,6 +4234,7 @@ export function buildZineAudioChapters({
                 sectionKey: 'overarching',
                 chapterLabel: 'Overarching Zine',
                 rawMarkdown: sanitizedOverarchingRationale,
+                artworkUrl: null,
             });
         }
 
@@ -4258,6 +4262,10 @@ export function buildZineAudioChapters({
                     sectionKey: sceneKey,
                     chapterLabel: isRedundantDefault ? scenePrefix : `${scenePrefix} · ${trimmedTitle}`,
                     rawMarkdown: cleanedMarkdown,
+                    artworkUrl:
+                        scene.isAutoBridge === true
+                            ? null
+                            : (getSceneChapterArtwork?.(scene, idx) ?? null),
                 });
             });
         }
@@ -4272,6 +4280,10 @@ export function buildZineAudioChapters({
             sectionKey: singleSceneKey,
             chapterLabel: singleSceneTitle || 'Zine Editorial',
             rawMarkdown: sanitizedSingleRationale,
+            artworkUrl:
+                singleScene && singleScene.isAutoBridge !== true
+                    ? (getSceneChapterArtwork?.(singleScene, 0) ?? null)
+                    : null,
         });
     }
 
@@ -8276,6 +8288,62 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     }, [overarchingZineTitle, projectName, allScenesSeedArtists]);
 
     const visibleZineAudioChapters = useMemo<ZineNarrationChapterItem[]>(() => {
+        const isUsableCover = (raw?: unknown): string | null => {
+            if (typeof raw !== 'string') return null;
+            const trimmed = raw.trim();
+            if (!trimmed || trimmed === 'not-found') return null;
+            if (!trimmed.startsWith('https://')) return null;
+            if (isDisallowedArtistImageHost(trimmed)) return null;
+            return trimmed;
+        };
+
+        const resolveSceneChapterArtwork = (scene: ProjectScene): string | null => {
+            if (!scene || scene.isAutoBridge === true) return null;
+
+            const rawSeedNames = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
+            const rawSeedIds = [
+                ...(Array.isArray(scene.seedIds) ? scene.seedIds : []),
+                ...(Array.isArray(scene.seedArtistIds) ? scene.seedArtistIds : []),
+            ]
+                .map((id) => stripSceneNamespace(String(id || '')).trim())
+                .filter(Boolean);
+
+            const candidates = [...rawSeedIds, ...rawSeedNames].filter(Boolean);
+            for (const candidate of candidates) {
+                const stripped = stripSceneNamespace(candidate);
+                const normId = normalizeArtistId(stripped);
+                const bareId = stripCountrySlug(normId);
+                const lookupKeys = [candidate, candidate.toLowerCase(), stripped, stripped.toLowerCase(), normId, bareId].filter(Boolean);
+                for (const key of lookupKeys) {
+                    const cached = detailsCache.get(key);
+                    const cover = isUsableCover(cached?.imageUrl);
+                    if (cover) return cover;
+                }
+            }
+
+            const candidateNodes = Array.isArray(scene.graphData?.nodes) && scene.graphData.nodes.length > 0
+                ? scene.graphData.nodes
+                : (scenes.length < 2 && Array.isArray(graphData?.nodes) ? graphData.nodes : []);
+
+            for (const candidate of candidates) {
+                const targetNorm = normalizeArtistId(stripSceneNamespace(candidate));
+                const matchNode = candidateNodes.find((n) => {
+                    if (!n || n.type !== 'artist') return false;
+                    const nodeIdRaw = stripSceneNamespace(n.canonicalId || n.id || '');
+                    const nodeNorm = normalizeArtistId(nodeIdRaw);
+                    return (
+                        (targetNorm && nodeNorm === targetNorm) ||
+                        (nodeIdRaw && isCanonicalSeedMatch(nodeIdRaw, [candidate])) ||
+                        (n.label && isCanonicalSeedMatch(n.label, [candidate]))
+                    );
+                });
+                const nodeCover = isUsableCover(matchNode?.imageUrl);
+                if (nodeCover) return nodeCover;
+            }
+
+            return null;
+        };
+
         return buildZineAudioChapters({
             scenes,
             sanitizedOverarchingRationale,
@@ -8294,6 +8362,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 return resolveZineChapterCustomTitle(scene) ||
                     resolveZineChapterDefaultTitle(scene, idx, scenes, resolvedSeeds);
             },
+            getSceneChapterArtwork: (scene) => resolveSceneChapterArtwork(scene),
         });
     }, [
         scenes,
@@ -8304,6 +8373,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         isAllBridgesFilterActive,
         effectiveZineDisplayTitle,
         detailsCache,
+        graphData?.nodes,
     ]);
 
     const isZineAudioAuthenticated = Boolean(user && !isGuest);

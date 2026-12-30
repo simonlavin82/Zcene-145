@@ -1891,7 +1891,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     <section id="logo">
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Logo</h2>
                         <div className="grid grid-cols-1 gap-12 bg-zinc-900 p-8 sm:p-12 rounded-xl border border-zinc-800 print-preserve-surface print-allow-break">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
                                 <div className="space-y-4">
                                     <ZceneLogo className="h-10 w-auto text-primary" />
                                     <p className="text-xs text-zinc-500 font-mono">Standard Horizontal Lock-up</p>
@@ -1899,6 +1899,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="space-y-4">
                                     <FaviconLogo className="h-10 w-10 text-primary" />
                                     <p className="text-xs text-zinc-500 font-mono">Favicon / App Icon</p>
+                                </div>
+                                <div className="space-y-4">
+                                    <img
+                                        src="/zcene-media-artwork-512.png"
+                                        alt="Zcene OS Media Artwork 512x512"
+                                        className="h-12 w-12 rounded-xl border border-zinc-700/80 object-cover"
+                                    />
+                                    <p className="text-xs text-zinc-500 font-mono">OS Media Artwork (512x512 Dark Safe-Zone)</p>
                                 </div>
                             </div>
                             
@@ -8968,6 +8976,23 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <h4 className="text-sm font-medium text-white">Mutual Exclusion, Manual Skip &amp; 0T Caching</h4>
                                 <p className="text-xs text-zinc-400 leading-relaxed">
                                     Starting a 30s preview pauses active narration and keeps a resume bookmark; starting narration stops any active preview. 30s previews never auto-advance at clip end, while manual <code className="text-zinc-300 font-mono">skip_next</code> steps through the active Ordering A + pinned-first artist deck (bounded lookahead up to 3 uncached iTunes probes, preserving active mobile CONNECTIONS/ROOTS tabs without firing Deep Cuts Opened, hidden outside projects, at end of deck, or on Selected Works album tracks). Outbound YouTube/Bandcamp links, <code className="text-zinc-300 font-mono">beforeprint</code>, and Save as PDF stop all playback. Narration files are keyed by <code className="text-zinc-300 font-mono">sha256(voiceId + cleanedText)</code> over strictly the curated essay body (Personal Notes excluded) in Firebase Storage at zero cost for cached replays and <code className="text-zinc-300 font-mono">/z/:id</code> guests.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            data-testid="design-system-media-session-card"
+                            className="mt-6 p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 print-preserve-surface zcene-print-keep flex items-start gap-4"
+                        >
+                            <img
+                                src="/zcene-media-artwork-512.png"
+                                alt="Zcene OS Media Artwork 512x512"
+                                className="w-14 h-14 rounded-xl border border-zinc-700/80 shrink-0 object-cover"
+                            />
+                            <div className="space-y-1.5 min-w-0">
+                                <h4 className="text-sm font-medium text-white">OS Media Session &amp; Lock-Screen Artwork</h4>
+                                <p className="text-xs text-zinc-400 leading-relaxed">
+                                    Fallback lock-screen artwork (<code className="text-zinc-300 font-mono">/zcene-media-artwork-512.png</code>) uses a <code className="text-zinc-300 font-mono">512x512</code> <code className="text-zinc-300 font-mono">#111113</code> canvas with the <code className="text-zinc-300 font-mono">#F6E468</code> <code className="text-zinc-300 font-mono">ZC</code> mark centered at ~46% width so Android squircle/circle crops and macOS rounded corners leave generous breathing room. Single-root Zine chapters and 30s previews pass a single upgraded <code className="text-zinc-300 font-mono">600x600</code> Apple CDN cover (or verified square artist cover) when available, falling back strictly to the branded PNG for Overarching/Bridge chapters or missing/disallowed URLs. Both modes bind <code className="text-zinc-300 font-mono">play</code>, <code className="text-zinc-300 font-mono">pause</code>, <code className="text-zinc-300 font-mono">stop</code>, <code className="text-zinc-300 font-mono">seekto</code>, and <code className="text-zinc-300 font-mono">nexttrack</code>, while Zine Listen also exposes <code className="text-zinc-300 font-mono">previoustrack</code> and <code className="text-zinc-300 font-mono">seekbackward</code>/<code className="text-zinc-300 font-mono">seekforward</code> (15s). Position state is guarded against non-finite durations and cleared cleanly on stop.
                                 </p>
                             </div>
                         </div>
