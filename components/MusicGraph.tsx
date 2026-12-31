@@ -5626,22 +5626,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const stopNum = sceneStopNumbers?.[item.sceneKey] ?? (idx + 1);
                         const labelText = resolveAtlasSceneLabel(item.scene, stopNum);
                         const isBridge = item.scene.isAutoBridge === true;
-                        const isActive = (cameraFocusedSceneId || activeSceneId) === item.sceneKey;
                         const isDimmed = dimmedSceneIdsSet.has(item.sceneKey);
-                        const badgeTone = isActive
-                            ? (isBridge
-                                ? 'bg-primary/15 border-dashed border-primary/60 text-primary'
-                                : 'bg-primary/15 border-primary/50 text-primary')
-                            : (isBridge
-                                ? 'bg-zinc-900/90 border-dashed border-zinc-600/80 text-zinc-300'
-                                : 'bg-zinc-900/90 border-zinc-700/80 text-zinc-400');
-                        const titleTone = isDimmed
-                            ? 'text-zinc-500'
-                            : isActive
-                                ? 'text-zinc-100'
-                                : isBridge
-                                    ? 'text-zinc-400'
-                                    : 'text-zinc-300/90';
+                        const badgeTone = isBridge
+                            ? 'bg-zinc-900/90 border-dashed border-zinc-600/80 text-zinc-300'
+                            : 'bg-zinc-900/90 border-zinc-700/80 text-zinc-400';
+                        const titleTone = isDimmed ? 'text-zinc-500' : 'text-zinc-300/90';
                         return (
                             <div
                                 key={item.sceneKey}
@@ -5650,7 +5639,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                     else atlasLabelElsRef.current.delete(item.sceneKey);
                                 }}
                                 data-testid={`atlas-scene-label-${item.sceneKey}`}
-                                data-active={isActive ? 'true' : 'false'}
                                 data-bridge={isBridge ? 'true' : 'false'}
                                 data-badge-only="false"
                                 data-compact="false"

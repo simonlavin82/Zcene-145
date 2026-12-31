@@ -5430,7 +5430,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(screen.getByTestId('atlas-scene-label-scene-3')).toBeInTheDocument();
     });
 
-    it('2. resolves Title Case labels (customName > curatedSceneName > title > Scene N), active #F6E468 accent, and dashed isAutoBridge badges', () => {
+    it('2. resolves Title Case labels (customName > curatedSceneName > title > Scene N) with always-neutral zinc badges and dashed isAutoBridge cue', () => {
       expect(resolveAtlasSceneLabel({ customName: 'My Alt Rock', curatedSceneName: 'Modern Art Rock', title: 'Radiohead' }, 1)).toBe('My Alt Rock');
       expect(resolveAtlasSceneLabel({ curatedSceneName: 'Y2K Nu Metal', title: 'Korn' }, 2)).toBe('Y2K Nu Metal');
       expect(resolveAtlasSceneLabel({ title: 'Radiohead + Korn' }, 2)).toBe('Radiohead + Korn');
@@ -5486,11 +5486,19 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       );
       expect(screen.getByTestId('atlas-scene-title-scene-1').textContent).toBe('Modern Art Rock');
       expect(screen.getByTestId('atlas-scene-title-scene-1').className).not.toContain('uppercase');
+      expect(screen.getByTestId('atlas-scene-title-scene-1').className).toContain('text-zinc-300/90');
       expect(screen.getByTestId('atlas-scene-title-scene-2').textContent).toBe('Bridge Scene');
       expect(screen.getByTestId('atlas-scene-title-scene-3').textContent).toBe('Heavy 90s Groove');
-      expect(screen.getByTestId('atlas-scene-badge-scene-1').className).toContain('text-primary');
+      expect(screen.getByTestId('atlas-scene-badge-scene-1').className).toContain('bg-zinc-900/90');
+      expect(screen.getByTestId('atlas-scene-badge-scene-1').className).toContain('border-zinc-700/80');
+      expect(screen.getByTestId('atlas-scene-badge-scene-1').className).toContain('text-zinc-400');
+      expect(screen.getByTestId('atlas-scene-badge-scene-1').className).not.toContain('primary');
+      expect(screen.getByTestId('atlas-scene-badge-scene-1').className).not.toContain('#F6E468');
       expect(screen.getByTestId('atlas-scene-badge-scene-1').textContent).toBe('1');
       expect(screen.getByTestId('atlas-scene-badge-scene-2').className).toContain('border-dashed');
+      expect(screen.getByTestId('atlas-scene-badge-scene-2').className).toContain('border-zinc-600/80');
+      expect(screen.getByTestId('atlas-scene-badge-scene-2').className).toContain('text-zinc-300');
+      expect(screen.getByTestId('atlas-scene-badge-scene-2').className).not.toContain('primary');
       expect(screen.getByTestId('atlas-scene-badge-scene-2').textContent).toBe('2');
     });
 
