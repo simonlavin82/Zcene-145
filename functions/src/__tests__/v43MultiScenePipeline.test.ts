@@ -1044,8 +1044,8 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
     const s2Node = composite.nodes.find((n) => n.id === 'scene-2::jimmy-eat-world-us');
     expect(s1Node?.fx).toBe(950);
     expect(s1Node?.fy).toBe(1000);
-    expect(s2Node?.x).toBeGreaterThan(1750);
-    expect(s2Node?.x).toBeLessThan(2150);
+    expect(s2Node?.x).toBeGreaterThan(1900);
+    expect(s2Node?.x).toBeLessThan(2500);
     expect(computeDeduplicatedActiveNodes([scene1, scene2])).toEqual([
       'sense-field-us',
       'reason-to-believe-us',
@@ -1751,7 +1751,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(links.find((l) => l.target === 'epic')?.weight).toBe(0.7);
     });
 
-    it('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 70px vertical root clearance, and strict ±480px territory containment', () => {
+    it('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 78px vertical root clearance, and strict ±520px territory containment', () => {
       const scene1: ProjectScene = {
         ...createEmptyProjectScene(0, 'The Jealous Sound::Hey Mercedes'),
         seedIds: ['the-jealous-sound-us', 'hey-mercedes-us'],
@@ -1801,7 +1801,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
         const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
         const isSeed = Boolean(n.isSeed || n.isSceneSeed);
         const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-        return { hx: Math.max(r, textWidth / 2) + 10 + (isSeed ? 6 : 0), hy: 30 + (isSeed ? 10 : 0) };
+        return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 + (isSeed ? 12 : 0) };
       };
       expect(getBox(root1).hx + getBox(root2).hx - Math.abs(root2.x! - root1.x!)).toBeLessThanOrEqual(0);
 
@@ -1812,12 +1812,12 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
         for (const root of [root1, root2]) {
           const rBox = getBox(root);
           if (Math.abs(peer.x! - root.x!) < rBox.hx + pBox.hx - 0.5) {
-            expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(69.5);
+            expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(77.5);
           }
         }
       }
-      for (const n of scene1Nodes) expect(Math.abs(n.x! - 1000)).toBeLessThanOrEqual(480);
-      for (const n of scene2Nodes) expect(Math.abs(n.x! - 2050)).toBeLessThanOrEqual(480);
+      for (const n of scene1Nodes) expect(Math.abs(n.x! - 1000)).toBeLessThanOrEqual(520);
+      for (const n of scene2Nodes) expect(Math.abs(n.x! - 2200)).toBeLessThanOrEqual(520);
     });
 
     it('V45.22: backend buildCompositeCanvasGraph does not promote unsettled (fx: null, fy: null) savedLayout entries into hard pins', () => {
@@ -2254,7 +2254,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       },
       synthesisRationale: `${curatedSceneName} overview.`,
       artistSnippets: {},
-      centerOffset: { x: 1000 + sceneIndex * 1050, y: 1000 },
+      centerOffset: { x: 1000 + sceneIndex * 1200, y: 1000 },
       status: 'ready',
       pathway: seedIds.length > 1 ? 'complex_generation' : 'root_generation',
       updatedAt: 1796760918826 + sceneIndex,
@@ -2300,7 +2300,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
           graphData: { nodes: [], links: [] },
           synthesisRationale: '',
           artistSnippets: {},
-          centerOffset: { x: 4150, y: 1000 },
+          centerOffset: { x: 4600, y: 1000 },
           status: 'idle',
           updatedAt: 1796936568014,
         },
@@ -2319,7 +2319,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
           graphData: { nodes: [], links: [] },
           synthesisRationale: '',
           artistSnippets: {},
-          centerOffset: { x: 5200, y: 1000 },
+          centerOffset: { x: 5800, y: 1000 },
           status: 'curating',
           updatedAt: 1796936562430,
         },
@@ -2369,13 +2369,13 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(scene4.customName).toBe('Bridge Scene 2');
       expect(scene4.seedArtists).toBe('Jean-Michel Jarre::KETTAMA');
       expect(scene4.status).toBe('idle');
-      expect(scene4.centerOffset?.x).toBe(4150);
+      expect(scene4.centerOffset?.x).toBe(4600);
 
       const scene5 = mergedScenes.find((s) => (s.sceneId || s.id) === 'scene-5')!;
       expect(scene5.sceneIndex).toBe(4);
       expect(scene5.seedArtists).toBe('KETTAMA');
       expect(scene5.status).toBe('curating');
-      expect(scene5.centerOffset?.x).toBe(5200);
+      expect(scene5.centerOffset?.x).toBe(5800);
     });
 
     it('(b) falls back to core uncurated scene-5 instead of bridge scene-4 when requested targetSceneId is already ready', () => {

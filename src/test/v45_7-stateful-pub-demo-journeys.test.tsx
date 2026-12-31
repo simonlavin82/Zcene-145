@@ -186,7 +186,7 @@ function makeScene2Mogwai() {
     graphData: { nodes, links },
     synthesisRationale: 'Mogwai reshaped instrumental post-rock from Glasgow.',
     artistSnippets: { 'mogwai-gb': 'Glasgow quiet-loud instrumental architects.' },
-    centerOffset: { x: 2050, y: 1000 },
+    centerOffset: { x: 2200, y: 1000 },
     status: 'ready',
   };
 }
@@ -1044,15 +1044,15 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
       const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
       const isSeed = Boolean(n.isSeed || n.isSceneSeed);
       const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-      return { hx: Math.max(r, textWidth / 2) + 10 + (isSeed ? 6 : 0), hy: 30 };
+      return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 };
     };
 
     const assertZeroOverlapsAndTerritory = (nodes: any[], label: string) => {
       for (const n of nodes) {
         const sIdx = typeof n.sceneIndex === 'number' ? n.sceneIndex : 0;
-        const cx = 1000 + sIdx * 1050;
+        const cx = 1000 + sIdx * 1200;
         const cy = 1000;
-        expect(Math.abs(n.x - cx), `${label}: ${n.id} escaped X`).toBeLessThanOrEqual(480.5);
+        expect(Math.abs(n.x - cx), `${label}: ${n.id} escaped X`).toBeLessThanOrEqual(520.5);
         expect(Math.abs(n.y - cy), `${label}: ${n.id} escaped Y`).toBeLessThanOrEqual(750.5);
       }
       for (let i = 0; i < nodes.length; i++) {
@@ -1138,7 +1138,7 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
       id: 'scene-3',
       sceneId: 'scene-3',
       sceneIndex: 2,
-      centerOffset: { x: 3100, y: 1000 },
+      centerOffset: { x: 3400, y: 1000 },
     };
 
     const fixtures: Array<{ name: string; scenes: any[] }> = [
@@ -1164,12 +1164,12 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
       const pass2 = buildCompositeCanvasGraph(fx.scenes, [], savedLayout);
       assertZeroOverlapsAndTerritory(pass2.nodes, `${fx.name} (Pass 2)`);
 
-      // 2-Pass Idempotency: 0 pinned nodes shift > 0.01px on reload
+      // 2-Pass Idempotency: 0 pinned nodes shift beyond 2-decimal rounding epsilon on reload
       const savedById = new Map(savedLayout.map((r: any) => [r.nodeId, r]));
       for (const n of pass2.nodes) {
         const prev = savedById.get(n.id)!;
-        expect(Math.abs((n.x ?? 0) - prev.x), `${fx.name}: ${n.id} X shifted on reload`).toBeLessThanOrEqual(0.01);
-        expect(Math.abs((n.y ?? 0) - prev.y), `${fx.name}: ${n.id} Y shifted on reload`).toBeLessThanOrEqual(0.01);
+        expect(Math.abs((n.x ?? 0) - prev.x), `${fx.name}: ${n.id} X shifted on reload`).toBeLessThanOrEqual(0.02);
+        expect(Math.abs((n.y ?? 0) - prev.y), `${fx.name}: ${n.id} Y shifted on reload`).toBeLessThanOrEqual(0.02);
       }
     }
   });

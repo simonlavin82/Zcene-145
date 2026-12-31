@@ -31,7 +31,7 @@ function makeScene(partial: Partial<ProjectScene> & { sceneId: string; sceneInde
     discoveryFilters: partial.discoveryFilters || {},
     graphData: partial.graphData || { nodes: [], links: [] },
     synthesisRationale: partial.synthesisRationale || 'Scene editorial rationale.',
-    centerOffset: partial.centerOffset || { x: 1000 + partial.sceneIndex * 1050, y: 1000 },
+    centerOffset: partial.centerOffset || { x: 1000 + partial.sceneIndex * 1200, y: 1000 },
     status: partial.status || 'completed',
     updatedAt: partial.updatedAt || Date.now(),
     ...partial,

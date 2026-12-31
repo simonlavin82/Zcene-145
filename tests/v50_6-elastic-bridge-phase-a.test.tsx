@@ -80,7 +80,7 @@ const makeCuratedScene = (
             type: 'artist',
             group: 0,
             isSeed: true,
-            x: 1000 + index * 1050,
+            x: 1000 + index * 1200,
             y: 1000,
           },
         ],
@@ -164,7 +164,7 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
   });
 
   describe('Compact horizontal canvas slot math', () => {
-    it('places S1 at x=1000 and S3 at x=2050 when B1 has 0 nodes while keeping S3.sceneIndex=2', () => {
+    it('places S1 at x=1000 and S3 at x=2200 when B1 has 0 nodes while keeping S3.sceneIndex=2', () => {
       const s1 = makeCuratedScene(0, 'Miles Davis', 'miles-davis-us');
       const b1 = normalizeProjectScene(
         {
@@ -191,17 +191,17 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
         [],
         [
           { nodeId: 'scene-1::miles-davis-us', x: 1000, y: 1000 },
-          { nodeId: 'scene-3::willie-nelson-us', x: 3100, y: 1000 },
+          { nodeId: 'scene-3::willie-nelson-us', x: 3400, y: 1000 },
         ]
       );
       const n1 = composite.nodes.find((n) => n.id === 'scene-1::miles-davis-us');
       const n3 = composite.nodes.find((n) => n.id === 'scene-3::willie-nelson-us');
       expect(n1?.x).toBe(1000);
-      expect(n3?.x).toBe(2050);
+      expect(n3?.x).toBe(2200);
       expect(s3.sceneIndex).toBe(2);
     });
 
-    it('keeps populated 3-scene boards unchanged at 1000 / 2050 / 3100', () => {
+    it('keeps populated 3-scene boards unchanged at 1000 / 2200 / 3400', () => {
       const s1 = makeCuratedScene(0, 'Miles Davis', 'miles-davis-us');
       const b1 = makeCuratedScene(1, 'Miles Davis::Willie Nelson', 'miles-davis-us', {
         isAutoBridge: true,
@@ -211,8 +211,8 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
 
       const composite = buildCompositeCanvasGraph([s1, b1, s3], [], []);
       expect(composite.nodes.find((n) => n.sceneId === 'scene-1')?.x).toBe(1000);
-      expect(composite.nodes.find((n) => n.sceneId === 'scene-2')?.x).toBe(2050);
-      expect(composite.nodes.find((n) => n.sceneId === 'scene-3')?.x).toBe(3100);
+      expect(composite.nodes.find((n) => n.sceneId === 'scene-2')?.x).toBe(2200);
+      expect(composite.nodes.find((n) => n.sceneId === 'scene-3')?.x).toBe(3400);
     });
 
     it('allows reorderProjectScenes across a 0-node completed Bridge Scene and remaps bridgeSourceSceneIds', () => {
@@ -237,7 +237,7 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
         toIndex: 0,
         canvasLayout: [
           { nodeId: 'scene-1::miles-davis-us', x: 1000, y: 1000 },
-          { nodeId: 'scene-3::willie-nelson-us', x: 2050, y: 1000 },
+          { nodeId: 'scene-3::willie-nelson-us', x: 2200, y: 1000 },
         ],
       });
       expect(result.didReorder).toBe(true);

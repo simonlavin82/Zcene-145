@@ -28,13 +28,13 @@ export { CANONICAL_LABEL_SLUG_ALIASES, normalizeCanonicalLabelId };
 export const SCENE_BASE_CENTER_X = 1000;
 export const SCENE_BASE_CENTER_Y = 1000;
 export const MAX_SCENES_PER_PROJECT = 5;
-export const SCENE_HORIZONTAL_STRIDE = 1050;
-/** Previous V43.0 stride. Retained to detect and migrate Coordinate Memory from 950px to 1050px. */
+export const SCENE_HORIZONTAL_STRIDE = 1200;
+/** Previous V43.0 stride. Retained to detect and migrate Coordinate Memory from 950px to 1200px. */
 export const PREV_SCENE_HORIZONTAL_STRIDE = 950;
 /** Pre-V43.1 stride. Retained only to detect and migrate legacy Coordinate Memory. */
 export const LEGACY_SCENE_HORIZONTAL_STRIDE = 1600;
 /** Territory & Seed Integrity bounds around each Scene's deterministic center. */
-export const SCENE_TERRITORY_MAX_DX = 480;
+export const SCENE_TERRITORY_MAX_DX = 520;
 export const SCENE_TERRITORY_MAX_DY = 750;
 export const SCENE_SEED_MAX_DX = 280;
 export const SCENE_SEED_MAX_DY = 280;
@@ -175,10 +175,10 @@ export function getSceneCenterOffset(sceneIndex: number): SceneCenterOffset {
 }
 
 /**
- * Coordinate Memory Migration (1600px / 950px → 1050px stride).
+ * Coordinate Memory Migration (1600px / 950px → 1200px stride).
  * Given a scene index and a sample of saved X coordinates belonging to that scene, returns the
  * horizontal delta required to move the cluster from its previous center to the current center
- * (1000 + k*1050). Returns 0 when the coordinates already sit closest to the current center (idempotent).
+ * (1000 + k*1200). Returns 0 when the coordinates already sit closest to the current center (idempotent).
  */
 export function detectLegacyStrideShiftX(sceneIndex: number, sampleXs: Array<number | null | undefined>): number {
   const k = Number.isFinite(sceneIndex) ? Math.floor(sceneIndex) : 0;
@@ -189,7 +189,7 @@ export function detectLegacyStrideShiftX(sceneIndex: number, sampleXs: Array<num
   const currentCenterX = SCENE_BASE_CENTER_X + k * SCENE_HORIZONTAL_STRIDE;
 
   // Base-Center Detection: If topology sits unshifted around the base center (X ≈ 1000),
-  // e.g. from single-artist cache in Firestore, it must be shifted to Scene k center (k * 1050px).
+  // e.g. from single-artist cache in Firestore, it must be shifted to Scene k center (k * 1200px).
   const distToBase = Math.abs(meanX - SCENE_BASE_CENTER_X);
   if (distToBase < 350) {
     return currentCenterX - SCENE_BASE_CENTER_X;
@@ -215,7 +215,8 @@ function isLegacyCenterOffset(centerOffset: any, sceneIndex: number): boolean {
   if (!centerOffset || typeof centerOffset.x !== 'number' || sceneIndex < 1) return false;
   const is1600 = Math.abs(centerOffset.x - (SCENE_BASE_CENTER_X + sceneIndex * LEGACY_SCENE_HORIZONTAL_STRIDE)) < 0.5;
   const is950 = Math.abs(centerOffset.x - (SCENE_BASE_CENTER_X + sceneIndex * PREV_SCENE_HORIZONTAL_STRIDE)) < 0.5;
-  return is1600 || is950;
+  const is1050 = Math.abs(centerOffset.x - (SCENE_BASE_CENTER_X + sceneIndex * 1050)) < 0.5;
+  return is1600 || is950 || is1050;
 }
 
 function shiftNodeX<T extends Record<string, any>>(node: T, dx: number): T {
@@ -1375,8 +1376,8 @@ export function resolveSceneNodeOverlaps(
   if (!Array.isArray(nodes) || nodes.length <= 1) return nodes;
 
   const maxIterations = options?.maxIterations ?? 120;
-  const padX = options?.paddingX ?? 10;
-  const padY = options?.paddingY ?? 8;
+  const padX = options?.paddingX ?? 13;
+  const padY = options?.paddingY ?? 11;
   const expansionFactor = options?.clusterExpansionFactor ?? 1.0;
 
   // Helper to extract scene index from namespaced ID if sceneIndex is not set
@@ -1467,7 +1468,7 @@ export function resolveSceneNodeOverlaps(
         const isParentRoot = Boolean(parent.isSeed || parent.isSceneSeed);
         const parentDistToCenter = Math.hypot((parent.x ?? center.x) - center.x, (parent.y ?? center.y) - center.y);
         const isParentNearCenter = isParentRoot || parentDistToCenter < 15;
-        const targetR = isParentRoot ? 84.5 : 72;
+        const targetR = isParentRoot ? 90 : 78;
 
         const distToParent = Math.hypot((n.x ?? 0) - (parent.x ?? 0), (n.y ?? 0) - (parent.y ?? 0));
         // If petal sits right on parent (< 45px), spawn it on outward arc relative to scene center or fanned out
@@ -1503,10 +1504,10 @@ export function resolveSceneNodeOverlaps(
       const textWidth = Math.max(30, label.length * 7.5);
       const isSeed = Boolean(n.isSeed || n.isSceneSeed);
       const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-      // Fix 2: Give Root Artist nodes (+6px to hx, +10px to hy) for 32px icon, r=22 halo, and y=27 label clearance
-      const seedClearance = isSeed ? 6 : 0;
+      // Fix 2: Give Root Artist nodes (+8px to hx, +12px to hy) for 32px icon, r=22 halo, and y=27 label clearance
+      const seedClearance = isSeed ? 8 : 0;
       const hx = Math.max(r, textWidth / 2) + padX + seedClearance;
-      const hy = 22 + padY + (isSeed ? 10 : 0); // 70px min vertical root-to-neighbor clearance (vs 60px peer-to-peer)
+      const hy = 22 + padY + (isSeed ? 12 : 0); // 78px min vertical root-to-neighbor clearance (vs 66px peer-to-peer)
       return { hx, hy };
     };
 
@@ -1817,10 +1818,10 @@ function rotatePetalAlongArc(
   const currentR = Math.hypot(rx, ry);
   const isParentRoot = Boolean(parent.isSeed || parent.isSceneSeed);
   const isLabelPetal = petal.type === 'label';
-  const minR = isParentRoot ? (isLabelPetal ? 85 : 78) : 62;
-  const baseMaxR = isParentRoot ? (isLabelPetal ? 120 : 95) : 85;
+  const minR = isParentRoot ? (isLabelPetal ? 92 : 84) : 68;
+  const baseMaxR = isParentRoot ? (isLabelPetal ? 126 : 104) : 92;
   const maxR = allowRadialRelief ? baseMaxR + 35 : baseMaxR;
-  const defaultR = isParentRoot ? (isLabelPetal ? 100 : 84.5) : 72;
+  const defaultR = isParentRoot ? (isLabelPetal ? 106 : 90) : 78;
   let tetherR = Math.max(minR, Math.min(maxR, currentR || defaultR));
   if (allowRadialRelief) {
     tetherR = Math.min(maxR, tetherR + Math.min(18, pushDist * 0.5));
@@ -2270,19 +2271,19 @@ export function buildCompositeCanvasGraph(
       }
 
       // Compute label-aware Ring 0 radius for multi-root scenes so co-root labels never collide
-      // while staying well inside SCENE_MULTI_SEED_MAX_DX (360px) and leaving ample peer room within ±480px.
-      let multiRootRadius = 115;
+      // while staying well inside SCENE_MULTI_SEED_MAX_DX (360px) and leaving ample peer room within ±520px.
+      let multiRootRadius = 130;
       if (sceneSeedCount > 1) {
         let maxRootHx = 65;
         for (const sId of orderedSceneSeedIds) {
           const rn = rawNodes.find((n: any) => n && stripSceneNamespace(n.canonicalId || n.id).toLowerCase() === sId);
           const lbl = rn ? getNodeDisplayLabel(rn) : sId;
-          const hx = Math.max(18, Math.max(30, lbl.length * 7.5) / 2) + 16;
+          const hx = Math.max(18, Math.max(30, lbl.length * 7.5) / 2) + 21;
           if (hx > maxRootHx) maxRootHx = hx;
         }
         const chordNeeded = maxRootHx * 2 + 28;
         const chordFactor = 2 * Math.sin(Math.PI / sceneSeedCount);
-        multiRootRadius = Math.min(180, Math.max(115, Math.ceil(chordNeeded / chordFactor)));
+        multiRootRadius = Math.min(195, Math.max(130, Math.ceil(chordNeeded / chordFactor)));
       }
 
       const seedAngles = new Map<string, number>();
@@ -2494,7 +2495,7 @@ export function buildCompositeCanvasGraph(
           delete nodeClone.fy;
         }
       } else {
-        // Initialize using scene-local Editorial Compass around (1000 + k*1050, 1000)
+        // Initialize using scene-local Editorial Compass around (1000 + k*1200, 1000)
         const compassPos = compassCoords.get(canonicalId.toLowerCase());
         nodeClone.x = compassPos ? compassPos.x : center.x;
         nodeClone.y = compassPos ? compassPos.y : center.y;
@@ -3682,7 +3683,7 @@ export function shiftSceneClusterCoordinates({
     const dx =
       oldVisualSlot !== undefined && newVisualSlot !== undefined
         ? (newVisualSlot - oldVisualSlot) * SCENE_HORIZONTAL_STRIDE
-        : (newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE; // 1050px stride
+        : (newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE; // 1200px stride
 
     sceneShiftMap.set(oldSceneId, { newSceneId, dx });
 
@@ -4094,7 +4095,7 @@ export interface ReorderProjectScenesResult {
  * V47.20: 0-Token Curated Scene Reordering ([Rule 21], [Rule 29], [Rule 44]).
  * Atomically moves a curated (mapped) scene from `fromIndex` to `toIndex`, canonically
  * re-indexing all scenes (`scene-1..scene-k`), shifting cluster coordinates & `canvasLayout`
- * by `(newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE` (`1050px`), and remapping `crossSceneLinks`
+ * by `(newIdx - oldIdx) * SCENE_HORIZONTAL_STRIDE` (`1200px`), and remapping `crossSceneLinks`
  * via a collision-free single-pass bijection.
  *
  * Strictly rejects out-of-bounds indices, no-op moves, or any swap touching an uncurated draft

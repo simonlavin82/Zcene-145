@@ -1541,7 +1541,7 @@ interface PendingMiddleInsert {
 /**
  * Pure client-side helper to materialize an ephemeral middle-slot Crossover draft
  * into its true narrative index (`targetIndex`) at curation/fork commit time.
- * Shifts all curated scenes at `idx >= targetIndex` right by `+1050px` (`SCENE_HORIZONTAL_STRIDE`),
+ * Shifts all curated scenes at `idx >= targetIndex` right by `+1200px` (`SCENE_HORIZONTAL_STRIDE`),
  * re-namespaces their nodes/links/canvasLayout entries (`scene-k::*`), and remaps `crossSceneLinks`.
  */
 function materializeMiddleInsertOnScenes(params: {
@@ -8205,7 +8205,7 @@ const App: React.FC = () => {
         setScenes(confirmedBatchScenes);
 
         // True middle-slot post-curation Crossover materialization (Hosting-only):
-        // Now that Box 4 is confirmed, shift curated scenes >= targetIndex right by +1050px,
+        // Now that Box 4 is confirmed, shift curated scenes >= targetIndex right by +1200px,
         // move the Crossover draft into targetIndex (`scene-(targetIndex+1)`), and forward the
         // shifted canvasLayout so Step 3B Overarching Zine & buildCompositeCanvasGraph run in true L→R order.
         const activePendingInsert = pendingMiddleInsertRef.current;

@@ -76,7 +76,7 @@ const makeCuratedScene = (
             type: 'artist',
             group: 0,
             isSeed: true,
-            x: 1000 + index * 1050,
+            x: 1000 + index * 1200,
             y: 1000,
           },
         ],
@@ -851,7 +851,7 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
       expect(appSrc).toContain('buildCompositeCanvasGraph(scenesRef.current, crossSceneLinksRef.current || [], savedPositions)');
     });
 
-    it('2. compacts Scene 3 immediately to x=2050 when full scenes array includes a 0-node completed editorial Bridge', () => {
+    it('2. compacts Scene 3 immediately to x=2200 when full scenes array includes a 0-node completed editorial Bridge', () => {
       const s1 = makeCuratedScene(0, 'Radiohead', 'radiohead-gb');
       const directB1 = normalizeProjectScene(
         {
@@ -872,7 +872,7 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
       const s1Node = initialComposite.nodes.find((n) => n.id === 'scene-1::radiohead-gb')!;
       const s3Node = initialComposite.nodes.find((n) => n.id === 'scene-3::the-smile-gb')!;
       expect(Math.round(s1Node.x ?? 0)).toBe(1000);
-      expect(Math.round(s3Node.x ?? 0)).toBe(2050);
+      expect(Math.round(s3Node.x ?? 0)).toBe(2200);
 
       const savedLayout = [
         { nodeId: s1Node.id, x: s1Node.x, y: s1Node.y, fx: s1Node.fx ?? null, fy: s1Node.fy ?? null },

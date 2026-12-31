@@ -372,9 +372,9 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
 
     it('scales scene jump duration from 700ms (adjacent) up to 900ms (multi-hop)', () => {
       expect(computeSceneJumpDuration(0)).toBe(700);
-      expect(computeSceneJumpDuration(1050)).toBe(700);
-      expect(computeSceneJumpDuration(2100)).toBe(800);
-      expect(computeSceneJumpDuration(3150)).toBe(900);
+      expect(computeSceneJumpDuration(1200)).toBe(700);
+      expect(computeSceneJumpDuration(2400)).toBe(800);
+      expect(computeSceneJumpDuration(3600)).toBe(900);
       expect(computeSceneJumpDuration(5000)).toBe(900);
     });
   });

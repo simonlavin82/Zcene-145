@@ -78,10 +78,10 @@ import { PreFlightSeed } from '../../components/SharedModals';
 import { ProjectScene, CrossSceneLink, CanvasNodeRef } from '../../types';
 
 describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])', () => {
-  it('computes deterministic horizontal cluster center offsets (1000 + sceneIndex * 1050, 1000)', () => {
+  it('computes deterministic horizontal cluster center offsets (1000 + sceneIndex * 1200, 1000)', () => {
     expect(getSceneCenterOffset(0)).toEqual({ x: 1000, y: 1000 });
-    expect(getSceneCenterOffset(1)).toEqual({ x: 2050, y: 1000 });
-    expect(getSceneCenterOffset(2)).toEqual({ x: 3100, y: 1000 });
+    expect(getSceneCenterOffset(1)).toEqual({ x: 2200, y: 1000 });
+    expect(getSceneCenterOffset(2)).toEqual({ x: 3400, y: 1000 });
   });
 
   it('namespaces canvas node IDs as scene-k::canonicalId and strips namespaces cleanly', () => {
@@ -520,20 +520,20 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
     expect(metrics.deepCutsCount).toBe(5);
   });
 
-  it('detects legacy 1600px stride coordinates and shifts them to 1050px stride', () => {
+  it('detects legacy 1600px stride coordinates and shifts them to 1200px stride', () => {
     const shift1600 = detectLegacyStrideShiftX(1, [2550, 2600, 2650]);
-    expect(shift1600).toBe(-550);
+    expect(shift1600).toBe(-400);
 
     const shift950 = detectLegacyStrideShiftX(1, [1900, 1950, 2000]);
-    expect(shift950).toBe(100);
+    expect(shift950).toBe(250);
 
     const migrated = migrateLegacyCanvasLayout([
       { nodeId: 'scene-1::sense-field-us', x: 1000, y: 1000, fx: 1000, fy: 1000 },
       { nodeId: 'scene-2::jimmy-eat-world-us', x: 2600, y: 1000, fx: 2600, fy: 1000 }
     ]);
     expect(migrated[0].x).toBe(1000);
-    expect(migrated[1].x).toBe(2050);
-    expect(migrated[1].fx).toBe(2050);
+    expect(migrated[1].x).toBe(2200);
+    expect(migrated[1].fx).toBe(2200);
   });
 
   it('resiliently strips both scene-k:: and legacy/corrupted scene-k- namespaces', () => {
@@ -871,10 +871,10 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       expect(resSeed.x).toBe(1086.0);
       expect(resSeed.y).toBe(1006.4);
 
-      // Metadata petal must be placed on an orbital tether (r between 60px and 85px)
+      // Metadata petal must be placed on an orbital tether (r between 68px and 104px around Root)
       const dist = Math.hypot(res1982.x! - resSeed.x!, res1982.y! - resSeed.y!);
-      expect(dist).toBeGreaterThanOrEqual(60);
-      expect(dist).toBeLessThanOrEqual(85);
+      expect(dist).toBeGreaterThanOrEqual(68);
+      expect(dist).toBeLessThanOrEqual(104);
     });
 
     it('clears wide horizontal label collision ("Alternative Rock", 16 chars) against adjacent nodes without moving root', () => {
@@ -3881,20 +3881,20 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       };
 
       const corruptedLayout: CanvasNodeRef[] = [
-        // Scene 1 root & shared nodes drifted into Scene 2 (x ≈ 2050) and Scene 3 (x ≈ 3100)
-        { nodeId: 'scene-1::dashboard-confessional-us', x: 2050, y: 1000, fx: 2050, fy: 1000 },
+        // Scene 1 root & shared nodes drifted into Scene 2 (x ≈ 2200) and Scene 3 (x ≈ 3400)
+        { nodeId: 'scene-1::dashboard-confessional-us', x: 2200, y: 1000, fx: 2200, fy: 1000 },
         { nodeId: 'scene-1::taking-back-sunday-us', x: 960, y: 980, fx: 960, fy: 980 },
-        { nodeId: 'scene-1::further-seems-forever-us', x: 2120, y: 1080, fx: 2120, fy: 1080 },
-        { nodeId: 'scene-1::vagrant', x: 1990, y: 1120, fx: 1990, fy: 1120 },
-        { nodeId: 'scene-1::the-get-up-kids-us', x: 3080, y: 1050, fx: 3080, fy: 1050 },
-        // Healthy Scene 2 (around x = 2050)
-        { nodeId: 'scene-2::the-rocking-horse-winner-us', x: 2050, y: 1000, fx: 2050, fy: 1000 },
-        { nodeId: 'scene-2::dashboard-confessional-us', x: 2180, y: 920, fx: 2180, fy: 920 },
-        { nodeId: 'scene-2::further-seems-forever-us', x: 1950, y: 1140, fx: 1950, fy: 1140 },
-        { nodeId: 'scene-2::vagrant', x: 2110, y: 1150, fx: 2110, fy: 1150 },
-        // Healthy Scene 3 (around x = 3100)
-        { nodeId: 'scene-3::american-football-us', x: 3100, y: 1000, fx: 3100, fy: 1000 },
-        { nodeId: 'scene-3::the-get-up-kids-us', x: 3220, y: 1090, fx: 3220, fy: 1090 },
+        { nodeId: 'scene-1::further-seems-forever-us', x: 2270, y: 1080, fx: 2270, fy: 1080 },
+        { nodeId: 'scene-1::vagrant', x: 2140, y: 1120, fx: 2140, fy: 1120 },
+        { nodeId: 'scene-1::the-get-up-kids-us', x: 3380, y: 1050, fx: 3380, fy: 1050 },
+        // Healthy Scene 2 (around x = 2200)
+        { nodeId: 'scene-2::the-rocking-horse-winner-us', x: 2200, y: 1000, fx: 2200, fy: 1000 },
+        { nodeId: 'scene-2::dashboard-confessional-us', x: 2330, y: 920, fx: 2330, fy: 920 },
+        { nodeId: 'scene-2::further-seems-forever-us', x: 2100, y: 1140, fx: 2100, fy: 1140 },
+        { nodeId: 'scene-2::vagrant', x: 2260, y: 1150, fx: 2260, fy: 1150 },
+        // Healthy Scene 3 (around x = 3400)
+        { nodeId: 'scene-3::american-football-us', x: 3400, y: 1000, fx: 3400, fy: 1000 },
+        { nodeId: 'scene-3::the-get-up-kids-us', x: 3520, y: 1090, fx: 3520, fy: 1090 },
       ];
 
       const healed = buildCompositeCanvasGraph([scene1, scene2, scene3], [], corruptedLayout);
@@ -3905,19 +3905,19 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       expect(dcScene1?.fx).toBe(1000);
       expect(dcScene1?.fy).toBe(1000);
 
-      // Every Scene 1 node must sit inside Scene 1 territory around x = 1000 (not pulled into 2050 or 3100)
+      // Every Scene 1 node must sit inside Scene 1 territory around x = 1000 (not pulled into 2200 or 3400)
       const scene1Nodes = healed.nodes.filter((n) => n.sceneIndex === 0);
       for (const n of scene1Nodes) {
-        expect(Math.abs((n.x ?? 0) - 1000)).toBeLessThanOrEqual(480);
+        expect(Math.abs((n.x ?? 0) - 1000)).toBeLessThanOrEqual(520);
       }
 
       // Healthy Scene 2 & Scene 3 coordinates remain intact
       const rhwScene2 = healed.nodes.find((n) => n.id === 'scene-2::the-rocking-horse-winner-us');
       const afScene3 = healed.nodes.find((n) => n.id === 'scene-3::american-football-us');
-      expect(rhwScene2?.x).toBe(2050);
-      expect(rhwScene2?.fx).toBe(2050);
-      expect(afScene3?.x).toBe(3100);
-      expect(afScene3?.fx).toBe(3100);
+      expect(rhwScene2?.x).toBe(2200);
+      expect(rhwScene2?.fx).toBe(2200);
+      expect(afScene3?.x).toBe(3400);
+      expect(afScene3?.fx).toBe(3400);
 
       // Also verify rawNode coordinates inside scene.graphData.nodes trigger self-healing when no savedLayout is passed
       const scene1WithRawDrift: ProjectScene = {
@@ -4458,7 +4458,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
           const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
           const isSeed = Boolean(n.isSeed || n.isSceneSeed);
           const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-          return { hx: Math.max(r, textWidth / 2) + 10 + (isSeed ? 6 : 0), hy: 30 + (isSeed ? 10 : 0) };
+          return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 + (isSeed ? 12 : 0) };
         };
 
         // Zero AABB overlap between the dual roots
@@ -4466,7 +4466,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         const r2Box = getBox(root2);
         expect(r1Box.hx + r2Box.hx - Math.abs(root2.x! - root1.x!)).toBeLessThanOrEqual(0);
 
-        // Every Scene 1 peer directly above/below a root clears vertically by >= 70px
+        // Every Scene 1 peer directly above/below a root clears vertically by >= 78px
         const scene1Nodes = composite.nodes.filter((n) => n.sceneIndex === 0);
         const scene2Nodes = composite.nodes.filter((n) => n.sceneIndex === 1);
         for (const peer of scene1Nodes.filter((n) => !(n.isSeed || n.isSceneSeed))) {
@@ -4474,17 +4474,17 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
           for (const root of [root1, root2]) {
             const rBox = getBox(root);
             if (Math.abs(peer.x! - root.x!) < rBox.hx + pBox.hx - 0.5) {
-              expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(69.5);
+              expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(77.5);
             }
           }
         }
 
-        // Strict territory containment across the 1050px horizontal stride
+        // Strict territory containment across the 1200px horizontal stride
         for (const n of scene1Nodes) {
-          expect(Math.abs(n.x! - 1000)).toBeLessThanOrEqual(480);
+          expect(Math.abs(n.x! - 1000)).toBeLessThanOrEqual(520);
         }
         for (const n of scene2Nodes) {
-          expect(Math.abs(n.x! - 2050)).toBeLessThanOrEqual(480);
+          expect(Math.abs(n.x! - 2200)).toBeLessThanOrEqual(520);
         }
       });
 
@@ -4570,7 +4570,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         expect(foundedNode.fx).toBe(foundedNode.x);
       });
 
-      it('Phase B2.13: computeRestingLinkOpacity computes exact 3-tier resting link opacities (artist 0.28–0.50, label 0.30/0.22, metadata 0.18)', () => {
+      it('Phase B2.13: computeRestingLinkOpacity computes exact 3-tier resting link opacities (artist 0.24-0.44, label 0.25/0.18, metadata 0.14)', () => {
         const artistA: any = { id: 'korn-us', type: 'artist', label: 'Korn', group: 1 };
         const artistB: any = { id: 'deftones-us', type: 'artist', label: 'Deftones', group: 1 };
         const sharedLabel: any = { id: 'epic', type: 'label', label: 'Epic', group: 3 };
@@ -4585,20 +4585,20 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
           ['nu-metal', 4],
         ]);
 
-        // Tier 1: artist <-> artist smoothed by Box 5 weight [0.28 - 0.50]
-        expect(computeRestingLinkOpacity({ weight: 0.1 }, artistA, artistB, degrees)).toBe(0.28);
-        expect(computeRestingLinkOpacity({ weight: 0.5 }, artistA, artistB, degrees)).toBe(0.38);
-        expect(computeRestingLinkOpacity({ weight: 1.0 }, artistA, artistB, degrees)).toBe(0.5);
-        expect(computeRestingLinkOpacity({}, artistA, artistB, degrees)).toBe(0.38); // default 0.5 fallback
+        // Tier 1: artist <-> artist smoothed by Box 5 weight [0.24 - 0.44]
+        expect(computeRestingLinkOpacity({ weight: 0.1 }, artistA, artistB, degrees)).toBe(0.24);
+        expect(computeRestingLinkOpacity({ weight: 0.5 }, artistA, artistB, degrees)).toBe(0.33);
+        expect(computeRestingLinkOpacity({ weight: 1.0 }, artistA, artistB, degrees)).toBe(0.44);
+        expect(computeRestingLinkOpacity({}, artistA, artistB, degrees)).toBe(0.33); // default 0.5 fallback
 
-        // Tier 2: artist <-> label (0.30 shared deg > 1; 0.22 single deg <= 1)
-        expect(computeRestingLinkOpacity({ weight: 0.7 }, artistA, sharedLabel, degrees)).toBe(0.3);
-        expect(computeRestingLinkOpacity({ weight: 0.7 }, artistA, singleLabel, degrees)).toBe(0.22);
+        // Tier 2: artist <-> label (0.25 shared deg > 1; 0.18 single deg <= 1)
+        expect(computeRestingLinkOpacity({ weight: 0.7 }, artistA, sharedLabel, degrees)).toBe(0.25);
+        expect(computeRestingLinkOpacity({ weight: 0.7 }, artistA, singleLabel, degrees)).toBe(0.18);
 
-        // Tier 3: artist <-> genre / country / founded (0.18 at rest)
-        expect(computeRestingLinkOpacity({ weight: 0.8 }, artistA, genreNode, degrees)).toBe(0.18);
-        expect(computeRestingLinkOpacity({ weight: 0.2 }, artistA, countryNode, degrees)).toBe(0.18);
-        expect(computeRestingLinkOpacity({ weight: 0.1 }, artistA, foundedNode, degrees)).toBe(0.18);
+        // Tier 3: artist <-> genre / country / founded (0.14 at rest)
+        expect(computeRestingLinkOpacity({ weight: 0.8 }, artistA, genreNode, degrees)).toBe(0.14);
+        expect(computeRestingLinkOpacity({ weight: 0.2 }, artistA, countryNode, degrees)).toBe(0.14);
+        expect(computeRestingLinkOpacity({ weight: 0.1 }, artistA, foundedNode, degrees)).toBe(0.14);
       });
 
       it('Fix 1 & 2: multiple 1-degree petals attached to Root Artist at (center.x, center.y) fan out cleanly at distinct angles with zero AABB overlap', () => {
@@ -4774,13 +4774,13 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
 
         // Assert all nodes are clamped within territory bounds
         resolved.forEach(n => {
-          expect(Math.abs(n.x! - center.x)).toBeLessThanOrEqual(480);
+          expect(Math.abs(n.x! - center.x)).toBeLessThanOrEqual(520);
           expect(Math.abs(n.y! - center.y)).toBeLessThanOrEqual(750);
         });
 
         // Calculate remaining AABB overlaps (using >= 0.01px epsilon to guard against IEEE 754 precision)
-        const padX = 10;
-        const padY = 8;
+        const padX = 13;
+        const padY = 11;
         let overlapCount = 0;
         for (let i = 0; i < resolved.length; i++) {
           for (let j = i + 1; j < resolved.length; j++) {
@@ -4985,7 +4985,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
   });
 
   describe('V45.5 Test-2 Regression Fixes', () => {
-    it('allows Root Record Label petals up to 120px orbit in resolveSceneNodeOverlaps', () => {
+    it('allows Root Record Label petals up to 126px orbit in resolveSceneNodeOverlaps', () => {
       const rootNode: any = {
         id: 'scene-1::the-jealous-sound-us',
         label: 'The Jealous Sound',
@@ -5027,8 +5027,8 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       const kn = resolved.find(n => n.id === 'scene-1::knapsack-us')!;
 
       const distToRoot = Math.hypot(bl.x! - rootNode.x, bl.y! - rootNode.y);
-      // Orbit allows up to 120px for Root label petals (previously clamped to 95px)
-      expect(distToRoot).toBeLessThanOrEqual(120.5);
+      // Orbit allows up to 126px for Root label petals
+      expect(distToRoot).toBeLessThanOrEqual(126.5);
 
       // Verify horizontal clearance between Knapsack and Better Looking
       const dx = Math.abs(bl.x! - kn.x!);
@@ -5114,16 +5114,16 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         { id: 'scene-1::the-beta-band-gb', label: 'The Beta Band', type: 'artist', sceneIndex: 0, x: 800, y: 1160 },
         { id: 'scene-1::folktronica', label: 'Folktronica', type: 'genre', sceneIndex: 0, x: 829.26, y: 1099.91 },
         // Scene 2: Domino Recording Company vs Tortoise, Mono vs Monotreme, Iceland vs 1994
-        { id: 'scene-2::mogwai-gb', label: 'Mogwai', type: 'artist', isSeed: true, isSceneSeed: true, sceneIndex: 1, x: 2050, y: 1000, fx: 2050, fy: 1000 },
-        { id: 'scene-2::ganger-gb', label: 'Ganger', type: 'artist', sceneIndex: 1, x: 2040, y: 1120 },
-        { id: 'scene-2::domino', label: 'Domino Recording Company', type: 'label', sceneIndex: 1, x: 2060.04, y: 1056.38 },
-        { id: 'scene-2::tortoise-us', label: 'Tortoise', type: 'artist', sceneIndex: 1, x: 2128.5, y: 1059.68 },
-        { id: 'scene-2::65daysofstatic-gb', label: '65daysofstatic', type: 'artist', sceneIndex: 1, x: 2150, y: 960 },
-        { id: 'scene-2::monotreme', label: 'Monotreme', type: 'label', sceneIndex: 1, x: 2099.61, y: 913.87 },
-        { id: 'scene-2::mono-jp', label: 'Mono', type: 'artist', sceneIndex: 1, x: 2095.52, y: 893.26 },
-        { id: 'scene-2::sigur-ros-is', label: 'Sigur Rós', type: 'artist', sceneIndex: 1, x: 1940, y: 1140 },
-        { id: 'scene-2::iceland', label: 'Iceland', type: 'country', sceneIndex: 1, x: 1985.55, y: 1188.12 },
-        { id: 'scene-2::1994', label: '1994', type: 'founded', sceneIndex: 1, x: 1983.84, y: 1206.13 },
+        { id: 'scene-2::mogwai-gb', label: 'Mogwai', type: 'artist', isSeed: true, isSceneSeed: true, sceneIndex: 1, x: 2200, y: 1000, fx: 2200, fy: 1000 },
+        { id: 'scene-2::ganger-gb', label: 'Ganger', type: 'artist', sceneIndex: 1, x: 2190, y: 1120 },
+        { id: 'scene-2::domino', label: 'Domino Recording Company', type: 'label', sceneIndex: 1, x: 2210.04, y: 1056.38 },
+        { id: 'scene-2::tortoise-us', label: 'Tortoise', type: 'artist', sceneIndex: 1, x: 2278.5, y: 1059.68 },
+        { id: 'scene-2::65daysofstatic-gb', label: '65daysofstatic', type: 'artist', sceneIndex: 1, x: 2300, y: 960 },
+        { id: 'scene-2::monotreme', label: 'Monotreme', type: 'label', sceneIndex: 1, x: 2249.61, y: 913.87 },
+        { id: 'scene-2::mono-jp', label: 'Mono', type: 'artist', sceneIndex: 1, x: 2245.52, y: 893.26 },
+        { id: 'scene-2::sigur-ros-is', label: 'Sigur Rós', type: 'artist', sceneIndex: 1, x: 2090, y: 1140 },
+        { id: 'scene-2::iceland', label: 'Iceland', type: 'country', sceneIndex: 1, x: 2135.55, y: 1188.12 },
+        { id: 'scene-2::1994', label: '1994', type: 'founded', sceneIndex: 1, x: 2133.84, y: 1206.13 },
       ];
       const links: any[] = [
         { source: 'scene-1::prolapse-gb', target: 'scene-1::radar' },
@@ -5142,7 +5142,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
         const isSeed = Boolean(n.isSeed || n.isSceneSeed);
         const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-        return { hx: Math.max(r, textWidth / 2) + 10 + (isSeed ? 6 : 0), hy: 30 };
+        return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 };
       };
       const collidingPairs = [
         ['scene-1::radar', 'scene-1::chemikal-underground'],

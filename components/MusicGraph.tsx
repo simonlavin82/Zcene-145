@@ -16,7 +16,7 @@ import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '
 import { extractCountrySlug } from '../shared/isoCountries';
 import { isCityOriginNode, parseCanonicalOrigin } from '../shared/originNormalization';
 import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes, isPreRecordingClassicalComposer } from '../shared/genreNormalization';
-import { getSceneCenterOffset, stripSceneNamespace, normalizeCanonicalEntityId, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, getSceneDisplayName, areDuplicateArtistNodes } from '../shared/multiSceneUtils';
+import { getSceneCenterOffset, stripSceneNamespace, normalizeCanonicalEntityId, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_HORIZONTAL_STRIDE, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, getSceneDisplayName, areDuplicateArtistNodes } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 
 type FilterKeys = 'genre' | 'label' | 'country' | 'founded' | 'seed' | 'recommended';
@@ -464,11 +464,11 @@ export function interpolateWorldCenterZoom(
 
 export function computeSceneJumpDuration(worldDistance: number, baseDuration: number = 700): number {
     const clampedBase = Math.max(0, baseDuration);
-    if (!Number.isFinite(worldDistance) || worldDistance <= 1050) {
+    if (!Number.isFinite(worldDistance) || worldDistance <= SCENE_HORIZONTAL_STRIDE) {
         return Math.round(clampedBase);
     }
     const maxDuration = Math.max(clampedBase, 900);
-    const extra = Math.min(1, (worldDistance - 1050) / 2100) * (maxDuration - clampedBase);
+    const extra = Math.min(1, (worldDistance - SCENE_HORIZONTAL_STRIDE) / (SCENE_HORIZONTAL_STRIDE * 2)) * (maxDuration - clampedBase);
     return Math.round(clampedBase + extra);
 }
 
@@ -547,7 +547,7 @@ export function computeScenePhysicsProfile(sceneNodes: Node[], seedArtists: stri
     const rampT = Math.max(0, Math.min(1, (sceneNumNodes - 24) / 16));
     const spacingMultiplier = sceneNumSeeds > 1 ? 1.25 : 1.06 + rampT * (1.25 - 1.06);
     const globalGravityStrength = sceneNumSeeds > 1 ? 0.03 : 0.038 - rampT * (0.038 - 0.03);
-    const seedStrength = sceneNumSeeds > 1 ? 0.15 : 0.4;
+    const seedStrength = sceneNumSeeds > 1 ? 0.12 : 0.4;
     const isFullyPinned =
         sceneNodes.length > 0 &&
         sceneNodes.every((n) => n.fx !== null && n.fx !== undefined && n.fy !== null && n.fy !== undefined);
@@ -563,7 +563,7 @@ export function computeScenePhysicsProfile(sceneNodes: Node[], seedArtists: stri
 }
 
 export function computeArtistLinkDistance(weight: number, spacingMultiplier: number): number {
-    return (315 - weight * 195) * spacingMultiplier;
+    return (320 - weight * 184) * spacingMultiplier;
 }
 
 export function computeArtistLinkStrength(weight: number, degS: number, degT: number): number {
@@ -573,8 +573,8 @@ export function computeArtistLinkStrength(weight: number, degS: number, degT: nu
 
 export function computeNodeCollisionRadius(node: Node, displayLabel: string, artistTotalWeight: number): number {
     const textWidth = displayLabel.length * 6.0;
-    const minRadius = node.type === 'artist' ? 38 : 20;
-    const baseRadius = textWidth / 2 + 14;
+    const minRadius = node.type === 'artist' ? 44 : 24;
+    const baseRadius = textWidth / 2 + 17;
     const centralityBonus = artistTotalWeight * 5;
     return Math.max(minRadius, baseRadius + centralityBonus);
 }
@@ -583,7 +583,7 @@ export function computeNodeCollisionRadius(node: Node, displayLabel: string, art
  * [Rule 21] Scene-Isolated Electrostatic Charge Force:
  * Partitions visibleNodes by `sceneIndex` and delegates each scene to its own native
  * D3 Barnes-Hut `forceManyBody` quadtree so adjacent scenes never repel each other across
- * the 1050px territory stride while preserving exact intra-scene repulsion.
+ * the 1200px territory stride while preserving exact intra-scene repulsion.
  */
 const createSceneIsolatedChargeForce = (chargeStrengthFn: (d: Node) => number): d3.Force<Node, Link> => {
     let sceneForces: d3.ForceManyBody<Node>[] = [];
@@ -657,9 +657,9 @@ const createSceneIsolatedCenterForce = (strength: number): d3.Force<Node, Link> 
 
 /**
  * [Phase B2.13] Centralized 2-Tier Resting Intra-Scene Link Opacity:
- *   • artist <-> artist: 0.26 + (weight * 0.24)  [0.28 – 0.50]
- *   • artist <-> label:  0.30 (shared deg > 1) / 0.22 (1-degree)
- *   • artist <-> genre / country / founded: 0.18 at rest
+ *   • artist <-> artist: 0.22 + (weight * 0.22)  [0.24 - 0.44]
+ *   • artist <-> label:  0.25 (shared deg > 1) / 0.18 (1-degree)
+ *   • artist <-> genre / country / founded: 0.14 at rest
  */
 export const computeRestingLinkOpacity = (
     l: any,
@@ -671,14 +671,14 @@ export const computeRestingLinkOpacity = (
     const tType = tNode?.type || 'artist';
     if (sType === 'artist' && tType === 'artist') {
         const w = typeof l?.weight === 'number' ? Math.max(0.1, Math.min(1.0, l.weight)) : 0.5;
-        return Math.round((0.26 + w * 0.24) * 100) / 100;
+        return Math.round((0.22 + w * 0.22) * 100) / 100;
     }
     if (sType === 'label' || tType === 'label') {
         const labelNode = sType === 'label' ? sNode : tNode;
         const deg = labelNode ? (nodeDegreesMap.get(labelNode.id) ?? 1) : 1;
-        return deg > 1 ? 0.30 : 0.22;
+        return deg > 1 ? 0.25 : 0.18;
     }
-    return 0.18;
+    return 0.14;
 };
 
 const isNodeSeedInOwnScene = (node: Node, seedArtists: string[]): boolean => {
@@ -3800,7 +3800,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const typeOffset = n.type === 'founded' ? -0.45 : (n.type === 'genre' ? 0 : 0.45);
                         const hashOffset = ((String(n.id).charCodeAt(0) % 5) - 2) * 0.08;
                         const sproutAngle = outwardAngle + typeOffset + hashOffset;
-                        const sproutRadius = n.type === 'founded' ? 65 : (n.type === 'genre' ? 75 : 70);
+                        const sproutRadius = n.type === 'founded' ? 72 : (n.type === 'genre' ? 82 : 78);
                         n.x = avgX + sproutRadius * Math.cos(sproutAngle);
                         n.y = avgY + sproutRadius * Math.sin(sproutAngle);
                         n.vx = 0;
@@ -3942,11 +3942,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 // Private petal: keep tight and category-specific
                 switch (metaNode.type) {
-                    case 'founded': return 65;
-                    case 'label': return 70;
-                    case 'genre': return 75;
-                    case 'country': return 75;
-                    default: return 70;
+                    case 'founded': return 72;
+                    case 'label': return 78;
+                    case 'genre': return 82;
+                    case 'country': return 82;
+                    default: return 78;
                 }
             }
 

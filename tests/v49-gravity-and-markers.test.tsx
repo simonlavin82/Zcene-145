@@ -63,7 +63,9 @@ import MusicGraph, {
 import {
   areDuplicateArtistNodes,
   resolveSceneNodeOverlaps,
+  SCENE_HORIZONTAL_STRIDE,
   SCENE_TERRITORY_MAX_DX,
+  SCENE_TERRITORY_MAX_DY,
 } from '../shared/multiSceneUtils';
 import { GravityReadout, SnippetGravityStrip, computeSnippetGravityRows } from '../components/GravityReadout';
 import HelpPage from '../components/HelpPage';
@@ -4317,11 +4319,13 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(p40.globalGravityStrength).toBeCloseTo(0.03, 5);
       expect(pMulti.spacingMultiplier).toBe(1.25);
       expect(pMulti.globalGravityStrength).toBe(0.03);
+      expect(pMulti.seedStrength).toBe(0.12);
+      expect(p20.seedStrength).toBe(0.4);
 
       // 2. Link distance, degree damping, and collision radius calibration
-      expect(computeArtistLinkDistance(1.0, 1.0)).toBeCloseTo(120, 5);
-      expect(computeArtistLinkDistance(0.92, 1.0)).toBeCloseTo(135.6, 5);
-      expect(computeArtistLinkDistance(0.6, 1.0)).toBeCloseTo(198, 5);
+      expect(computeArtistLinkDistance(1.0, 1.0)).toBeCloseTo(136, 5);
+      expect(computeArtistLinkDistance(0.92, 1.0)).toBeCloseTo(150.72, 5);
+      expect(computeArtistLinkDistance(0.6, 1.0)).toBeCloseTo(209.6, 5);
 
       const sDeg1 = computeArtistLinkStrength(0.8, 1, 4);
       const sDeg4 = computeArtistLinkStrength(0.8, 4, 4);
@@ -4329,8 +4333,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(sDeg4).toBeLessThan(sDeg1);
       expect(sDeg4).toBeCloseTo(0.58 / Math.SQRT2, 5);
 
-      expect(computeNodeCollisionRadius({ id: 'a', type: 'artist', label: 'A', group: 2 }, 'A', 0)).toBe(38);
-      expect(computeNodeCollisionRadius({ id: 'g', type: 'genre', label: 'Ambient', group: 3 }, 'Ambient', 0)).toBeCloseTo(35, 5);
+      expect(computeNodeCollisionRadius({ id: 'a', type: 'artist', label: 'A', group: 2 }, 'A', 0)).toBe(44);
+      expect(computeNodeCollisionRadius({ id: 'g', type: 'genre', label: 'Ambient', group: 3 }, 'Ambient', 0)).toBeCloseTo(38, 5);
 
       // 3. Synthetic 21-link (0.60-0.92 weights) single-root D3 simulation around (1000, 1000)
       const artists: ZceneNode[] = Array.from({ length: 15 }, (_, i) => ({
@@ -4409,7 +4413,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
             .distance((d) => {
               const s = d.source as ZceneNode;
               const t = d.target as ZceneNode;
-              if (s.type !== 'artist' || t.type !== 'artist') return 72;
+              if (s.type !== 'artist' || t.type !== 'artist') return 78;
               return computeArtistLinkDistance(d.weight ?? 0.5, profile.spacingMultiplier);
             })
             .strength((d) => {
@@ -4457,9 +4461,220 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
 
       for (const n of simNodes) {
         expect(Math.abs((n.x as number) - 1000)).toBeLessThanOrEqual(SCENE_TERRITORY_MAX_DX);
-        expect(Math.abs((n.y as number) - 1000)).toBeLessThanOrEqual(750);
+        expect(Math.abs((n.y as number) - 1000)).toBeLessThanOrEqual(SCENE_TERRITORY_MAX_DY);
       }
       expect(ys.length).toBe(simNodes.length);
+    });
+
+    it('enforces 1200px stride, +-520px territory, 160px inter-scene gutter, dense single/dual-root equilibrium, spacious 0px no-op, and shared mirror parity', () => {
+      // 1. Stride & guaranteed 160px gutter invariant (> 2 * 64px max visual label half-width)
+      expect(SCENE_HORIZONTAL_STRIDE).toBe(1200);
+      expect(SCENE_TERRITORY_MAX_DX).toBe(520);
+      expect(SCENE_TERRITORY_MAX_DY).toBe(750);
+      const gutter = SCENE_HORIZONTAL_STRIDE - 2 * SCENE_TERRITORY_MAX_DX;
+      expect(gutter).toBe(160);
+      expect(gutter).toBeGreaterThan(2 * 64);
+
+      const getSafetyBox = (n: ZceneNode) => {
+        const lbl = n.label || n.id;
+        const textWidth = Math.max(30, lbl.length * 7.5);
+        const isSeed = Boolean(n.isSeed || n.isSceneSeed);
+        const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
+        return {
+          hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0),
+          hy: 22 + 11 + (isSeed ? 12 : 0),
+        };
+      };
+
+      // 2. Dense single-root core equilibrium (25-node, 21-link high-weight proxy)
+      const singleArtists: ZceneNode[] = Array.from({ length: 15 }, (_, i) => ({
+        id: `scene-1::s-artist-${i}`,
+        canonicalId: `s-artist-${i}`,
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        type: 'artist',
+        label: i === 0 ? 'Madball' : `NYHC Peer ${i}`,
+        group: i === 0 ? 1 : 2,
+        isSeed: i === 0,
+        isSceneSeed: i === 0,
+        x: 1000 + (i === 0 ? 0 : Math.cos((i * 2 * Math.PI) / 14) * 145),
+        y: 1000 + (i === 0 ? 0 : Math.sin((i * 2 * Math.PI) / 14) * 145),
+      }));
+      const singlePetals: ZceneNode[] = Array.from({ length: 10 }, (_, i) => ({
+        id: `scene-1::s-meta-${i}`,
+        canonicalId: `s-meta-${i}`,
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        type: i % 3 === 0 ? 'label' : i % 3 === 1 ? 'genre' : 'founded',
+        label: i % 3 === 0 ? `Label ${i}` : i % 3 === 1 ? 'Hardcore Punk' : `${1986 + i}`,
+        group: i % 3 === 0 ? 4 : i % 3 === 1 ? 3 : 6,
+        x: 1000 + Math.cos((i * 2 * Math.PI) / 10) * 215,
+        y: 1000 + Math.sin((i * 2 * Math.PI) / 10) * 215,
+      }));
+      const singleNodes: ZceneNode[] = [...singleArtists, ...singlePetals];
+      const singleLinks: Array<{ source: string; target: string; weight: number }> = [];
+      for (let i = 1; i <= 14; i++) {
+        singleLinks.push({
+          source: 'scene-1::s-artist-0',
+          target: `scene-1::s-artist-${i}`,
+          weight: Number((0.6 + ((i % 5) * 0.08)).toFixed(2)),
+        });
+      }
+      for (let i = 1; i <= 7; i++) {
+        singleLinks.push({
+          source: `scene-1::s-artist-${i}`,
+          target: `scene-1::s-artist-${(i % 14) + 1}`,
+          weight: Number((0.68 + ((i % 4) * 0.06)).toFixed(2)),
+        });
+      }
+      for (let i = 0; i < 10; i++) {
+        singleLinks.push({
+          source: `scene-1::s-artist-${(i % 14) + 1}`,
+          target: `scene-1::s-meta-${i}`,
+          weight: 0.7,
+        });
+      }
+      const runCoreSim = (nodes: ZceneNode[], links: Array<{ source: string; target: string; weight: number }>, seeds: string[]) => {
+        const aaDeg = new Map<string, number>();
+        const artistWeights = new Map<string, number>();
+        const artistIdSet = new Set(nodes.filter(n => n.type === 'artist').map(n => n.id));
+        for (const l of links) {
+          if (artistIdSet.has(l.source) && artistIdSet.has(l.target)) {
+            aaDeg.set(l.source, (aaDeg.get(l.source) || 0) + 1);
+            aaDeg.set(l.target, (aaDeg.get(l.target) || 0) + 1);
+            artistWeights.set(l.source, (artistWeights.get(l.source) || 0) + l.weight);
+            artistWeights.set(l.target, (artistWeights.get(l.target) || 0) + l.weight);
+          }
+        }
+        const profile = computeScenePhysicsProfile(nodes, seeds);
+        const sim = d3
+          .forceSimulation<ZceneNode>(nodes)
+          .force(
+            'link',
+            d3
+              .forceLink<ZceneNode, any>(links)
+              .id((d) => String(d.id))
+              .distance((d) => {
+                const s = d.source as ZceneNode;
+                const t = d.target as ZceneNode;
+                if (s.type !== 'artist' || t.type !== 'artist') {
+                  const meta = s.type !== 'artist' ? s : t;
+                  return meta.type === 'founded' ? 72 : (meta.type === 'label' ? 78 : 82);
+                }
+                return computeArtistLinkDistance(d.weight ?? 0.5, profile.spacingMultiplier);
+              })
+              .strength((d) => {
+                const s = d.source as ZceneNode;
+                const t = d.target as ZceneNode;
+                if (s.type !== 'artist' || t.type !== 'artist') return 0.35;
+                return computeArtistLinkStrength(d.weight ?? 0.5, aaDeg.get(s.id) ?? 1, aaDeg.get(t.id) ?? 1);
+              })
+          )
+          .force(
+            'charge',
+            d3.forceManyBody<ZceneNode>().strength((d) => {
+              if (d.type === 'artist') return d.isSeed ? -800 : -500;
+              return d.type === 'founded' || d.type === 'country' ? -100 : (d.type === 'label' ? -110 : -120);
+            })
+          )
+          .force(
+            'collide',
+            d3.forceCollide<ZceneNode>().radius((d) =>
+              computeNodeCollisionRadius(d, d.label || d.id, artistWeights.get(d.id) || 0)
+            )
+          )
+          .force('x', d3.forceX<ZceneNode>(1000).strength((d) => (d.isSeed ? profile.seedStrength : profile.globalGravityStrength)))
+          .force('y', d3.forceY<ZceneNode>(1000).strength((d) => (d.isSeed ? profile.seedStrength : profile.globalGravityStrength)))
+          .force('center', d3.forceCenter(1000, 1000).strength(0.005))
+          .stop();
+        for (let tick = 0; tick < 300; tick++) sim.tick();
+        resolveSceneNodeOverlaps(nodes, links as any);
+        return profile;
+      };
+
+      runCoreSim(singleNodes, singleLinks, ['s-artist-0']);
+      for (let i = 0; i < singleNodes.length; i++) {
+        const a = singleNodes[i];
+        expect(Math.abs((a.x as number) - 1000)).toBeLessThanOrEqual(SCENE_TERRITORY_MAX_DX);
+        expect(Math.abs((a.y as number) - 1000)).toBeLessThanOrEqual(SCENE_TERRITORY_MAX_DY);
+        const boxA = getSafetyBox(a);
+        for (let j = i + 1; j < singleNodes.length; j++) {
+          const b = singleNodes[j];
+          const boxB = getSafetyBox(b);
+          const ox = boxA.hx + boxB.hx - Math.abs((b.x as number) - (a.x as number));
+          const oy = boxA.hy + boxB.hy - Math.abs((b.y as number) - (a.y as number));
+          expect(ox > 0.05 && oy > 0.05).toBe(false);
+        }
+      }
+      const singleRoot = singleNodes[0];
+      const srBox = getSafetyBox(singleRoot);
+      for (const peer of singleNodes.slice(1)) {
+        const pBox = getSafetyBox(peer);
+        if (Math.abs((peer.x as number) - (singleRoot.x as number)) < srBox.hx + pBox.hx - 0.5) {
+          expect(Math.abs((peer.y as number) - (singleRoot.y as number))).toBeGreaterThanOrEqual(77.5);
+        }
+      }
+
+      // 3. Dense dual-root core equilibrium (Limp Bizkit + Korn proxy)
+      const dualNodes: ZceneNode[] = [
+        { id: 'scene-1::limp-bizkit-us', canonicalId: 'limp-bizkit-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Limp Bizkit', group: 1, isSeed: true, isSceneSeed: true, x: 870, y: 1000 },
+        { id: 'scene-1::korn-us', canonicalId: 'korn-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Korn', group: 2, isSeed: true, isSceneSeed: true, x: 1130, y: 1000 },
+        { id: 'scene-1::deftones-us', canonicalId: 'deftones-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Deftones', group: 3, x: 1000, y: 880 },
+        { id: 'scene-1::slipknot-us', canonicalId: 'slipknot-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Slipknot', group: 3, x: 1000, y: 1120 },
+        { id: 'scene-1::staind-us', canonicalId: 'staind-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Staind', group: 1, x: 760, y: 920 },
+        { id: 'scene-1::orgy-us', canonicalId: 'orgy-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Orgy', group: 2, x: 1240, y: 1080 },
+        { id: 'scene-1::nu-metal', canonicalId: 'nu-metal', sceneId: 'scene-1', sceneIndex: 0, type: 'genre', label: 'Nu-Metal', group: 4, x: 1000, y: 780 },
+        { id: 'scene-1::flip', canonicalId: 'flip', sceneId: 'scene-1', sceneIndex: 0, type: 'label', label: 'Flip', group: 5, x: 820, y: 1130 },
+        { id: 'scene-1::immortal', canonicalId: 'immortal', sceneId: 'scene-1', sceneIndex: 0, type: 'label', label: 'Immortal', group: 5, x: 1180, y: 870 },
+      ];
+      const dualLinks = [
+        { source: 'scene-1::limp-bizkit-us', target: 'scene-1::korn-us', weight: 0.92 },
+        { source: 'scene-1::limp-bizkit-us', target: 'scene-1::deftones-us', weight: 0.78 },
+        { source: 'scene-1::korn-us', target: 'scene-1::deftones-us', weight: 0.85 },
+        { source: 'scene-1::limp-bizkit-us', target: 'scene-1::slipknot-us', weight: 0.72 },
+        { source: 'scene-1::korn-us', target: 'scene-1::slipknot-us', weight: 0.78 },
+        { source: 'scene-1::limp-bizkit-us', target: 'scene-1::staind-us', weight: 0.75 },
+        { source: 'scene-1::korn-us', target: 'scene-1::orgy-us', weight: 0.8 },
+        { source: 'scene-1::deftones-us', target: 'scene-1::nu-metal', weight: 0.7 },
+        { source: 'scene-1::limp-bizkit-us', target: 'scene-1::flip', weight: 0.7 },
+        { source: 'scene-1::korn-us', target: 'scene-1::immortal', weight: 0.7 },
+      ];
+      const dualProfile = runCoreSim(dualNodes, dualLinks, ['limp-bizkit-us', 'korn-us']);
+      expect(dualProfile.seedStrength).toBe(0.12);
+      const lb = dualNodes[0];
+      const korn = dualNodes[1];
+      // Post-D3 equilibrium under w=0.92 spring (target 188.4px) stays well beyond combined AABB width (~106px) with zero overlap
+      expect(Math.hypot((korn.x as number) - (lb.x as number), (korn.y as number) - (lb.y as number))).toBeGreaterThanOrEqual(160);
+      for (let i = 0; i < dualNodes.length; i++) {
+        expect(Math.abs((dualNodes[i].x as number) - 1000)).toBeLessThanOrEqual(SCENE_TERRITORY_MAX_DX);
+        expect(Math.abs((dualNodes[i].y as number) - 1000)).toBeLessThanOrEqual(SCENE_TERRITORY_MAX_DY);
+        const boxA = getSafetyBox(dualNodes[i]);
+        for (let j = i + 1; j < dualNodes.length; j++) {
+          const boxB = getSafetyBox(dualNodes[j]);
+          const ox = boxA.hx + boxB.hx - Math.abs((dualNodes[j].x as number) - (dualNodes[i].x as number));
+          const oy = boxA.hy + boxB.hy - Math.abs((dualNodes[j].y as number) - (dualNodes[i].y as number));
+          expect(ox > 0.05 && oy > 0.05).toBe(false);
+        }
+      }
+
+      // 4. Spacious scene 0px no-op guard (Bridge Scene proxy spaced > 120px apart)
+      const bridgeNodes: ZceneNode[] = [
+        { id: 'scene-2::nine-inch-nails-us', canonicalId: 'nine-inch-nails-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Nine Inch Nails', group: 1, x: 2040, y: 1000, fx: 2040, fy: 1000 },
+        { id: 'scene-2::the-prodigy-gb', canonicalId: 'the-prodigy-gb', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'The Prodigy', group: 2, x: 2360, y: 1000, fx: 2360, fy: 1000 },
+      ];
+      const bridgeBefore = bridgeNodes.map((n) => ({ x: n.x, y: n.y }));
+      resolveSceneNodeOverlaps(bridgeNodes, [
+        { source: 'scene-2::nine-inch-nails-us', target: 'scene-2::the-prodigy-gb', weight: 0.72 } as any,
+      ]);
+      expect(bridgeNodes[0].x).toBe(bridgeBefore[0].x);
+      expect(bridgeNodes[0].y).toBe(bridgeBefore[0].y);
+      expect(bridgeNodes[1].x).toBe(bridgeBefore[1].x);
+      expect(bridgeNodes[1].y).toBe(bridgeBefore[1].y);
+
+      // 5. Byte-for-byte mirror parity between shared/multiSceneUtils.ts and functions/src/shared/multiSceneUtils.ts
+      const clientShared = readRepoFile('shared/multiSceneUtils.ts');
+      const backendMirror = readRepoFile('functions/src/shared/multiSceneUtils.ts');
+      expect(backendMirror).toBe(clientShared);
     });
 
     it('renders Desktop Roots panel at 64px on Frame 0 for completed saved projects (vs 320px on blank projects) and restores 320px on manual expand', () => {

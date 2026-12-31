@@ -410,37 +410,37 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(res.reorderedScenes.map(s => s.customName)).toEqual(['NYC Hardcore', 'Mix', 'Brit Indie']);
     expect(res.reorderedScenes.map(s => s.centerOffset)).toEqual([
       { x: 1000, y: 1000 },
-      { x: 2050, y: 1000 },
-      { x: 3100, y: 1000 },
+      { x: 2200, y: 1000 },
+      { x: 3400, y: 1000 },
     ]);
 
-    // Mix moved left by -1050px (3100 -> 2050, peer 3240 -> 2190)
+    // Mix moved left by -1200px (3400 -> 2200, peer 3540 -> 2340)
     const mixRoot = res.reorderedScenes[1].graphData.nodes.find((n: any) => n.canonicalId === 'gorilla-biscuits-us');
     const mixPeer = res.reorderedScenes[1].graphData.nodes.find((n: any) => n.canonicalId === 'civ-us');
     expect(mixRoot?.id).toBe('scene-2::gorilla-biscuits-us');
-    expect(mixRoot?.x).toBe(2050);
-    expect(mixRoot?.fx).toBe(2050);
-    expect(mixPeer?.x).toBe(2190);
-    expect(mixPeer?.fx).toBe(2190);
+    expect(mixRoot?.x).toBe(2200);
+    expect(mixRoot?.fx).toBe(2200);
+    expect(mixPeer?.x).toBe(2340);
+    expect(mixPeer?.fx).toBe(2340);
 
-    // Brit Indie moved right by +1050px (2050 -> 3100, peer 2190 -> 3240)
+    // Brit Indie moved right by +1200px (2200 -> 3400, peer 2340 -> 3540)
     const britRoot = res.reorderedScenes[2].graphData.nodes.find((n: any) => n.canonicalId === 'blur-gb');
     const britPeer = res.reorderedScenes[2].graphData.nodes.find((n: any) => n.canonicalId === 'pulp-gb');
     expect(britRoot?.id).toBe('scene-3::blur-gb');
-    expect(britRoot?.x).toBe(3100);
-    expect(britRoot?.fx).toBe(3100);
-    expect(britPeer?.x).toBe(3240);
-    expect(britPeer?.fx).toBe(3240);
+    expect(britRoot?.x).toBe(3400);
+    expect(britRoot?.fx).toBe(3400);
+    expect(britPeer?.x).toBe(3540);
+    expect(britPeer?.fx).toBe(3540);
 
     // canvasLayout re-namespaced, shifted, and stripped of legacy `id`/`sceneId` fields
     const mixLayout = res.reorderedCanvasLayout.find(c => c.nodeId === 'scene-2::gorilla-biscuits-us');
     const britLayout = res.reorderedCanvasLayout.find(c => c.nodeId === 'scene-3::blur-gb');
-    expect(mixLayout?.x).toBe(2050);
-    expect(mixLayout?.fx).toBe(2050);
+    expect(mixLayout?.x).toBe(2200);
+    expect(mixLayout?.fx).toBe(2200);
     expect(mixLayout?.id).toBeUndefined();
     expect(mixLayout?.sceneId).toBeUndefined();
-    expect(britLayout?.x).toBe(3100);
-    expect(britLayout?.fx).toBe(3100);
+    expect(britLayout?.x).toBe(3400);
+    expect(britLayout?.fx).toBe(3400);
     expect(britLayout?.id).toBeUndefined();
   });
 
@@ -457,10 +457,10 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(composite.wasLayoutHealed).toBe(false);
     const mixPeer = composite.nodes.find(n => n.id === 'scene-2::civ-us');
     const britPeer = composite.nodes.find(n => n.id === 'scene-3::pulp-gb');
-    expect(mixPeer?.x).toBe(2190);
-    expect(mixPeer?.fx).toBe(2190);
-    expect(britPeer?.x).toBe(3240);
-    expect(britPeer?.fx).toBe(3240);
+    expect(mixPeer?.x).toBe(2340);
+    expect(mixPeer?.fx).toBe(2340);
+    expect(britPeer?.x).toBe(3540);
+    expect(britPeer?.fx).toBe(3540);
 
     const beforeCoords = composite.nodes.map(n => ({ id: n.id, x: n.x, y: n.y }));
     const resolvedNodes = resolveSceneNodeOverlaps(composite.nodes, composite.links);
@@ -570,13 +570,13 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(hop2.didReorder).toBe(true);
     expect(hop2.reorderedScenes.map(s => s.customName)).toEqual(['Mix', 'NYC Hardcore', 'Brit Indie']);
 
-    // Mix shifted from 3100 -> 2050 -> 1000 (-2100px total)
+    // Mix shifted from 3400 -> 2200 -> 1000 (-2400px total)
     const mixRoot = hop2.reorderedCanvasLayout.find(c => c.nodeId === 'scene-1::gorilla-biscuits-us');
     const nyhcRoot = hop2.reorderedCanvasLayout.find(c => c.nodeId === 'scene-2::youth-of-today-us');
     const britRoot = hop2.reorderedCanvasLayout.find(c => c.nodeId === 'scene-3::blur-gb');
     expect(mixRoot?.x).toBe(1000);
-    expect(nyhcRoot?.x).toBe(2050);
-    expect(britRoot?.x).toBe(3100);
+    expect(nyhcRoot?.x).toBe(2200);
+    expect(britRoot?.x).toBe(3400);
 
     const composite = buildCompositeCanvasGraph(
       hop2.reorderedScenes,
@@ -733,7 +733,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(sharePayload.canvasLayout).toBe(JSON.stringify(res.reorderedCanvasLayout));
     const parsedShareGraph = JSON.parse(sharePayload.graphData);
     const mixRoot = parsedShareGraph.nodes.find((n: any) => n.id === 'scene-2::gorilla-biscuits-us');
-    expect(mixRoot.fx).toBe(2050);
+    expect(mixRoot.fx).toBe(2200);
     expect(mixRoot.vx).toBeUndefined();
     expect(sharePayload.expireAt).toBeInstanceOf(Date);
   });

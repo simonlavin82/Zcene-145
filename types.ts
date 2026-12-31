@@ -161,7 +161,7 @@ export interface CanvasNodeRef {
 }
 
 export interface SceneCenterOffset {
-  x: number; // Deterministic cluster center X: 1000 + sceneIndex * 1050
+  x: number; // Deterministic cluster center X: 1000 + sceneIndex * 1200
   y: number; // Deterministic cluster center Y: 1000
 }
 
@@ -198,7 +198,7 @@ export interface ProjectScene {
   zineImages?: ZineEditorialImages;   // Optional up to MAX_ZINE_IMAGE_SLOTS (8) per-block Zine editorial image slots (url | { url, caption })
   zineAutoImagesSeeded?: boolean;     // One-time lazy Wikidata P2850 auto-seed marker so removed photos never reappear
   artistSnippets?: Record<string, string>; // Scene-specific 1-sentence epicenter hooks keyed by canonical ID
-  centerOffset: SceneCenterOffset;    // { x: 1000 + sceneIndex * 1050, y: 1000 }
+  centerOffset: SceneCenterOffset;    // { x: 1000 + sceneIndex * 1200, y: 1000 }
   status: 'unmapped' | 'curating' | 'ready' | 'failed' | 'completed' | 'idle';
   pathway?: 'direct_hit' | 'root_generation' | 'complex_generation';
   generationType?: string;

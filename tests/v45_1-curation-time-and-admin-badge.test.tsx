@@ -1468,7 +1468,7 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       curatedSeedArtists: 'Elliott',
       seedArtists: 'Elliott',
       graphData: {
-        nodes: Array.from({ length: 18 }, (_, i) => ({ id: `scene-2::node-${i}`, x: 2050 + i * 10, fx: 2050 + i * 10, type: 'artist' })),
+        nodes: Array.from({ length: 18 }, (_, i) => ({ id: `scene-2::node-${i}`, x: 2200 + i * 10, fx: 2200 + i * 10, type: 'artist' })),
         links: []
       },
       status: 'completed',
@@ -1480,7 +1480,7 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       curatedSeedArtists: 'Jimmy Eat World',
       seedArtists: 'Jimmy Eat World',
       graphData: {
-        nodes: Array.from({ length: 19 }, (_, i) => ({ id: `scene-3::node-${i}`, x: 3100 + i * 10, fx: 3100 + i * 10, type: 'artist' })),
+        nodes: Array.from({ length: 19 }, (_, i) => ({ id: `scene-3::node-${i}`, x: 3400 + i * 10, fx: 3400 + i * 10, type: 'artist' })),
         links: []
       },
       status: 'completed',
@@ -1492,7 +1492,7 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       curatedSeedArtists: 'Yellowcard',
       seedArtists: 'Yellowcard',
       graphData: {
-        nodes: Array.from({ length: 18 }, (_, i) => ({ id: `scene-4::node-${i}`, x: 4150 + i * 10, fx: 4150 + i * 10, type: 'artist' })),
+        nodes: Array.from({ length: 18 }, (_, i) => ({ id: `scene-4::node-${i}`, x: 4600 + i * 10, fx: 4600 + i * 10, type: 'artist' })),
         links: []
       },
       status: 'completed',
@@ -1602,14 +1602,14 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(allScenes).toHaveLength(3); // Scene 3 remains untouched
     });
 
-    it('5. Coordinate & CanvasLayout Shifting (Guardrail 3): shifts oldIdx > removedIdx by dx = (newIdx - oldIdx) * 1050', () => {
+    it('5. Coordinate & CanvasLayout Shifting (Guardrail 3): shifts oldIdx > removedIdx by dx = (newIdx - oldIdx) * 1200', () => {
       const initialScenes = [scene1, scene2, scene3, scene4];
 
       const initialCanvasLayout = [
         { nodeId: 'scene-1::node-0', x: 1000, fx: 1000, y: 500, fy: 500 },
-        { nodeId: 'scene-2::node-0', x: 2050, fx: 2050, y: 500, fy: 500 },
-        { nodeId: 'scene-3::node-0', x: 3100, fx: 3100, y: 500, fy: 500 },
-        { nodeId: 'scene-4::node-0', x: 4150, fx: 4150, y: 500, fy: 500 },
+        { nodeId: 'scene-2::node-0', x: 2200, fx: 2200, y: 500, fy: 500 },
+        { nodeId: 'scene-3::node-0', x: 3400, fx: 3400, y: 500, fy: 500 },
+        { nodeId: 'scene-4::node-0', x: 4600, fx: 4600, y: 500, fy: 500 },
       ];
 
       // Remove Scene 2 (removedIdx = 1)
@@ -1634,29 +1634,29 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       // scene-4 is canonically re-indexed to scene-3, so no scene-4:: entries remain
       expect(shiftedCanvasLayout.some(item => item.nodeId.startsWith('scene-4::'))).toBe(false);
 
-      // Scene 3 canonically re-indexed to scene-2 (oldIdx = 2, newIdx = 1): dx = (1 - 2) * 1050 = -1050
+      // Scene 3 canonically re-indexed to scene-2 (oldIdx = 2, newIdx = 1): dx = (1 - 2) * 1200 = -1200
       expect(remainingScenes[1].sceneId).toBe('scene-2');
       expect(remainingScenes[1].sceneIndex).toBe(1);
-      expect(remainingScenes[1].centerOffset).toEqual({ x: 2050, y: 1000 }); // 1000 + 1 * 1050
+      expect(remainingScenes[1].centerOffset).toEqual({ x: 2200, y: 1000 }); // 1000 + 1 * 1200
       expect(remainingScenes[1].graphData.nodes[0].id).toBe('scene-2::node-0');
-      expect(remainingScenes[1].graphData.nodes[0].x).toBe(3100 - 1050); // 2050
-      expect(remainingScenes[1].graphData.nodes[0].fx).toBe(3100 - 1050); // 2050
+      expect(remainingScenes[1].graphData.nodes[0].x).toBe(3400 - 1200); // 2200
+      expect(remainingScenes[1].graphData.nodes[0].fx).toBe(3400 - 1200); // 2200
 
       const scene3Layout = shiftedCanvasLayout.find(item => item.nodeId === 'scene-2::node-0');
-      expect(scene3Layout?.x).toBe(3100 - 1050);
-      expect(scene3Layout?.fx).toBe(3100 - 1050);
+      expect(scene3Layout?.x).toBe(3400 - 1200);
+      expect(scene3Layout?.fx).toBe(3400 - 1200);
 
-      // Scene 4 canonically re-indexed to scene-3 (oldIdx = 3, newIdx = 2): dx = (2 - 3) * 1050 = -1050
+      // Scene 4 canonically re-indexed to scene-3 (oldIdx = 3, newIdx = 2): dx = (2 - 3) * 1200 = -1200
       expect(remainingScenes[2].sceneId).toBe('scene-3');
       expect(remainingScenes[2].sceneIndex).toBe(2);
-      expect(remainingScenes[2].centerOffset).toEqual({ x: 3100, y: 1000 }); // 1000 + 2 * 1050
+      expect(remainingScenes[2].centerOffset).toEqual({ x: 3400, y: 1000 }); // 1000 + 2 * 1200
       expect(remainingScenes[2].graphData.nodes[0].id).toBe('scene-3::node-0');
-      expect(remainingScenes[2].graphData.nodes[0].x).toBe(4150 - 1050); // 3100
-      expect(remainingScenes[2].graphData.nodes[0].fx).toBe(4150 - 1050); // 3100
+      expect(remainingScenes[2].graphData.nodes[0].x).toBe(4600 - 1200); // 3400
+      expect(remainingScenes[2].graphData.nodes[0].fx).toBe(4600 - 1200); // 3400
 
       const scene4Layout = shiftedCanvasLayout.find(item => item.nodeId === 'scene-3::node-0');
-      expect(scene4Layout?.x).toBe(4150 - 1050);
-      expect(scene4Layout?.fx).toBe(4150 - 1050);
+      expect(scene4Layout?.x).toBe(4600 - 1200);
+      expect(scene4Layout?.fx).toBe(4600 - 1200);
     });
 
     it('6. Safeguard B: processCurationJob safe prevSig === newSig disambiguation & scene metadata attribution', () => {
@@ -1914,20 +1914,20 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(getSceneDisplayName(remainingScenes[2], 2)).toBe('Shoegaze');
     });
 
-    it('10. detectLegacyStrideShiftX: shifts unshifted base-center topology (X ≈ 1000) by k * 1050px', () => {
+    it('10. detectLegacyStrideShiftX: shifts unshifted base-center topology (X ≈ 1000) by k * 1200px', () => {
       // Direct Hit topology cached at base center (X ≈ 1000)
       const baseTopologyXs = [990, 1000, 1010, 1005, 995];
 
-      // Added as Scene 2 (k = 1): must shift +1050px to reach 2050px (not +100px)
+      // Added as Scene 2 (k = 1): must shift +1200px to reach 2200px
       const shiftForScene2 = detectLegacyStrideShiftX(1, baseTopologyXs);
-      expect(shiftForScene2).toBe(1050);
+      expect(shiftForScene2).toBe(1200);
 
-      // Added as Scene 4 (k = 3): must shift +3150px to reach 4150px (not +300px)
+      // Added as Scene 4 (k = 3): must shift +3600px to reach 4600px
       const shiftForScene4 = detectLegacyStrideShiftX(3, baseTopologyXs);
-      expect(shiftForScene4).toBe(3150);
+      expect(shiftForScene4).toBe(3600);
 
-      // Idempotency: topology already centered at Scene 2 (2050px) returns 0
-      const settledScene2Xs = [2040, 2050, 2060];
+      // Idempotency: topology already centered at Scene 2 (2200px) returns 0
+      const settledScene2Xs = [2190, 2200, 2210];
       expect(detectLegacyStrideShiftX(1, settledScene2Xs)).toBe(0);
     });
 
@@ -2336,10 +2336,10 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
         }
       ] as any;
 
-      // Corrupted layout where Elliott node has stale coordinates bleeding into Scene 1 territory (x ~ 1050 instead of scene 3 center ~ 3100)
+      // Corrupted layout where Elliott node has stale coordinates bleeding into Scene 1 territory (x ~ 1050 instead of scene 3 center ~ 3400)
       const corruptedLayout = [
         { nodeId: 'scene-1::jew', x: 1000, y: 800 },
-        { nodeId: 'scene-3::elliott', x: 3100, y: 800 },
+        { nodeId: 'scene-3::elliott', x: 3400, y: 800 },
         { nodeId: 'scene-3::falling-forward', x: 1050, y: 800 } // Out of territory by > 2000px!
       ];
 
@@ -2348,9 +2348,9 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
 
       const healedNode = composite.nodes.find(n => n.id === 'scene-3::falling-forward');
       expect(healedNode).toBeDefined();
-      // Healed node should be placed inside Scene 3 territory (center 3100, within dx <= 480)
-      const dxFromScene3Center = Math.abs((healedNode?.x ?? 0) - 3100);
-      expect(dxFromScene3Center).toBeLessThanOrEqual(480);
+      // Healed node should be placed inside Scene 3 territory (center 3400, within dx <= 520)
+      const dxFromScene3Center = Math.abs((healedNode?.x ?? 0) - 3400);
+      expect(dxFromScene3Center).toBeLessThanOrEqual(520);
     });
 
     it('20. canonicalizeProjectScenes re-indexes fragmented scene IDs and updates canvasLayout namespaces', () => {
@@ -2380,7 +2380,7 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
 
       const rawLayout = [
         { nodeId: 'scene-3::jew', x: 1000, y: 800 },
-        { nodeId: 'scene-5::elliott', x: 3100, y: 800 }
+        { nodeId: 'scene-5::elliott', x: 3400, y: 800 }
       ];
 
       const result = canonicalizeProjectScenes(fragmentedScenes, rawLayout);
