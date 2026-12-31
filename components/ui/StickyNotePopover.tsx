@@ -392,6 +392,9 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
           textareaTestId="sticky-note-textarea"
           counterTestId="sticky-note-char-count"
           clearAriaLabel="Clear note"
+          onRemove={hasExistingNote ? handleRemove : undefined}
+          removeAriaLabel="Remove note"
+          removeTestId="sticky-note-remove-btn"
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
               e.preventDefault();
@@ -409,18 +412,6 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
               >
                 Cancel
               </Button>
-              {hasExistingNote && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  data-testid="sticky-note-remove-btn"
-                  onClick={handleRemove}
-                  className="!text-red-300 hover:!border-red-500/60"
-                >
-                  Remove
-                </Button>
-              )}
               <Button
                 type="button"
                 variant="primary"

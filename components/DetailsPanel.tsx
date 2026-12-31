@@ -4536,6 +4536,18 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                     autoFocus
                     textareaTestId={`zine-intro-input-${sectionKey}`}
                     clearAriaLabel="Clear note"
+                    onRemove={
+                        cleanIntro
+                            ? () => {
+                                composerRef.current?.stopDiscard();
+                                setIsEditorOpen(false);
+                                setDraftIntro('');
+                                onSaveIntro(null);
+                            }
+                            : undefined
+                    }
+                    removeAriaLabel="Remove note"
+                    removeTestId={`zine-intro-remove-${sectionKey}`}
                     footerRight={
                         <>
                             <Button
@@ -4552,23 +4564,6 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                             >
                                 Cancel
                             </Button>
-                            {cleanIntro && (
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    data-testid={`zine-intro-remove-${sectionKey}`}
-                                    onClick={() => {
-                                        composerRef.current?.stopDiscard();
-                                        setIsEditorOpen(false);
-                                        setDraftIntro('');
-                                        onSaveIntro(null);
-                                    }}
-                                    className="!text-red-300 hover:!border-red-500/60"
-                                >
-                                    Remove
-                                </Button>
-                            )}
                             <Button
                                 type="submit"
                                 variant="primary"

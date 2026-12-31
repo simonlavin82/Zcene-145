@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useContinuousDictation, combineDictationText } from '../../hooks/useContinuousDictation';
 import { INPUT_LIMITS } from '../../shared/inputLimits';
 
@@ -27,6 +28,9 @@ export interface PersonalNoteComposerProps {
   textareaTestId?: string;
   counterTestId?: string;
   clearAriaLabel?: string;
+  onRemove?: () => void;
+  removeAriaLabel?: string;
+  removeTestId?: string;
   footerRight?: React.ReactNode;
   className?: string;
 }
@@ -58,6 +62,9 @@ export const PersonalNoteComposer = React.forwardRef<
       textareaTestId,
       counterTestId,
       clearAriaLabel = 'Clear note',
+      onRemove,
+      removeAriaLabel = 'Remove note',
+      removeTestId,
       footerRight,
       className = '',
     },
@@ -137,7 +144,7 @@ export const PersonalNoteComposer = React.forwardRef<
       onChangeRef.current('');
     };
 
-    const showFooterRow = Boolean(footerRight) || noteDictation.isListening;
+    const showFooterRow = Boolean(footerRight) || Boolean(onRemove && !disabled) || noteDictation.isListening;
 
     return (
       <div className={`${isCompact ? 'space-y-2.5' : 'space-y-3'}${className ? ` ${className}` : ''}`}>
@@ -173,10 +180,10 @@ export const PersonalNoteComposer = React.forwardRef<
               valueRef.current = next;
               onChangeRef.current(next);
             }}
-            className={`w-full rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-colors disabled:opacity-50 ${
+            className={`block w-full rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-colors disabled:opacity-50 ${
               isCompact
-                ? 'min-h-[96px] pt-2.5 pb-10 pl-3 pr-10 resize-none'
-                : 'min-h-[112px] pt-3 pb-11 pl-3.5 pr-11 resize-y'
+                ? 'min-h-[96px] pt-2.5 pb-12 pl-3 pr-10 resize-none'
+                : 'min-h-[112px] pt-3 pb-12 pl-3.5 pr-11 resize-y'
             }`}
           />
           {displayedValue && !disabled && (
@@ -187,7 +194,7 @@ export const PersonalNoteComposer = React.forwardRef<
                 e.stopPropagation();
                 handleClear();
               }}
-              className="absolute right-2 top-2 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              className="absolute right-2.5 top-2.5 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
               title={clearAriaLabel}
               aria-label={clearAriaLabel}
             >
@@ -195,7 +202,7 @@ export const PersonalNoteComposer = React.forwardRef<
             </button>
           )}
           {noteDictation.isSupported && !disabled && (
-            <div className="absolute right-2 bottom-2 flex items-center gap-1">
+            <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1">
               <button
                 type="button"
                 onClick={(e) => {
@@ -226,13 +233,28 @@ export const PersonalNoteComposer = React.forwardRef<
         </div>
         {showFooterRow && (
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
-            <div className="min-h-[16px] flex items-center">
-              {noteDictation.isListening && (
+            <div className="min-h-[32px] flex items-center">
+              {noteDictation.isListening ? (
                 <span className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                   Listening...
                 </span>
-              )}
+              ) : onRemove && !disabled ? (
+                <button
+                  type="button"
+                  data-testid={removeTestId}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    noteDictation.stop({ flushInterim: false });
+                    onRemove();
+                  }}
+                  className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-500 hover:text-red-400 hover:bg-zinc-800/80 transition-colors cursor-pointer"
+                  title={removeAriaLabel}
+                  aria-label={removeAriaLabel}
+                >
+                  <Trash2 className="w-[16px] h-[16px]" strokeWidth={1.9} />
+                </button>
+              ) : null}
             </div>
             {footerRight && <div className="flex items-center gap-2 ml-auto">{footerRight}</div>}
           </div>

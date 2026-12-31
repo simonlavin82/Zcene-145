@@ -422,7 +422,13 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       );
       const removeBtn = screen.getByTestId('sticky-note-remove-btn');
       expect(removeBtn).toBeInTheDocument();
-      expect(removeBtn.className).toContain('text-red-300');
+      expect(removeBtn.getAttribute('title')).toBe('Remove note');
+      expect(removeBtn.getAttribute('aria-label')).toBe('Remove note');
+      expect(removeBtn.className).toContain('text-zinc-500');
+      expect(removeBtn.className).toContain('hover:text-red-400');
+      expect(removeBtn.className).toContain('hover:bg-zinc-800/80');
+      expect(removeBtn.className).not.toContain('text-red-300');
+      expect(removeBtn.className).not.toContain('border-zinc-700');
       const saveExistingBtn = screen.getByTestId('sticky-note-save-btn') as HTMLButtonElement;
       expect(saveExistingBtn.disabled).toBe(true);
       fireEvent.change(screen.getByTestId('sticky-note-textarea'), { target: { value: '   ' } });
@@ -655,6 +661,27 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
         const beforeUnmountStops = stopCalls.length;
         r4.unmount();
         expect(stopCalls.length).toBeGreaterThan(beforeUnmountStops);
+
+        // 3. Far-left Trash2 remove icon yields cleanly to Listening... during dictation and reappears on stop
+        onClose.mockClear();
+        const rYield = render(
+          <StickyNotePopover
+            anchorRef={anchorRef}
+            isOpen={true}
+            onClose={onClose}
+            entityName="SPACED"
+            note="Existing note"
+            isReadOnly={false}
+            onSave={onSave}
+          />
+        );
+        expect(screen.getByTestId('sticky-note-remove-btn')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Start dictation'));
+        expect(screen.getByText('Listening...')).toBeInTheDocument();
+        expect(screen.queryByTestId('sticky-note-remove-btn')).toBeNull();
+        fireEvent.click(screen.getByLabelText('Stop dictation'));
+        expect(screen.getByTestId('sticky-note-remove-btn')).toBeInTheDocument();
+        rYield.unmount();
       } finally {
         (window as any).SpeechRecognition = prevSR;
         anchorEl.remove();
@@ -848,6 +875,23 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       expect(stickyMockLine).toContain('bg-zinc-800 border border-zinc-700');
       expect(stickyMockLine).not.toContain('bg-primary/10');
       expect(stickyMockLine).not.toContain('border-primary/40');
+
+      const composerSrc = readRepoFile('components/ui/PersonalNoteComposer.tsx');
+      expect(composerSrc).toContain('block w-full');
+      expect(composerSrc).toContain('pb-12');
+      expect(composerSrc).toContain('absolute right-2.5 bottom-2.5');
+      expect(composerSrc).toContain('absolute right-2.5 top-2.5');
+      expect(composerSrc).toContain('Trash2');
+
+      const stickySrc = readRepoFile('components/ui/StickyNotePopover.tsx');
+      expect(stickySrc).toContain('onRemove=');
+      expect(stickySrc).not.toContain('!text-red-300');
+
+      const detailsSrc = readRepoFile('components/DetailsPanel.tsx');
+      const introFormSlice =
+        detailsSrc.split('data-testid={`zine-intro-form-${sectionKey}`}')[1]?.split('</form>')[0] || '';
+      expect(introFormSlice).toContain('removeTestId={`zine-intro-remove-${sectionKey}`}');
+      expect(introFormSlice).not.toContain('hover:!border-red-500/60');
     });
   });
 });
