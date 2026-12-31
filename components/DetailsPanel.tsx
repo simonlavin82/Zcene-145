@@ -34,7 +34,8 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, StickyNotePopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
+import { normalizeEntityNoteKey, normalizeEntityNoteText } from '../shared/entityNotes';
 import { resolveMarkerInkToken } from '../shared/markerInkTokens';
 import {
     evaluateOriginMarkerMatch,
@@ -770,6 +771,11 @@ interface NodeDetailsCardProps {
         canonicalId: string,
         selection: { imageUrl: string; heroItunesCollectionId: number } | null
     ) => void;
+    entityNote?: string;
+    isStickyNoteOpen?: boolean;
+    onToggleStickyNote?: () => void;
+    onCloseStickyNote?: () => void;
+    onSaveEntityNote?: (text: string | null) => void;
     pendingZineSectionAnchor?: { sceneKey: string; timestamp: number } | null;
     onClearPendingZineSectionAnchor?: () => void;
 }
@@ -926,10 +932,15 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     selectedGravityRootId, onSelectGravityRootByArtist,
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
-    isEditingZine = false, zineSpotlightMarkerId = null, boardSharedMembersIndex: propSharedMembersIndex, onSwapArtistArtwork
+    isEditingZine = false, zineSpotlightMarkerId = null, boardSharedMembersIndex: propSharedMembersIndex, onSwapArtistArtwork,
+    entityNote = '', isStickyNoteOpen = false, onToggleStickyNote, onCloseStickyNote, onSaveEntityNote
 }) => {
     const [soloMarkerId, setSoloMarkerId] = useState<string | null>(null);
     const [inkPopoverState, setInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
+    const stickyNoteBtnRef = useRef<HTMLButtonElement | null>(null);
+    const cleanEntityNote = normalizeEntityNoteText(entityNote) || '';
+    const hasEntityNote = cleanEntityNote.length > 0;
+    const nodeCanonicalKey = stripSceneNamespace(node.canonicalId || node.id);
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
             onAuthRequest?.();
@@ -1152,6 +1163,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
     const handleCardMarkerInkActivate = useCallback(
         (payload: MarkerInkActivatePayload) => {
+            onCloseStickyNote?.();
             if (payload.markers.length === 1) {
                 const targetId = payload.markers[0].id;
                 if (soloMarkerId === targetId) {
@@ -1167,7 +1179,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 prev && prev.anchorEl === payload.anchorEl ? null : payload
             );
         },
-        [soloMarkerId]
+        [soloMarkerId, onCloseStickyNote]
     );
 
     const handleCardSelectMarker = useCallback((markerId: string) => {
@@ -1777,6 +1789,14 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     }, [node.id, canOpenSlotPicker]);
 
     useEffect(() => {
+        if (isStickyNoteOpen) {
+            setInkPopoverState(null);
+            setIsPinPopoverOpen(false);
+            setIsArtworkSwitcherOpen(false);
+        }
+    }, [isStickyNoteOpen]);
+
+    useEffect(() => {
         const shouldScroll =
             isFullScreenMode &&
             isPinned &&
@@ -1924,6 +1944,42 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
                 </button>
             )}
+            {(isArtistNode || isLabelNode) && (!isGuest || hasEntityNote) && (
+                <>
+                    <button
+                        ref={stickyNoteBtnRef}
+                        type="button"
+                        data-testid="card-sticky-note-btn"
+                        data-has-note={hasEntityNote ? 'true' : 'false'}
+                        aria-haspopup="dialog"
+                        aria-expanded={Boolean(isStickyNoteOpen)}
+                        aria-label={isGuest ? 'View note' : hasEntityNote ? 'Edit note' : 'Add note'}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleStickyNote?.();
+                        }}
+                        className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none cursor-pointer ${
+                            hasEntityNote
+                                ? 'border-primary/40 text-primary bg-primary/10 hover:border-primary/70 hover:bg-primary/15'
+                                : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
+                        }`}
+                        title={isGuest ? 'View note' : hasEntityNote ? 'Edit note' : 'Add note'}
+                    >
+                        <span className="material-symbols-outlined !text-[18px]">sticky_note_2</span>
+                    </button>
+                    <StickyNotePopover
+                        anchorRef={stickyNoteBtnRef}
+                        isOpen={Boolean(isStickyNoteOpen)}
+                        onClose={() => onCloseStickyNote?.()}
+                        entityName={getArtistDisplayName(details, node)}
+                        note={cleanEntityNote}
+                        isReadOnly={isGuest}
+                        isSignedIn={Boolean(user)}
+                        onSave={(nextText) => onSaveEntityNote?.(nextText)}
+                        onRequestSaveClone={onAuthRequest}
+                    />
+                </>
+            )}
 
             <button
                 ref={pinBtnRef}
@@ -1932,6 +1988,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 aria-haspopup={canOpenSlotPicker ? 'dialog' : undefined}
                 aria-expanded={canOpenSlotPicker ? isPinPopoverOpen : undefined}
                 onClick={(e) => {
+                    onCloseStickyNote?.();
                     if (canOpenSlotPicker) {
                         e.stopPropagation();
                         setIsPinPopoverOpen((prev) => !prev);
@@ -2216,6 +2273,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 onKeyDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                     e.stopPropagation();
+                    onCloseStickyNote?.();
                     setIsArtworkSwitcherOpen((prev) => !prev);
                 }}
                 className={`absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-md bg-zinc-950/80 border border-white/15 backdrop-blur-sm text-zinc-200 hover:text-white hover:bg-zinc-900 hover:border-primary/60 flex items-center justify-center transition-opacity duration-150 cursor-pointer touch-manipulation print:hidden ${
@@ -2958,10 +3016,25 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         </MarkerAnnotationSurface>
                                     );
 
+                                const stickyNotePrintCallout = cleanEntityNote ? (
+                                    <aside
+                                        data-testid={`card-sticky-note-print-${nodeCanonicalKey}`}
+                                        className="hidden print:block zine-print-keep zine-print-sticky-note mb-3 pl-3 py-1 border-l-2 border-[#ca8a04]"
+                                    >
+                                        <p className="text-[8.5pt] font-mono uppercase tracking-[0.18em] text-zinc-600 mb-0.5">
+                                            Note
+                                        </p>
+                                        <p className="font-sans text-[10pt] leading-snug text-zinc-900 whitespace-pre-line break-words">
+                                            {cleanEntityNote}
+                                        </p>
+                                    </aside>
+                                ) : null;
+
                                 if (isArtistNode) {
                                     return renderMarkerScope(
                                 <>
                                 {quoteBlock}
+                                {stickyNotePrintCallout}
                                 <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
                                     <div className="min-w-0 overflow-visible">
@@ -3036,6 +3109,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 return renderMarkerScope(
                                 <>
                                 {quoteBlock}
+                                {stickyNotePrintCallout}
                                 <div className="grid grid-cols-3 gap-x-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked) */}
                                     <div className="min-w-0 overflow-visible">
@@ -5673,6 +5747,8 @@ interface DetailsPanelProps {
     onCollapsedStepNode?: (node: Node) => void;
     gravityRootOverrides?: Record<string, string>;
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
+    entityNotes?: Record<string, string>;
+    onSaveEntityNote?: (nodeId: string, text: string | null) => void;
     onSwapArtistArtwork?: (
         nodeId: string,
         canonicalId: string,
@@ -5866,6 +5942,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
     isPassiveSelection = false, onCollapsedStepNode,
     gravityRootOverrides, onSelectGravityRootOverride, onSwapArtistArtwork,
+    entityNotes, onSaveEntityNote,
     pendingZineSectionAnchor, onClearPendingZineSectionAnchor
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
@@ -5902,6 +5979,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
     const [zineSoloMarkerId, setZineSoloMarkerId] = useState<string | null>(null);
     const [zineInkPopoverState, setZineInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
+    const [activeStickyNoteNodeId, setActiveStickyNoteNodeId] = useState<string | null>(null);
     const zineViewportTier = useZineViewportTier(isSmallScreen);
 
     const activeUserMarkers = useMemo(
@@ -5916,6 +5994,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             setZineSoloMarkerId(null);
             setZineInkPopoverState(null);
         }
+        setActiveStickyNoteNodeId(null);
     }, [isMagazineViewOpen]);
 
     useEffect(() => {
@@ -5941,8 +6020,16 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         setZineSoloMarkerId((prev) => (prev === markerId ? null : markerId));
     }, []);
 
+    const handleToggleStickyNoteForNode = useCallback((noteKey: string) => {
+        const normalizedKey = normalizeEntityNoteKey(noteKey);
+        if (!normalizedKey) return;
+        setZineInkPopoverState(null);
+        setActiveStickyNoteNodeId((prev) => (prev === normalizedKey ? null : normalizedKey));
+    }, []);
+
     const handleZineMarkerInkActivate = useCallback(
         (payload: MarkerInkActivatePayload) => {
+            setActiveStickyNoteNodeId(null);
             if (payload.markers.length === 1) {
                 const targetId = payload.markers[0].id;
                 if (zineSoloMarkerId === targetId) {
@@ -6208,6 +6295,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         setMagazineSortBy('default');
         setIsViewMenuOpen(false);
         setLocalGravityRootOverrides({});
+        setActiveStickyNoteNodeId(null);
     }, [zineBoardResetKey]);
 
     useEffect(() => {
@@ -6644,6 +6732,12 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     }, [isEditingZine, isMagazineViewOpen]);
 
     const selectedNodeRawId = selectedNode?.id ?? null;
+
+    useEffect(() => {
+        if (!isMagazineViewOpen) {
+            setActiveStickyNoteNodeId(null);
+        }
+    }, [selectedNodeRawId, isMagazineViewOpen]);
     const selectedNodeCanonRaw = selectedNode ? stripSceneNamespace(selectedNode.canonicalId || selectedNode.id) : null;
     const selectedNodeCanonId = selectedNodeCanonRaw ? selectedNodeCanonRaw.toLowerCase() : null;
 
@@ -7210,12 +7304,14 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             const query = magazineSearchQuery.toLowerCase().trim();
             result = result.filter(node => {
                 const details = detailsCache.get(node.id) || detailsCache.get(node.id.toLowerCase()) || detailsCache.get(normalizeArtistId(node.id));
+                const noteText = entityNotes?.[normalizeEntityNoteKey(node.canonicalId || node.id)] || '';
                 return (
                     getArtistDisplayName(details, node).toLowerCase().includes(query) ||
                     details?.details?.genre?.toLowerCase().includes(query) ||
                     (details?.details?.style || (details as any)?.style || '').toLowerCase().includes(query) ||
                     details?.details?.origin?.toLowerCase().includes(query) ||
-                    details?.summary?.toLowerCase().includes(query)
+                    details?.summary?.toLowerCase().includes(query) ||
+                    noteText.toLowerCase().includes(query)
                 );
             });
         }
@@ -7312,7 +7408,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         });
 
         return result;
-    }, [activeNodes, isMagazineViewOpen, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, isZineTypeFiltered, zineTypeFilter, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes, zineGravityByNodeId]);
+    }, [activeNodes, isMagazineViewOpen, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, isZineTypeFiltered, zineTypeFilter, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes, zineGravityByNodeId, entityNotes]);
 
     useEffect(() => {
         if (!trackRef.current || !activeDotRef.current) return;
@@ -9861,6 +9957,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         );
                                         const pinSequenceIndex = pinnedArray.findIndex((id: any) => typeof id === 'string' && id.toLowerCase() === node.id.toLowerCase());
                                         const pinSequence = pinSequenceIndex !== -1 ? pinSequenceIndex + 1 : undefined;
+                                        const cardNoteKey = normalizeEntityNoteKey(nodeCanonId);
+                                        const cardEntityNote = entityNotes?.[cardNoteKey] || '';
 
                                         return (
                                             <div
@@ -9935,6 +10033,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     zineSpotlightMarkerId={isMagazineViewOpen ? effectiveZineSpotlightMarkerId : null}
                                                     boardSharedMembersIndex={boardSharedMembersIndex}
                                                     onSwapArtistArtwork={onSwapArtistArtwork}
+                                                    entityNote={cardEntityNote}
+                                                    isStickyNoteOpen={activeStickyNoteNodeId === cardNoteKey}
+                                                    onToggleStickyNote={() => handleToggleStickyNoteForNode(cardNoteKey)}
+                                                    onCloseStickyNote={() => setActiveStickyNoteNodeId((prev) => (prev === cardNoteKey ? null : prev))}
+                                                    onSaveEntityNote={(nextText) => onSaveEntityNote?.(cardNoteKey, nextText)}
                                                 />
                                             </div>
                                         );

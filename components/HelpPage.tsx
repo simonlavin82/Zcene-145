@@ -276,6 +276,9 @@ const DeepCutMock = () => (
                 <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-primary" title="Add to Markers">
                     <span className="material-symbols-outlined !text-[15px]">stylus_highlighter</span>
                 </span>
+                <span className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/40 flex items-center justify-center text-primary" title="Edit note">
+                    <span className="material-symbols-outlined !text-[15px]">sticky_note_2</span>
+                </span>
                 <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300" title="Pin card">
                     <Pin size={13} />
                 </span>
@@ -872,6 +875,15 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
+                                            <span className="material-symbols-outlined !text-lg text-primary">sticky_note_2</span>
+                                            Sticky Notes on Artists &amp; Labels
+                                        </h5>
+                                        <p className="text-sm text-zinc-400 leading-relaxed">
+                                            Tap the <strong>Sticky Note</strong> icon between Marker and Pin on any Artist or Label card to leave a short sleeve-note comment (up to 280 characters) directly from Deep Cuts or Zine View without entering Zine Edit mode. Notes stay completely independent from pinning, appear in warm yellow only on populated cards when sharing a link so friends can scan immediately, are searchable via <strong>Find in zine...</strong>, and unfold cleanly as a printed <strong>Note</strong> callout in Save as PDF exports.
+                                        </p>
+                                    </div>
+                                    <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                                        <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
                                             <span className="material-symbols-outlined !text-lg text-primary">stylus_highlighter</span>
                                             Markers, Shared Members &amp; Pin
                                         </h5>
@@ -1271,7 +1283,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Zine PDF Printing Tips
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Click <strong>Save as PDF</strong> inside Zine View and choose <strong>Save as PDF</strong> as your print destination. Zcene automatically formats an ink-friendly white editorial layout across multiple pages, including both your Zine essays and Deep Cuts profiles.
+                                    Click <strong>Save as PDF</strong> inside Zine View and choose <strong>Save as PDF</strong> as your print destination. Zcene automatically formats an ink-friendly white editorial layout across multiple pages, including your Zine essays, Deep Cuts profiles, and any populated Sticky Note callouts.
                                 </p>
                             </div>
                             <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">

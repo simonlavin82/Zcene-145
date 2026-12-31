@@ -44,6 +44,7 @@ import {
   ToolbarSearch,
   ZineViewMenu,
   PinSlotPopover,
+  StickyNotePopover,
   PersonalNoteComposer,
   type PersonalNoteComposerProps,
   type PersonalNoteComposerHandle,
@@ -108,6 +109,8 @@ export {
   type ZineViewMenuProps,
   PinSlotPopover,
   type PinSlotPopoverProps,
+  StickyNotePopover,
+  type StickyNotePopoverProps,
   PersonalNoteComposer,
   type PersonalNoteComposerProps,
   type PersonalNoteComposerHandle,
@@ -1243,6 +1246,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoMobileZineType, setDemoMobileZineType] = useState<ZineTypeFilter>('all');
     const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('default');
     const [demoPinSlot, setDemoPinSlot] = useState<number>(3);
+    const [demoStickyNote, setDemoStickyNote] = useState<string>('Saw them open for SPACED, unreal live energy.');
     const [demoPinRemoved, setDemoPinRemoved] = useState<boolean>(false);
 
     const demoZineScenes: ZineSceneOption[] = useMemo(
@@ -1756,6 +1760,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">edit</span>} name="Rename" pxSize="18px" description="Renames projects and scenes inline across the workspace and Crates." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<Plus size={18} strokeWidth={2.25} />} name="Add Note" pxSize="18px" description="Empty-state Zine Edit button pairing a single Plus icon with Add Note (no double note-plus glyph)." implementation="&lt;Plus size={18} /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">edit</span>} name="Edit Note" pxSize="18px" description="Saved-state Zine Edit button matching Edit Title (pencil + Edit Note) alongside Remove Note." implementation="!text-[14px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">sticky_note_2</span>} name="Deep Cut Sticky Note" pxSize="18px" description="Per-card sleeve note on Artist and Label cards, placed between Marker and Pin. Muted outline when empty (owner only), warm Zcene yellow when populated (visible on shared /z/:id views). Opens a portaled StickyNotePopover directly and unfolds as a light-editorial PDF Note callout." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">add_photo_alternate</span>} name="Add Editorial Image" pxSize="18px" description="Attaches a curated https:// editorial photo above a Zine text block." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<Pin size={18} />} name="Pin Deep Cut" pxSize="18px" description="Pins a Deep Cut card to the top of the workspace details stack." implementation="&lt;Pin size={18} /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">play_circle</span>} name="Audio Preview" pxSize="18px" description="Plays zero-token 30-second track previews lazily on tap via the singleton GlobalAudioController with 4-way live synchronization across Map Snippet thumbnails, Deep Cuts Hero artwork, matching Selected Works rows, and the unified Floating Audio Pill (z-[1060], print:hidden). Strict mutual exclusion pauses Zine narration with a resume bookmark; outbound YouTube/Bandcamp links pause playback with the pill open for resume; playback stops on clip end, dismiss, beforeprint, or Save as PDF." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -5380,6 +5385,57 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <p><strong className="text-zinc-200">Interaction Rules:</strong> Unpinned cards pin in 1 click. When exactly 1 card is pinned, clicking the badge unpins immediately. When 2+ cards are pinned, clicking the badge opens this <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">document.body</code>-portaled popover in both Deep Cuts and Zine View.</p>
                                                 <p><strong className="text-zinc-200">Tokens &amp; Safety:</strong> <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">rounded-xl bg-zinc-950/95 border-zinc-700/80 shadow-2xl z-[10050]</code>, adaptive <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">grid-cols-4</code> (2 to 8 pins) or <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">grid-cols-5</code> (9+ pins, <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">max-h-[200px]</code>), viewport-clamped with auto flip-up, closes on outside click, Escape, or scroll, and never dispatches <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">zcene:stop-audio</code>.</p>
                                             </div>
+                                        </div>
+                                        <div className="pt-6 border-t border-zinc-800/80 space-y-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Component: StickyNotePopover</span>
+                                                <div className="flex items-center gap-1">
+                                                    <span className="w-8 h-8 rounded-xl border border-zinc-800/80 text-zinc-400 flex items-center justify-center" title="Save to My Stack">
+                                                        <StackIcon className="!text-[18px]" />
+                                                    </span>
+                                                    <span className="w-8 h-8 rounded-xl border border-zinc-800/80 text-zinc-400 flex items-center justify-center" title="Add to Markers">
+                                                        <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
+                                                    </span>
+                                                    <span className="w-8 h-8 rounded-xl border border-primary/40 text-primary bg-primary/10 flex items-center justify-center" title="Edit note">
+                                                        <span className="material-symbols-outlined !text-[18px]">sticky_note_2</span>
+                                                    </span>
+                                                    <span className="relative w-8 h-8 rounded-xl border border-zinc-700/50 text-primary bg-zinc-900 flex items-center justify-center" title="Pin #1">
+                                                        <Pin className="w-[18px] h-[18px]" />
+                                                        <span className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 bg-zinc-900 border border-zinc-700 text-[9px] font-bold text-white rounded-full">1</span>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                                                <div className="space-y-2">
+                                                    <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Owner Edit Mode</p>
+                                                    <StickyNotePopover
+                                                        isOpen={true}
+                                                        onClose={() => {}}
+                                                        entityName="SPACED"
+                                                        note={demoStickyNote}
+                                                        isReadOnly={false}
+                                                        onSave={(next) => setDemoStickyNote(next || '')}
+                                                        inlinePreview={true}
+                                                        popoverTestId="design-system-sticky-note-owner"
+                                                    />
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Shared /z/:id Read-Only Mode</p>
+                                                    <StickyNotePopover
+                                                        isOpen={true}
+                                                        onClose={() => {}}
+                                                        entityName="SPACED"
+                                                        note={demoStickyNote || 'Flatspot has not missed once in 5 years.'}
+                                                        isReadOnly={true}
+                                                        isSignedIn={true}
+                                                        inlinePreview={true}
+                                                        popoverTestId="design-system-sticky-note-readonly"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <p className="text-xs text-zinc-400 leading-relaxed">
+                                                Order is strictly <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">[Stack] [Marker] [Sticky Note] [Pin]</code> on Artist cards (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">[Stack] [Sticky Note] [Pin]</code> on Labels). Stored decoupled from pinning under canonical entity IDs (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">280</code>-char plain-text cap, <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">200</code> notes/project). Clearing an existing note and saving removes it cleanly; dirty owner drafts resist scroll dismissal.
+                                            </p>
                                         </div>
                                     </div>
                                 </div>

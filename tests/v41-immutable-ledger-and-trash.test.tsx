@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('64 test suites (1459 unit/integration tests; backend subset: 18 suites, 387 tests)');
+      expect(runbookContent).toContain('65 test suites (1477 unit/integration tests; backend subset: 18 suites, 387 tests)');
+      expect(runbookContent).not.toContain('64 test suites (1459 unit/integration tests');
+      expect(runbookContent).not.toContain('1459 unit/integration tests');
       expect(runbookContent).not.toContain('62 test suites (1441 unit/integration tests');
       expect(runbookContent).not.toContain('1441 unit/integration tests');
       expect(runbookContent).not.toContain('backend subset: 18 suites, 386 tests');
@@ -1020,6 +1022,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).toContain('npx vitest run tests/v50_4-sprint1-security-lockdown.test.tsx');
       expect(runbookContent).toContain('cd functions && npx vitest run tests/elasticBridgePhaseB.test.ts');
       expect(runbookContent).toContain('npx vitest run tests/v50_7-elastic-bridge-phase-b.test.tsx');
+      expect(runbookContent).toContain('npx vitest run tests/v50_13-deep-cut-sticky-notes.test.tsx');
       expect(runbookContent).not.toContain('707 unit/integration tests');
       expect(runbookContent).not.toContain('684 unit/integration tests');
       expect(runbookContent).not.toContain('680 unit/integration tests');

@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 64 test suites (1459 unit/integration tests; backend subset: 18 suites, 387 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 65 test suites (1477 unit/integration tests; backend subset: 18 suites, 387 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (64 test files, 1459 offline deterministic tests)
+# Run entire full-stack regression test suite (65 test files, 1477 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (18 test files, 387 offline tests)
@@ -170,6 +170,9 @@ npx vitest run tests/v50_8-bookend-crate-artwork.test.tsx
 # Run V50.9 Organic On-Ink Markers, KEYWORDS Field & Native MEMBERS Shared-Member Discovery tests
 npx vitest run tests/v50_9-organic-markers-and-shared-members.test.tsx
 
+# Run V50.13 Deep Cut Sticky Notes tests
+npx vitest run tests/v50_13-deep-cut-sticky-notes.test.tsx
+
 # Run Sprint 1 Backend & Rules Lockdown tests (ALLOW_SIMULATED_TOPUP=false, TTS/JIT eligibility & caps, CORS/maxInstances, server.js XSS/SSRF/proxy hardening, DetailsPanel https link guard)
 cd functions && npx vitest run tests/sprint1SecurityLockdown.test.ts
 npx vitest run tests/v50_4-sprint1-security-lockdown.test.tsx
@@ -304,6 +307,9 @@ npx vitest --ui
 29. **Canonical \`City, Country\` Origin Standardization & Conditional 2+ Shared-City Promotion (\`v50.12\`, \`functions/tests/originCanonicalizationAndCityPromotion.test.ts\`, \`tests/v50_12-canonical-origin-and-city-promotion.test.tsx\`):**
     *   *Assertion (Shared Normalizer, GeoNames Verification, Pre-Flight, Cached Origin Self-Heal & Overarching Zine Parity):* Validates \`shared/originNormalization.ts\` (\`parseCanonicalOrigin\`, \`canonicalizeOriginString\`, \`buildCityOriginNodeId\`, \`formatCityCanvasLabel\` mapping \`gb -> UK\` and uppercase ISO-2 elsewhere, \`isCityOriginNode\`, \`CITY_ALIAS_MAP_BY_ISO\` metro/borough/exonym folding including \`Washington, D.C.\` comma guard, and \`NON_CITY_REGIONS_BY_ISO\` state/county/constituent-nation folding), \`originGeoVerifier.ts\` preserving raw GeoNames verification before canonical formatting, \`validateSeedOriginBackend\` / \`validateSeedOriginCallable\` canonicalization, \`canonicalizeCachedProfileOrigin\` + \`computeStep6OriginSelfHealPatch\` self-healing legacy cached label and artist \`details.origin\` values on cache hits and persisting updates (both object and legacy stringified \`detailsCache\`), and \`generateOverarchingZineBackend\` passing canonical \`origin\` on \`validEntities\` without map-UI promoted-city flags.
     *   *Assertion (Option 1 Conditional 2+ City Promotion, Metadata Lens Isolation, Discovery Filters, Markers & Gravity Invariance):* Validates \`applyConditionalCityOriginPromotion\` inside \`buildCompositeCanvasGraph\` (single-scene and cross-scene 2+ unique canonical artists promoting \`origin-city-{iso}-{slug}\` with compact \`City, CC\` canvas labels and full \`City, Country\` hover tooltips, Option 1 Country-edge replacement, degree-0 Country pruning, duplicate-artist anti-inflation, \`boston-us\` band collision protection, \`Athens, US\` vs \`Athens, GR\` homonym isolation, \`canonicalizeAndPruneSceneGraph\` + \`normalizeGraphData\` preservation, Coordinate Memory stability, and duplicate-dimming cascade), \`getMetadataMatchKey\` separation (\`city:us:new-york\` vs \`us\`), ISO-canonical client Discovery Filters across \`App.tsx\`, \`DetailsPanel.tsx\` \`parseCanonicalOrigin\` Add-to-Markers extraction, \`shared/markerAnnotation.ts\` metro-alias parity (preserving constituent-nation specificity guards), and 100% Gravity \`computeLineageProximity\` invariance.
+
+30. **Deep Cut Sticky Notes (\`v50.13\`, \`tests/v50_13-deep-cut-sticky-notes.test.tsx\`):**
+    *   *Assertion (Pure Helpers, Toolbar Order, Popover UX, Mutual Exclusion, Sharing/Rules/Audio Isolation & PDF Print):* Validates \`shared/entityNotes.ts\` (\`INPUT_LIMITS.ENTITY_NOTE = 280\`, \`MAX_ENTITY_NOTES_PER_PROJECT = 200\`, canonical namespace-stripped keys, plain-text control-char sanitization, \`pruneEntityNotes\`, and \`computeAutosaveDocSnapshot\` sensitivity), \`[Stack] [Marker] [Sticky Note] [Pin]\` Artist / \`[Stack] [Sticky Note] [Pin]\` Label toolbar order and owner/guest visual states, \`StickyNotePopover\` (portaled \`z-[10050]\`, empty-save-removes UX, dirty-draft scroll resilience, \`Cmd/Ctrl+Enter\`, \`Escape\`, and 0-write \`/z/:id\` read-only nudge), mutual exclusion across Zine cards, \`MarkerInkPopover\`, and \`PinSlotPopover\`, pin decoupling and \`Find in zine...\` search matching, \`PUBLIC_SHARED_ZCENE_ALLOWLIST\` + Dashboard \`projects\` snapshot mapper + \`firestore.rules\` (\`keys().size() <= 55\`, \`entityNotes is map && size() <= 200\`), Cloud Function and \`Chirp 3: HD\` audio isolation, and \`hidden print:block zine-print-keep zine-print-sticky-note\` PDF callouts.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 

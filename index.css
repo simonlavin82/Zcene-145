@@ -489,6 +489,13 @@
       print-color-adjust: exact !important;
     }
 
+    .zine-print-root .zine-print-sticky-note {
+      color: #18181b !important;
+      border-left-color: #ca8a04 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
     .zine-print-root [data-testid^="zine-image-credit-"] {
       color: #71717a !important;
       font-size: 7.5pt !important;

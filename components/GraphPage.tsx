@@ -182,6 +182,8 @@ interface GraphPageProps {
   curationCompleteFocusSignal?: { sceneId: string; timestamp: number };
   gravityRootOverrides?: Record<string, string>;
   onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
+  entityNotes?: Record<string, string>;
+  onSaveEntityNote?: (nodeId: string, text: string | null) => void;
   onSwapArtistArtwork?: (
     nodeId: string,
     canonicalId: string,
@@ -1403,6 +1405,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
   curationCompleteFocusSignal,
   gravityRootOverrides,
   onSelectGravityRootOverride,
+  entityNotes,
+  onSaveEntityNote,
   onSwapArtistArtwork,
 }) => {
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(() => {
@@ -4830,6 +4834,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
           onCollapsedStepNode={handleCollapsedStepNode}
           gravityRootOverrides={gravityRootOverrides}
           onSelectGravityRootOverride={onSelectGravityRootOverride}
+          entityNotes={entityNotes}
+          onSaveEntityNote={onSaveEntityNote}
           pendingZineSectionAnchor={pendingZineSectionAnchor}
           onClearPendingZineSectionAnchor={() => setPendingZineSectionAnchor(null)}
       />

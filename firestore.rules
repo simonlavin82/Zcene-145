@@ -82,7 +82,7 @@ service cloud.firestore {
 
     function isValidProject(data) {
       return data.keys().hasAll(['name', 'seedArtists']) &&
-             data.keys().size() <= 50 &&
+             data.keys().size() <= 55 &&
              data.name is string && data.name.size() <= 512 &&
              data.seedArtists is string && data.seedArtists.size() <= 10000 &&
              // LEGACY full-blob fields (optional for backward compat)
@@ -109,7 +109,8 @@ service cloud.firestore {
              (!('generationType' in data) || (data.generationType == null || data.generationType is string)) &&
              (!('apiUsage' in data) || (data.apiUsage == null || data.apiUsage is map)) &&
              (!('deepWebApiUsage' in data) || (data.deepWebApiUsage == null || data.deepWebApiUsage is map)) &&
-             (!('tokensSpent' in data) || (data.tokensSpent == null || (data.tokensSpent is int && data.tokensSpent >= 0)));
+             (!('tokensSpent' in data) || (data.tokensSpent == null || (data.tokensSpent is int && data.tokensSpent >= 0))) &&
+             (!('entityNotes' in data) || data.entityNotes == null || (data.entityNotes is map && data.entityNotes.size() <= 200));
     }
 
     function isValidStackItem(data) {
@@ -142,7 +143,8 @@ service cloud.firestore {
              // NEW lightweight reference fields (optional)
              (!('cacheKey' in data) || (data.cacheKey is string && data.cacheKey.size() <= 512)) &&
              (!('canvasLayout' in data) || (data.canvasLayout is string)) &&
-             (!('anchorResolution' in data) || (data.anchorResolution == null || data.anchorResolution is string));
+             (!('anchorResolution' in data) || (data.anchorResolution == null || data.anchorResolution is string)) &&
+             (!('entityNotes' in data) || data.entityNotes == null || (data.entityNotes is map && data.entityNotes.size() <= 200));
     }
 
     // --- Core Rules ---

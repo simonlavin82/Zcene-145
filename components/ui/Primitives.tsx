@@ -17,6 +17,8 @@ export type {
 } from './ZineViewMenu';
 export { PinSlotPopover } from './PinSlotPopover';
 export type { PinSlotPopoverProps } from './PinSlotPopover';
+export { StickyNotePopover } from './StickyNotePopover';
+export type { StickyNotePopoverProps } from './StickyNotePopover';
 export { PersonalNoteComposer } from './PersonalNoteComposer';
 export type {
   PersonalNoteComposerProps,
