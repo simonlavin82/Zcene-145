@@ -903,8 +903,8 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
         const s2Node = composite.nodes.find((n) => n.id === 'scene-2::jimmy-eat-world-us');
         (0, vitest_1.expect)(s1Node?.fx).toBe(950);
         (0, vitest_1.expect)(s1Node?.fy).toBe(1000);
-        (0, vitest_1.expect)(s2Node?.x).toBeGreaterThan(1750);
-        (0, vitest_1.expect)(s2Node?.x).toBeLessThan(2150);
+        (0, vitest_1.expect)(s2Node?.x).toBeGreaterThan(1900);
+        (0, vitest_1.expect)(s2Node?.x).toBeLessThan(2500);
         (0, vitest_1.expect)((0, multiSceneUtils_1.computeDeduplicatedActiveNodes)([scene1, scene2])).toEqual([
             'sense-field-us',
             'reason-to-believe-us',
@@ -1521,7 +1521,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(links.find((l) => l.target === 'nu-metal' && l.source === 'korn-us')?.weight).toBe(0.8);
             (0, vitest_1.expect)(links.find((l) => l.target === 'epic')?.weight).toBe(0.7);
         });
-        (0, vitest_1.it)('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 70px vertical root clearance, and strict ±480px territory containment', () => {
+        (0, vitest_1.it)('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 78px vertical root clearance, and strict ±520px territory containment', () => {
             const scene1 = {
                 ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'The Jealous Sound::Hey Mercedes'),
                 seedIds: ['the-jealous-sound-us', 'hey-mercedes-us'],
@@ -1569,7 +1569,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
                 const isSeed = Boolean(n.isSeed || n.isSceneSeed);
                 const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-                return { hx: Math.max(r, textWidth / 2) + 10 + (isSeed ? 6 : 0), hy: 30 + (isSeed ? 10 : 0) };
+                return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 + (isSeed ? 12 : 0) };
             };
             (0, vitest_1.expect)(getBox(root1).hx + getBox(root2).hx - Math.abs(root2.x - root1.x)).toBeLessThanOrEqual(0);
             const scene1Nodes = composite.nodes.filter((n) => n.sceneIndex === 0);
@@ -1579,14 +1579,14 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 for (const root of [root1, root2]) {
                     const rBox = getBox(root);
                     if (Math.abs(peer.x - root.x) < rBox.hx + pBox.hx - 0.5) {
-                        (0, vitest_1.expect)(Math.abs(peer.y - root.y)).toBeGreaterThanOrEqual(69.5);
+                        (0, vitest_1.expect)(Math.abs(peer.y - root.y)).toBeGreaterThanOrEqual(77.5);
                     }
                 }
             }
             for (const n of scene1Nodes)
-                (0, vitest_1.expect)(Math.abs(n.x - 1000)).toBeLessThanOrEqual(480);
+                (0, vitest_1.expect)(Math.abs(n.x - 1000)).toBeLessThanOrEqual(520);
             for (const n of scene2Nodes)
-                (0, vitest_1.expect)(Math.abs(n.x - 2050)).toBeLessThanOrEqual(480);
+                (0, vitest_1.expect)(Math.abs(n.x - 2200)).toBeLessThanOrEqual(520);
         });
         (0, vitest_1.it)('V45.22: backend buildCompositeCanvasGraph does not promote unsettled (fx: null, fy: null) savedLayout entries into hard pins', () => {
             const dualScene = {
@@ -1953,7 +1953,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             },
             synthesisRationale: `${curatedSceneName} overview.`,
             artistSnippets: {},
-            centerOffset: { x: 1000 + sceneIndex * 1050, y: 1000 },
+            centerOffset: { x: 1000 + sceneIndex * 1200, y: 1000 },
             status: 'ready',
             pathway: seedIds.length > 1 ? 'complex_generation' : 'root_generation',
             updatedAt: 1796760918826 + sceneIndex,
@@ -1979,7 +1979,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                     graphData: { nodes: [], links: [] },
                     synthesisRationale: '',
                     artistSnippets: {},
-                    centerOffset: { x: 4150, y: 1000 },
+                    centerOffset: { x: 4600, y: 1000 },
                     status: 'idle',
                     updatedAt: 1796936568014,
                 },
@@ -1998,7 +1998,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                     graphData: { nodes: [], links: [] },
                     synthesisRationale: '',
                     artistSnippets: {},
-                    centerOffset: { x: 5200, y: 1000 },
+                    centerOffset: { x: 5800, y: 1000 },
                     status: 'curating',
                     updatedAt: 1796936562430,
                 },
@@ -2042,12 +2042,12 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(scene4.customName).toBe('Bridge Scene 2');
             (0, vitest_1.expect)(scene4.seedArtists).toBe('Jean-Michel Jarre::KETTAMA');
             (0, vitest_1.expect)(scene4.status).toBe('idle');
-            (0, vitest_1.expect)(scene4.centerOffset?.x).toBe(4150);
+            (0, vitest_1.expect)(scene4.centerOffset?.x).toBe(4600);
             const scene5 = mergedScenes.find((s) => (s.sceneId || s.id) === 'scene-5');
             (0, vitest_1.expect)(scene5.sceneIndex).toBe(4);
             (0, vitest_1.expect)(scene5.seedArtists).toBe('KETTAMA');
             (0, vitest_1.expect)(scene5.status).toBe('curating');
-            (0, vitest_1.expect)(scene5.centerOffset?.x).toBe(5200);
+            (0, vitest_1.expect)(scene5.centerOffset?.x).toBe(5800);
         });
         (0, vitest_1.it)('(b) falls back to core uncurated scene-5 instead of bridge scene-4 when requested targetSceneId is already ready', () => {
             const parsedScenes = (0, multiSceneUtils_1.parseProjectScenes)([
