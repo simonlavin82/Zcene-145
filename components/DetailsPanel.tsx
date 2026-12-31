@@ -4605,16 +4605,6 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                             <span className="material-symbols-outlined !text-[14px]">edit</span>
                             <span>Edit Note</span>
                         </Button>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            data-testid={`zine-intro-remove-${sectionKey}`}
-                            onClick={() => onSaveIntro(null)}
-                            className="!text-red-300 hover:!text-red-200"
-                        >
-                            Remove Note
-                        </Button>
                     </div>
                 </div>
             </aside>

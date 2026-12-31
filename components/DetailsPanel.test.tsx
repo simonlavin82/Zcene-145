@@ -2218,7 +2218,7 @@ describe('DetailsPanel', () => {
             expect(screen.queryByTestId('zine-intro-edit-overarching')).not.toBeInTheDocument();
             expect(screen.queryByTestId('zine-intro-remove-overarching')).not.toBeInTheDocument();
 
-            // Re-enter owner Edit Mode and click Remove Note
+            // Re-enter owner Edit Mode: no standalone Remove Note link; open Edit Note and use far-left trash icon
             rerender(
                 <DetailsPanel
                     {...baseProps({
@@ -2229,6 +2229,8 @@ describe('DetailsPanel', () => {
                 />
             );
             fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+            expect(screen.queryByTestId('zine-intro-remove-overarching')).not.toBeInTheDocument();
+            fireEvent.click(screen.getByTestId('zine-intro-edit-overarching'));
             fireEvent.click(screen.getByTestId('zine-intro-remove-overarching'));
             expect(onUpdateZineIntro).toHaveBeenCalledWith('overarching', null);
         });

@@ -449,10 +449,11 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       );
       expect(screen.getByTestId('zine-intro-note-scene-1').className).toContain('border-b-[3px]');
       expect(screen.getByTestId('zine-intro-edit-scene-1')).toBeInTheDocument();
-      expect(screen.getByTestId('zine-intro-remove-scene-1')).toBeInTheDocument();
+      expect(screen.queryByTestId('zine-intro-remove-scene-1')).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('zine-intro-edit-scene-1'));
       const form = screen.getByTestId('zine-intro-form-scene-1');
+      expect(screen.getByTestId('zine-intro-remove-scene-1')).toBeInTheDocument();
       expect(form.textContent).toContain('Personal Note');
       expect((screen.getByTestId('zine-intro-input-scene-1') as HTMLTextAreaElement).placeholder).toBe(
         'A memory, a gig, or a quick intro for your Zine...'

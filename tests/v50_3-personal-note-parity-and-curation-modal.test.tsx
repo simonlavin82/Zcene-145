@@ -223,19 +223,26 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
       expect(addBtn.textContent).not.toContain('edit_note');
       expect(addBtn.querySelector('svg')).not.toBeNull();
 
+      const onSaveIntro = vi.fn();
       rerender(
         <ZineIntroNote
           sectionKey="overarching"
           intro="Saved note copy."
           isEditingZine={true}
-          onSaveIntro={vi.fn()}
+          onSaveIntro={onSaveIntro}
         />
       );
 
       const editBtn = screen.getByTestId('zine-intro-edit-overarching');
       expect(editBtn).toHaveTextContent('edit');
       expect(editBtn).toHaveTextContent('Edit Note');
-      expect(screen.getByTestId('zine-intro-remove-overarching')).toHaveTextContent('Remove Note');
+      expect(screen.queryByTestId('zine-intro-remove-overarching')).not.toBeInTheDocument();
+
+      fireEvent.click(editBtn);
+      const removeBtn = screen.getByTestId('zine-intro-remove-overarching');
+      expect(removeBtn).toHaveAttribute('aria-label', 'Remove note');
+      fireEvent.click(removeBtn);
+      expect(onSaveIntro).toHaveBeenCalledWith(null);
     });
 
     it('enforces 0/600 clamp, clear (×) resetting committed + interim text, and flushAndStop dictation', () => {
