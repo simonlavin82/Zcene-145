@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V50.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 65 test suites (1480 unit/integration tests; backend subset: 18 suites, 387 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 65 test suites (1485 unit/integration tests; backend subset: 18 suites, 387 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (65 test files, 1480 offline deterministic tests)
+# Run entire full-stack regression test suite (65 test files, 1485 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (18 test files, 387 offline tests)
@@ -310,6 +310,10 @@ npx vitest --ui
 
 30. **Deep Cut Sticky Notes (\`v50.13\`, \`tests/v50_13-deep-cut-sticky-notes.test.tsx\`):**
     *   *Assertion (Pure Helpers, Bordered Variant Toolbar Order, PersonalNoteComposer Popover UX, Dictation Portal Safety, Mutual Exclusion, Sharing/Rules/Audio Isolation & PDF Print):* Validates \`shared/entityNotes.ts\` (\`INPUT_LIMITS.ENTITY_NOTE = 280\`, \`MAX_ENTITY_NOTES_PER_PROJECT = 200\`, canonical namespace-stripped keys, plain-text control-char sanitization, \`pruneEntityNotes\`, and \`computeAutosaveDocSnapshot\` sensitivity), \`[Stack] [Marker] [Sticky Note] [Pin]\` Artist / \`[Stack] [Sticky Note] [Pin]\` Label toolbar order and Bordered Variant Selected Toggle Status (\`border-zinc-700/50 text-primary bg-zinc-900\`), \`StickyNotePopover\` unified onto \`PersonalNoteComposer\` (\`variant="compact"\`, slim headers, \`block\` textarea \`pb-12\` + \`right-2.5 bottom-2.5\` stop-button inset parity, far-left borderless \`Trash2\` icon yielding cleanly to \`Listening...\` while recording and keeping strictly \`Cancel\` and \`Save\` on the right, \`flex-wrap\` footer, continuous voice dictation with detached-target guard + \`flushAndStop\`/\`stopDiscard\` cleanup, empty-save-removes UX, dirty-draft/listening scroll resilience, \`Cmd/Ctrl+Enter\`, \`Escape\`, and 0-write \`/z/:id\` read-only nudge), Design System \`#note-composer\` parity, mutual exclusion across Zine cards, \`MarkerInkPopover\`, and \`PinSlotPopover\`, pin decoupling and \`Find in zine...\` search matching, \`PUBLIC_SHARED_ZCENE_ALLOWLIST\` + Dashboard \`projects\` snapshot mapper + \`firestore.rules\` (\`keys().size() <= 55\`, \`entityNotes is map && size() <= 200\`), Cloud Function and \`Chirp 3: HD\` audio isolation, and \`zine-print-card-header-with-note\` + top-right rounded \`hidden print:block zine-print-keep zine-print-sticky-note\` warm-yellow PDF boxes (\`#fefce8\`, \`1px solid #ca8a04\`, \`max-width: 72mm\`).
+
+31. **1200px Multi-Scene Stride, Step-1 D3 Dense-Core Spacing & Zoom-Adaptive Atlas Scene Labels (\`tests/v49-gravity-and-markers.test.tsx\`, \`src/test/v43-multi-scene-board.test.ts\`, \`src/test/v45_7-stateful-pub-demo-journeys.test.tsx\`, \`functions/src/__tests__/v43MultiScenePipeline.test.ts\`):**
+    *   *Assertion (1200px Stride, 160px Gutter, Step-1 D3 Physics & Mirror Parity):* Validates \`SCENE_HORIZONTAL_STRIDE === 1200\`, \`SCENE_TERRITORY_MAX_DX === 520\` (\`160px\` inter-scene gutter \`> 2 * 64px\` max label half-width), Step-1 physics profile (\`spacingMultiplier 1.18->1.38\` single / \`1.38\` multi, \`globalGravityStrength 0.030->0.024\` single / \`0.024\` multi, \`seedStrength 0.12\` multi / \`0.4\` single), charges (\`-960 / -620 / -140 / -150,-140,-130\`), collision (\`minRadius 50 / 28\`, \`+20px\` pad), AABB (\`padX=16, padY=14\`, \`84px\` min vertical root clearance vs \`72px\` peer-to-peer), dense single/dual-root equilibrium, spacious Bridge \`0px\` no-op guard, and byte-for-byte parity between \`shared/multiSceneUtils.ts\` and \`functions/src/shared/multiSceneUtils.ts\`.
+    *   *Assertion (Zoom-Adaptive Atlas Scene Labels):* Validates multi-scene-only gating (\`>= 2\` mapped scenes, omitting 0-node editorial bridges, \`pointer-events-none\`, \`print:hidden\`), Title Case label resolution (\`customName > curatedSceneName > title > Scene N\`) with \`sceneStopNumbers\`, \`#F6E468\` active accent and dashed \`isAutoBridge\` styling, viewport-relative smoothstep zoom fade (\`1.0\` at \`<= 0.56\`, \`0.0\` at \`>= 0.78\` across desktop and \`440px\` mobile), live bounding-box anchoring (\`minY - 28px\`), \`< 64px\` badge-only fallback on narrow 5-scene mobile panoramas, and suppression on hover/snippet/lens/search/Zine/mobile card while keeping desktop non-passive \`selectedNode\` visible on overview.
 
 ## Database Purge Runbook Protocol (V50.0 Multi-Scene Architecture)
 

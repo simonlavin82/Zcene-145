@@ -59,6 +59,12 @@ import MusicGraph, {
   SCENE_FOCUS_MOBILE_VERTICAL_CAP,
   SCENE_FOCUS_MAX_SCALE_DESKTOP,
   SCENE_FOCUS_MAX_SCALE_MOBILE,
+  ATLAS_LABEL_WORLD_CLEARANCE,
+  resolveAtlasSceneLabel,
+  computeAtlasLabelOpacity,
+  computeAtlasLabelLayout,
+  shouldSuppressAtlasLabels,
+  computeAtlasSceneAnchors,
 } from '../components/MusicGraph';
 import {
   areDuplicateArtistNodes,
@@ -4310,15 +4316,15 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const p40 = computeScenePhysicsProfile(makeDummyNodes(40), ['n-0']);
       const pMulti = computeScenePhysicsProfile(makeDummyNodes(28, 2), ['n-0', 'n-1']);
 
-      expect(p20.spacingMultiplier).toBeCloseTo(1.06, 5);
-      expect(p20.globalGravityStrength).toBeCloseTo(0.038, 5);
-      expect(p24.spacingMultiplier).toBeCloseTo(1.06, 5);
-      expect(p32.spacingMultiplier).toBeCloseTo(1.155, 5);
-      expect(p32.globalGravityStrength).toBeCloseTo(0.034, 5);
-      expect(p40.spacingMultiplier).toBeCloseTo(1.25, 5);
-      expect(p40.globalGravityStrength).toBeCloseTo(0.03, 5);
-      expect(pMulti.spacingMultiplier).toBe(1.25);
-      expect(pMulti.globalGravityStrength).toBe(0.03);
+      expect(p20.spacingMultiplier).toBeCloseTo(1.18, 5);
+      expect(p20.globalGravityStrength).toBeCloseTo(0.03, 5);
+      expect(p24.spacingMultiplier).toBeCloseTo(1.18, 5);
+      expect(p32.spacingMultiplier).toBeCloseTo(1.28, 5);
+      expect(p32.globalGravityStrength).toBeCloseTo(0.027, 5);
+      expect(p40.spacingMultiplier).toBeCloseTo(1.38, 5);
+      expect(p40.globalGravityStrength).toBeCloseTo(0.024, 5);
+      expect(pMulti.spacingMultiplier).toBe(1.38);
+      expect(pMulti.globalGravityStrength).toBe(0.024);
       expect(pMulti.seedStrength).toBe(0.12);
       expect(p20.seedStrength).toBe(0.4);
 
@@ -4333,8 +4339,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(sDeg4).toBeLessThan(sDeg1);
       expect(sDeg4).toBeCloseTo(0.58 / Math.SQRT2, 5);
 
-      expect(computeNodeCollisionRadius({ id: 'a', type: 'artist', label: 'A', group: 2 }, 'A', 0)).toBe(44);
-      expect(computeNodeCollisionRadius({ id: 'g', type: 'genre', label: 'Ambient', group: 3 }, 'Ambient', 0)).toBeCloseTo(38, 5);
+      expect(computeNodeCollisionRadius({ id: 'a', type: 'artist', label: 'A', group: 2 }, 'A', 0)).toBe(50);
+      expect(computeNodeCollisionRadius({ id: 'g', type: 'genre', label: 'Ambient', group: 3 }, 'Ambient', 0)).toBeCloseTo(41, 5);
 
       // 3. Synthetic 21-link (0.60-0.92 weights) single-root D3 simulation around (1000, 1000)
       const artists: ZceneNode[] = Array.from({ length: 15 }, (_, i) => ({
@@ -4426,8 +4432,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         .force(
           'charge',
           d3.forceManyBody<ZceneNode>().strength((d) => {
-            if (d.type === 'artist') return d.isSeed ? -800 : -500;
-            return -110;
+            if (d.type === 'artist') return d.isSeed ? -960 : -620;
+            return -140;
           })
         )
         .force(
@@ -4481,8 +4487,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         const isSeed = Boolean(n.isSeed || n.isSceneSeed);
         const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
         return {
-          hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0),
-          hy: 22 + 11 + (isSeed ? 12 : 0),
+          hx: Math.max(r, textWidth / 2) + 16 + (isSeed ? 8 : 0),
+          hy: 22 + 14 + (isSeed ? 12 : 0),
         };
       };
 
@@ -4573,8 +4579,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
           .force(
             'charge',
             d3.forceManyBody<ZceneNode>().strength((d) => {
-              if (d.type === 'artist') return d.isSeed ? -800 : -500;
-              return d.type === 'founded' || d.type === 'country' ? -100 : (d.type === 'label' ? -110 : -120);
+              if (d.type === 'artist') return d.isSeed ? -960 : -620;
+              return d.type === 'founded' || d.type === 'country' ? -130 : (d.type === 'label' ? -140 : -150);
             })
           )
           .force(
@@ -4611,7 +4617,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       for (const peer of singleNodes.slice(1)) {
         const pBox = getSafetyBox(peer);
         if (Math.abs((peer.x as number) - (singleRoot.x as number)) < srBox.hx + pBox.hx - 0.5) {
-          expect(Math.abs((peer.y as number) - (singleRoot.y as number))).toBeGreaterThanOrEqual(77.5);
+          expect(Math.abs((peer.y as number) - (singleRoot.y as number))).toBeGreaterThanOrEqual(83.5);
         }
       }
 
@@ -5291,6 +5297,288 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
           activeSceneId: 'scene-2',
         })
       ).toEqual([]);
+    });
+  });
+
+  describe('Zoom-Adaptive Atlas Scene Labels (Multi-Scene Overview)', () => {
+    const baseGraphFilters = {
+      genre: true,
+      label: true,
+      country: true,
+      founded: true,
+      seed: true,
+      recommended: true,
+    };
+    const baseLegendConfig: any = {
+      seed: { label: 'Root Artist', shape: null },
+      recommended: { label: 'Artist', shape: null },
+      label: { label: 'Label', shape: null },
+      genre: { label: 'Genre', shape: null },
+      country: { label: 'Origin', shape: null },
+      founded: { label: 'Founded', shape: null },
+    };
+
+    const makeAtlasScenes = (): ProjectScene[] => [
+      {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'Radiohead',
+        curatedSceneName: 'Modern Art Rock',
+        seedArtists: 'Radiohead',
+        seedIds: ['radiohead-gb'],
+        discoveryFilters: {},
+        graphData: {
+          nodes: [
+            { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Radiohead', group: 1, isSeed: true, isSceneSeed: true, x: 1000, y: 1000, fx: 1000, fy: 1000 },
+          ],
+          links: [],
+        },
+        synthesisRationale: '',
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'ready',
+        updatedAt: 1,
+      },
+      {
+        sceneId: 'scene-2',
+        sceneIndex: 1,
+        title: 'Radiohead + Korn',
+        curatedSceneName: 'Bridge Scene',
+        isAutoBridge: true,
+        seedArtists: 'Radiohead::Korn',
+        seedIds: ['radiohead-gb', 'korn-us'],
+        discoveryFilters: {},
+        graphData: { nodes: [], links: [] },
+        synthesisRationale: '',
+        centerOffset: { x: 2200, y: 1000 },
+        status: 'completed',
+        updatedAt: 1,
+      },
+      {
+        sceneId: 'scene-3',
+        sceneIndex: 2,
+        title: 'Korn',
+        curatedSceneName: 'Y2K Nu Metal',
+        customName: 'Heavy 90s Groove',
+        seedArtists: 'Korn',
+        seedIds: ['korn-us'],
+        discoveryFilters: {},
+        graphData: {
+          nodes: [
+            { id: 'scene-3::korn-us', canonicalId: 'korn-us', sceneId: 'scene-3', sceneIndex: 2, type: 'artist', label: 'Korn', group: 1, isSeed: true, isSceneSeed: true, x: 2200, y: 1000, fx: 2200, fy: 1000 },
+          ],
+          links: [],
+        },
+        synthesisRationale: '',
+        centerOffset: { x: 2200, y: 1000 },
+        status: 'ready',
+        updatedAt: 1,
+      },
+    ];
+
+    it('1. gates Atlas overlay strictly to >= 2 mapped scenes, skips 0-node editorial bridges, and sets pointer-events-none + print:hidden', () => {
+      const scenes = makeAtlasScenes();
+      const singleSceneNodes = scenes[0].graphData.nodes;
+      const { rerender } = render(
+        <MusicGraph
+          data={{ nodes: singleSceneNodes, links: [] }}
+          libraryArtists={[]}
+          seedArtists={['Radiohead']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={baseGraphFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={[scenes[0]]}
+          activeSceneId="scene-1"
+        />
+      );
+      expect(screen.queryByTestId('atlas-scene-labels-overlay')).not.toBeInTheDocument();
+
+      // Re-render with 2 mapped scenes + 1 zero-node completed editorial Bridge Scene
+      rerender(
+        <MusicGraph
+          data={{ nodes: [...scenes[0].graphData.nodes, ...scenes[2].graphData.nodes], links: [] }}
+          libraryArtists={[]}
+          seedArtists={['Radiohead', 'Korn']}
+          onNodeClick={vi.fn()}
+          selectedNode={scenes[0].graphData.nodes[0]}
+          isPassiveSelection={false}
+          isSmallScreen={false}
+          activeFilters={baseGraphFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          cameraFocusedSceneId="scene-1"
+          sceneStopNumbers={{ 'scene-1': 1, 'scene-3': 2 }}
+        />
+      );
+      const overlay = screen.getByTestId('atlas-scene-labels-overlay');
+      expect(overlay.className).toContain('pointer-events-none');
+      expect(overlay.className).toContain('print:hidden');
+      // Desktop non-passive selectedNode does NOT suppress Atlas labels
+      expect(overlay.getAttribute('data-suppressed')).toBe('false');
+      expect(screen.getByTestId('atlas-scene-label-scene-1')).toBeInTheDocument();
+      expect(screen.queryByTestId('atlas-scene-label-scene-2')).not.toBeInTheDocument();
+      expect(screen.getByTestId('atlas-scene-label-scene-3')).toBeInTheDocument();
+    });
+
+    it('2. resolves Title Case labels (customName > curatedSceneName > title > Scene N), active #F6E468 accent, and dashed isAutoBridge badges', () => {
+      expect(resolveAtlasSceneLabel({ customName: 'My Alt Rock', curatedSceneName: 'Modern Art Rock', title: 'Radiohead' }, 1)).toBe('My Alt Rock');
+      expect(resolveAtlasSceneLabel({ curatedSceneName: 'Y2K Nu Metal', title: 'Korn' }, 2)).toBe('Y2K Nu Metal');
+      expect(resolveAtlasSceneLabel({ title: 'Radiohead + Korn' }, 2)).toBe('Radiohead + Korn');
+      expect(resolveAtlasSceneLabel({}, 3)).toBe('Scene 3');
+
+      const bridgeScene: ProjectScene = {
+        sceneId: 'scene-2',
+        sceneIndex: 1,
+        title: 'Radiohead + Korn',
+        curatedSceneName: 'Bridge Scene',
+        isAutoBridge: true,
+        seedArtists: 'Radiohead::Korn',
+        seedIds: ['radiohead-gb', 'korn-us'],
+        discoveryFilters: {},
+        graphData: {
+          nodes: [
+            { id: 'scene-2::deftones-us', canonicalId: 'deftones-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Deftones', group: 1, x: 2200, y: 1000, fx: 2200, fy: 1000 },
+          ],
+          links: [],
+        },
+        synthesisRationale: '',
+        centerOffset: { x: 2200, y: 1000 },
+        status: 'ready',
+        updatedAt: 1,
+      };
+      const baseScenes = makeAtlasScenes();
+      const s3 = {
+        ...baseScenes[2],
+        graphData: {
+          nodes: [{ ...baseScenes[2].graphData.nodes[0], x: 3400, fx: 3400 }],
+          links: [],
+        },
+      };
+      render(
+        <MusicGraph
+          data={{ nodes: [...baseScenes[0].graphData.nodes, ...bridgeScene.graphData.nodes, ...s3.graphData.nodes], links: [] }}
+          libraryArtists={[]}
+          seedArtists={['Radiohead', 'Korn']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={baseGraphFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={[baseScenes[0], bridgeScene, s3]}
+          activeSceneId="scene-1"
+          cameraFocusedSceneId="scene-1"
+          sceneStopNumbers={{ 'scene-1': 1, 'scene-2': 2, 'scene-3': 3 }}
+        />
+      );
+      expect(screen.getByTestId('atlas-scene-title-scene-1').textContent).toBe('Modern Art Rock');
+      expect(screen.getByTestId('atlas-scene-title-scene-1').className).not.toContain('uppercase');
+      expect(screen.getByTestId('atlas-scene-title-scene-2').textContent).toBe('Bridge Scene');
+      expect(screen.getByTestId('atlas-scene-title-scene-3').textContent).toBe('Heavy 90s Groove');
+      expect(screen.getByTestId('atlas-scene-badge-scene-1').className).toContain('text-primary');
+      expect(screen.getByTestId('atlas-scene-badge-scene-1').textContent).toBe('1');
+      expect(screen.getByTestId('atlas-scene-badge-scene-2').className).toContain('border-dashed');
+      expect(screen.getByTestId('atlas-scene-badge-scene-2').textContent).toBe('2');
+    });
+
+    it('3. computes viewport-relative smoothstep zoom fade across Desktop (920x760) and Mobile (440x780)', () => {
+      const desktopFocusK = computeCameraFraming({
+        viewportWidth: 920,
+        viewportHeight: 760,
+        minX: 550,
+        maxX: 1450,
+        minY: 600,
+        maxY: 1400,
+        isSmallScreen: false,
+        isCompactMode: false,
+        mode: 'focus',
+      }).k;
+      const mobileFocusK = computeCameraFraming({
+        viewportWidth: 440,
+        viewportHeight: 780,
+        minX: 550,
+        maxX: 1450,
+        minY: 600,
+        maxY: 1400,
+        isSmallScreen: true,
+        isCompactMode: true,
+        hasLeftMobileRail: true,
+        mode: 'focus',
+      }).k;
+
+      for (const refK of [desktopFocusK, mobileFocusK]) {
+        expect(computeAtlasLabelOpacity(refK * 0.35, refK)).toBe(1);
+        expect(computeAtlasLabelOpacity(refK * 0.56, refK)).toBe(1);
+        const mid = computeAtlasLabelOpacity(refK * 0.67, refK);
+        expect(mid).toBeGreaterThan(0.2);
+        expect(mid).toBeLessThan(0.8);
+        expect(computeAtlasLabelOpacity(refK * 0.78, refK)).toBe(0);
+        expect(computeAtlasLabelOpacity(refK, refK)).toBe(0);
+      }
+      expect(computeAtlasLabelOpacity(0, desktopFocusK)).toBe(0);
+      expect(computeAtlasLabelOpacity(0.5, 0)).toBe(0);
+    });
+
+    it('4. suppresses Atlas labels on hover/snippet/lens/search/Zine and mobile top card while keeping desktop selectedNode visible', () => {
+      // Zoomed-out neutral or desktop with Deep Cuts artist open (selectedNode is intentionally not a suppressor)
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, isSmallScreen: false, searchQuery: '' })).toBe(false);
+      // Single scene
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 1 })).toBe(true);
+      // Zine open
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, isMagazineViewOpen: true })).toBe(true);
+      // Hover or pinned snippet
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, hoveredNodeId: 'scene-1::radiohead-gb' })).toBe(true);
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, hasHoveredLink: true })).toBe(true);
+      // Pinned lens
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, hasPinnedLens: true })).toBe(true);
+      // Active search
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, searchQuery: 'korn' })).toBe(true);
+      // Mobile top snippet card open
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, isSmallScreen: true, hasMobileBannerOpen: true })).toBe(true);
+    });
+
+    it('5. anchors labels above live cluster visual bounds and switches to badge-only below 64px slot width', () => {
+      const s1Nodes: ZceneNode[] = [
+        { id: 'scene-1::a', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'A', group: 1, x: 800, y: 740 },
+        { id: 'scene-1::b', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'B', group: 1, x: 1200, y: 1200 },
+      ];
+      const s2Nodes: ZceneNode[] = [
+        { id: 'scene-2::c', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'C', group: 1, x: 2000, y: 800 },
+        { id: 'scene-2::d', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'D', group: 1, x: 2400, y: 1180 },
+      ];
+      const anchors = computeAtlasSceneAnchors(
+        [
+          { scene: { sceneIndex: 0 }, sceneKey: 'scene-1' },
+          { scene: { sceneIndex: 1 }, sceneKey: 'scene-2' },
+        ],
+        [...s1Nodes, ...s2Nodes]
+      );
+      const a1 = anchors.get('scene-1')!;
+      const a2 = anchors.get('scene-2')!;
+      expect(a1.anchorWorldX).toBe(1000);
+      expect(a1.anchorWorldY).toBe(740 - 20 - ATLAS_LABEL_WORLD_CLEARANCE);
+      expect(a1.neighborWorldGap).toBe(1200);
+      expect(a2.anchorWorldX).toBe(2200);
+
+      // 5-scene mobile panorama (k ~ 0.064): 1200 * 0.064 - 14 = 62px < 64px -> badgeOnly
+      expect(computeAtlasLabelLayout(1200, 0.064)).toEqual({ maxWidth: 28, compact: true, badgeOnly: true });
+      // Compact 3-scene mobile panorama (k ~ 0.08): 1200 * 0.08 - 14 = 82px -> compact with title
+      expect(computeAtlasLabelLayout(1200, 0.08)).toEqual({ maxWidth: 82, compact: true, badgeOnly: false });
+      // Desktop 2-scene panorama (k ~ 0.36): capped cleanly at 210px
+      expect(computeAtlasLabelLayout(1200, 0.36)).toEqual({ maxWidth: 210, compact: false, badgeOnly: false });
     });
   });
 });

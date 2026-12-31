@@ -139,7 +139,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
 
     const savedLayout: CanvasNodeRef[] = [
       { nodeId: 'scene-1::sense-field-us', x: 980, y: 1010, fx: 980, fy: 1010 },
-      { nodeId: 'scene-1::jimmy-eat-world-us', x: 1120, y: 920, fx: 1120, fy: 920 },
+      { nodeId: 'scene-1::jimmy-eat-world-us', x: 1120, y: 900, fx: 1120, fy: 900 },
     ];
 
     const aiBridges: CrossSceneLink[] = [
@@ -174,7 +174,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
 
     // Coordinate Memory ([Rule 21]) freezes Scene 1 nodes at their saved (fx, fy)
     expect(jewScene1?.fx).toBe(1120);
-    expect(jewScene1?.fy).toBe(920);
+    expect(jewScene1?.fy).toBe(900);
 
     // Scene 2 nodes initialize near Scene 2 center (2050, 1000)
     expect(jewScene2?.x).toBeGreaterThan(1850);
@@ -4458,7 +4458,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
           const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
           const isSeed = Boolean(n.isSeed || n.isSceneSeed);
           const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-          return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 + (isSeed ? 12 : 0) };
+          return { hx: Math.max(r, textWidth / 2) + 16 + (isSeed ? 8 : 0), hy: 36 + (isSeed ? 12 : 0) };
         };
 
         // Zero AABB overlap between the dual roots
@@ -4466,7 +4466,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         const r2Box = getBox(root2);
         expect(r1Box.hx + r2Box.hx - Math.abs(root2.x! - root1.x!)).toBeLessThanOrEqual(0);
 
-        // Every Scene 1 peer directly above/below a root clears vertically by >= 78px
+        // Every Scene 1 peer directly above/below a root clears vertically by >= 84px
         const scene1Nodes = composite.nodes.filter((n) => n.sceneIndex === 0);
         const scene2Nodes = composite.nodes.filter((n) => n.sceneIndex === 1);
         for (const peer of scene1Nodes.filter((n) => !(n.isSeed || n.isSceneSeed))) {
@@ -4474,7 +4474,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
           for (const root of [root1, root2]) {
             const rBox = getBox(root);
             if (Math.abs(peer.x! - root.x!) < rBox.hx + pBox.hx - 0.5) {
-              expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(77.5);
+              expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(83.5);
             }
           }
         }
@@ -4779,8 +4779,8 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         });
 
         // Calculate remaining AABB overlaps (using >= 0.01px epsilon to guard against IEEE 754 precision)
-        const padX = 13;
-        const padY = 11;
+        const padX = 16;
+        const padY = 14;
         let overlapCount = 0;
         for (let i = 0; i < resolved.length; i++) {
           for (let j = i + 1; j < resolved.length; j++) {
@@ -4790,9 +4790,9 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
             const isSeedB = Boolean(b.isSeed || b.isSceneSeed);
             const textWidthA = Math.max(28, (a.label || a.id).length * 7.2);
             const textWidthB = Math.max(28, (b.label || b.id).length * 7.2);
-            const hxA = Math.max(isSeedA ? 18 : (a.type === 'artist' ? 16 : 14), textWidthA / 2) + padX + (isSeedA ? 6 : 0);
+            const hxA = Math.max(isSeedA ? 18 : (a.type === 'artist' ? 16 : 14), textWidthA / 2) + padX + (isSeedA ? 8 : 0);
             const hyA = 22 + padY;
-            const hxB = Math.max(isSeedB ? 18 : (b.type === 'artist' ? 16 : 14), textWidthB / 2) + padX + (isSeedB ? 6 : 0);
+            const hxB = Math.max(isSeedB ? 18 : (b.type === 'artist' ? 16 : 14), textWidthB / 2) + padX + (isSeedB ? 8 : 0);
             const hyB = 22 + padY;
             const overlapX = (hxA + hxB) - Math.abs(b.x! - a.x!);
             const overlapY = (hyA + hyB) - Math.abs(b.y! - a.y!);
@@ -5142,7 +5142,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
         const isSeed = Boolean(n.isSeed || n.isSceneSeed);
         const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-        return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 };
+        return { hx: Math.max(r, textWidth / 2) + 16 + (isSeed ? 8 : 0), hy: 36 };
       };
       const collidingPairs = [
         ['scene-1::radar', 'scene-1::chemikal-underground'],

@@ -1521,7 +1521,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(links.find((l) => l.target === 'nu-metal' && l.source === 'korn-us')?.weight).toBe(0.8);
             (0, vitest_1.expect)(links.find((l) => l.target === 'epic')?.weight).toBe(0.7);
         });
-        (0, vitest_1.it)('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 78px vertical root clearance, and strict ±520px territory containment', () => {
+        (0, vitest_1.it)('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 84px vertical root clearance, and strict ±520px territory containment', () => {
             const scene1 = {
                 ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'The Jealous Sound::Hey Mercedes'),
                 seedIds: ['the-jealous-sound-us', 'hey-mercedes-us'],
@@ -1569,7 +1569,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
                 const isSeed = Boolean(n.isSeed || n.isSceneSeed);
                 const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-                return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 + (isSeed ? 12 : 0) };
+                return { hx: Math.max(r, textWidth / 2) + 16 + (isSeed ? 8 : 0), hy: 36 + (isSeed ? 12 : 0) };
             };
             (0, vitest_1.expect)(getBox(root1).hx + getBox(root2).hx - Math.abs(root2.x - root1.x)).toBeLessThanOrEqual(0);
             const scene1Nodes = composite.nodes.filter((n) => n.sceneIndex === 0);
@@ -1579,7 +1579,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 for (const root of [root1, root2]) {
                     const rBox = getBox(root);
                     if (Math.abs(peer.x - root.x) < rBox.hx + pBox.hx - 0.5) {
-                        (0, vitest_1.expect)(Math.abs(peer.y - root.y)).toBeGreaterThanOrEqual(77.5);
+                        (0, vitest_1.expect)(Math.abs(peer.y - root.y)).toBeGreaterThanOrEqual(83.5);
                     }
                 }
             }

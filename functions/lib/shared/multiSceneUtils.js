@@ -1291,9 +1291,9 @@ function getNodeDisplayLabel(node) {
 function resolveSceneNodeOverlaps(nodes, links = [], options) {
     if (!Array.isArray(nodes) || nodes.length <= 1)
         return nodes;
-    const maxIterations = options?.maxIterations ?? 120;
-    const padX = options?.paddingX ?? 13;
-    const padY = options?.paddingY ?? 11;
+    const maxIterations = options?.maxIterations ?? 160;
+    const padX = options?.paddingX ?? 16;
+    const padY = options?.paddingY ?? 14;
     const expansionFactor = options?.clusterExpansionFactor ?? 1.0;
     // Helper to extract scene index from namespaced ID if sceneIndex is not set
     const extractSceneIndexFromId = (id) => {
@@ -1424,7 +1424,7 @@ function resolveSceneNodeOverlaps(nodes, links = [], options) {
             // Fix 2: Give Root Artist nodes (+8px to hx, +12px to hy) for 32px icon, r=22 halo, and y=27 label clearance
             const seedClearance = isSeed ? 8 : 0;
             const hx = Math.max(r, textWidth / 2) + padX + seedClearance;
-            const hy = 22 + padY + (isSeed ? 12 : 0); // 78px min vertical root-to-neighbor clearance (vs 66px peer-to-peer)
+            const hy = 22 + padY + (isSeed ? 12 : 0); // 84px min vertical root-to-neighbor clearance (vs 72px peer-to-peer)
             return { hx, hy };
         };
         // Relaxation loop
@@ -2211,7 +2211,7 @@ function buildCompositeCanvasGraph(scenes, crossSceneLinks = [], savedLayout) {
                 for (const sId of orderedSceneSeedIds) {
                     const rn = rawNodes.find((n) => n && stripSceneNamespace(n.canonicalId || n.id).toLowerCase() === sId);
                     const lbl = rn ? getNodeDisplayLabel(rn) : sId;
-                    const hx = Math.max(18, Math.max(30, lbl.length * 7.5) / 2) + 21;
+                    const hx = Math.max(18, Math.max(30, lbl.length * 7.5) / 2) + 24;
                     if (hx > maxRootHx)
                         maxRootHx = hx;
                 }

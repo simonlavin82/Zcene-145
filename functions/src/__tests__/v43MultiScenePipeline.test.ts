@@ -1751,7 +1751,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(links.find((l) => l.target === 'epic')?.weight).toBe(0.7);
     });
 
-    it('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 78px vertical root clearance, and strict ±520px territory containment', () => {
+    it('V45.22: backend buildCompositeCanvasGraph gives dual-root scenes >= 220px root separation, >= 84px vertical root clearance, and strict ±520px territory containment', () => {
       const scene1: ProjectScene = {
         ...createEmptyProjectScene(0, 'The Jealous Sound::Hey Mercedes'),
         seedIds: ['the-jealous-sound-us', 'hey-mercedes-us'],
@@ -1801,7 +1801,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
         const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
         const isSeed = Boolean(n.isSeed || n.isSceneSeed);
         const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-        return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 + (isSeed ? 12 : 0) };
+        return { hx: Math.max(r, textWidth / 2) + 16 + (isSeed ? 8 : 0), hy: 36 + (isSeed ? 12 : 0) };
       };
       expect(getBox(root1).hx + getBox(root2).hx - Math.abs(root2.x! - root1.x!)).toBeLessThanOrEqual(0);
 
@@ -1812,7 +1812,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
         for (const root of [root1, root2]) {
           const rBox = getBox(root);
           if (Math.abs(peer.x! - root.x!) < rBox.hx + pBox.hx - 0.5) {
-            expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(77.5);
+            expect(Math.abs(peer.y! - root.y!)).toBeGreaterThanOrEqual(83.5);
           }
         }
       }

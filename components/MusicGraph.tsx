@@ -264,6 +264,162 @@ export function computeNodesVisualBounds(nodes: Node[]): NodesVisualBounds {
     return { minX, maxX, minY, maxY, validCount };
 }
 
+export const ATLAS_LABEL_WORLD_CLEARANCE = 28;
+export const ATLAS_LABEL_SCREEN_LIFT = 10;
+export const ATLAS_LABEL_FULL_VISIBLE_RATIO = 0.56;
+export const ATLAS_LABEL_FADE_OUT_RATIO = 0.78;
+export const ATLAS_LABEL_BADGE_ONLY_THRESHOLD_PX = 64;
+export const ATLAS_LABEL_COMPACT_THRESHOLD_PX = 96;
+export const ATLAS_LABEL_MAX_WIDTH_PX = 210;
+export const ATLAS_LABEL_NEIGHBOR_GUTTER_PX = 14;
+
+export interface AtlasSceneItemInput {
+    scene: Partial<ProjectScene> | null | undefined;
+    sceneKey: string;
+}
+
+export interface AtlasSceneAnchor {
+    sceneKey: string;
+    anchorWorldX: number;
+    anchorWorldY: number;
+    width: number;
+    height: number;
+    neighborWorldGap: number;
+}
+
+export function resolveAtlasSceneLabel(
+    scene: Partial<ProjectScene> | null | undefined,
+    stopNumber: number
+): string {
+    const custom = typeof scene?.customName === 'string' ? scene.customName.trim() : '';
+    if (custom) return custom;
+    const curated = typeof scene?.curatedSceneName === 'string' ? scene.curatedSceneName.trim() : '';
+    if (curated) return curated;
+    const title = typeof scene?.title === 'string' ? scene.title.trim() : '';
+    if (title) return title;
+    return `Scene ${stopNumber}`;
+}
+
+export function computeAtlasLabelOpacity(k: number, referenceFocusK: number): number {
+    if (!Number.isFinite(k) || !Number.isFinite(referenceFocusK) || k <= 0 || referenceFocusK <= 0) {
+        return 0;
+    }
+    const ratio = k / referenceFocusK;
+    if (ratio <= ATLAS_LABEL_FULL_VISIBLE_RATIO) return 1;
+    if (ratio >= ATLAS_LABEL_FADE_OUT_RATIO) return 0;
+    const t = (ratio - ATLAS_LABEL_FULL_VISIBLE_RATIO) / (ATLAS_LABEL_FADE_OUT_RATIO - ATLAS_LABEL_FULL_VISIBLE_RATIO);
+    return Math.max(0, Math.min(1, 1 - (3 * t * t - 2 * t * t * t)));
+}
+
+export function computeAtlasLabelLayout(
+    neighborWorldGap: number,
+    k: number
+): { maxWidth: number; compact: boolean; badgeOnly: boolean } {
+    const rawAvailable = Math.floor(Math.max(0, neighborWorldGap) * Math.max(0, k) - ATLAS_LABEL_NEIGHBOR_GUTTER_PX);
+    if (rawAvailable < ATLAS_LABEL_BADGE_ONLY_THRESHOLD_PX) {
+        return { maxWidth: 28, compact: true, badgeOnly: true };
+    }
+    if (rawAvailable < ATLAS_LABEL_COMPACT_THRESHOLD_PX) {
+        return { maxWidth: rawAvailable, compact: true, badgeOnly: false };
+    }
+    return {
+        maxWidth: Math.min(ATLAS_LABEL_MAX_WIDTH_PX, rawAvailable),
+        compact: false,
+        badgeOnly: false,
+    };
+}
+
+export function shouldSuppressAtlasLabels(params: {
+    curatedScenesCount: number;
+    isMagazineViewOpen?: boolean;
+    hoveredNodeId?: string | null;
+    hasHoveredLink?: boolean;
+    hasPinnedLens?: boolean;
+    searchQuery?: string;
+    isSmallScreen?: boolean;
+    hasMobileBannerOpen?: boolean;
+}): boolean {
+    if (params.curatedScenesCount < 2) return true;
+    if (params.isMagazineViewOpen) return true;
+    if (params.hoveredNodeId) return true;
+    if (params.hasHoveredLink) return true;
+    if (params.hasPinnedLens) return true;
+    if (params.searchQuery && params.searchQuery.trim().length > 0) return true;
+    if (params.isSmallScreen && params.hasMobileBannerOpen) return true;
+    return false;
+}
+
+export function computeAtlasSceneAnchors(
+    curatedSceneItems: AtlasSceneItemInput[],
+    nodes: Node[]
+): Map<string, AtlasSceneAnchor> {
+    const rawList: Array<{
+        sceneKey: string;
+        anchorWorldX: number;
+        anchorWorldY: number;
+        width: number;
+        height: number;
+    }> = [];
+
+    curatedSceneItems.forEach((item, idx) => {
+        const match = item.sceneKey.match(/^scene-(\d+)$/i);
+        const logicalIdx =
+            typeof item.scene?.sceneIndex === 'number' && Number.isFinite(item.scene.sceneIndex)
+                ? item.scene.sceneIndex
+                : match
+                    ? parseInt(match[1], 10) - 1
+                    : idx;
+        const clusterNodes = nodes.filter((n) => {
+            if (n.sceneId && n.sceneId === item.sceneKey) return true;
+            if (n.id && n.id.startsWith(`${item.sceneKey}::`)) return true;
+            if (logicalIdx >= 0 && n.sceneIndex === logicalIdx) return true;
+            return false;
+        });
+        const bounds = computeNodesVisualBounds(clusterNodes);
+        if (bounds.validCount > 0) {
+            rawList.push({
+                sceneKey: item.sceneKey,
+                anchorWorldX: (bounds.minX + bounds.maxX) / 2,
+                anchorWorldY: bounds.minY - ATLAS_LABEL_WORLD_CLEARANCE,
+                width: Math.max(300, bounds.maxX - bounds.minX),
+                height: Math.max(300, bounds.maxY - bounds.minY),
+            });
+        } else {
+            const center = getSceneCenterOffset(logicalIdx >= 0 ? logicalIdx : idx);
+            rawList.push({
+                sceneKey: item.sceneKey,
+                anchorWorldX: center.x,
+                anchorWorldY: center.y - 350 - ATLAS_LABEL_WORLD_CLEARANCE,
+                width: 900,
+                height: 800,
+            });
+        }
+    });
+
+    const sortedByX = [...rawList].sort((a, b) => a.anchorWorldX - b.anchorWorldX);
+    const gapByKey = new Map<string, number>();
+    for (let i = 0; i < sortedByX.length; i++) {
+        const cur = sortedByX[i];
+        let minGap = Infinity;
+        if (i > 0) {
+            minGap = Math.min(minGap, Math.abs(cur.anchorWorldX - sortedByX[i - 1].anchorWorldX));
+        }
+        if (i < sortedByX.length - 1) {
+            minGap = Math.min(minGap, Math.abs(sortedByX[i + 1].anchorWorldX - cur.anchorWorldX));
+        }
+        gapByKey.set(cur.sceneKey, Number.isFinite(minGap) && minGap >= 200 ? minGap : SCENE_HORIZONTAL_STRIDE);
+    }
+
+    const result = new Map<string, AtlasSceneAnchor>();
+    for (const entry of rawList) {
+        result.set(entry.sceneKey, {
+            ...entry,
+            neighborWorldGap: gapByKey.get(entry.sceneKey) ?? SCENE_HORIZONTAL_STRIDE,
+        });
+    }
+    return result;
+}
+
 export const DESKTOP_LEGEND_DEFAULT_HEIGHT = 74;
 export const DESKTOP_LEGEND_CLEARANCE_GAP = 20;
 export const DESKTOP_LEGEND_NEIGHBOR_HEADROOM = 72;
@@ -2102,6 +2258,133 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         () => curatedSceneItems.filter((item) => !dimmedSceneIdsSet.has(item.sceneKey)).length,
         [curatedSceneItems, dimmedSceneIdsSet]
     );
+    const curatedSceneItemsRef = useRef(curatedSceneItems);
+    curatedSceneItemsRef.current = curatedSceneItems;
+
+    const atlasOverlayRef = useRef<HTMLDivElement | null>(null);
+    const atlasLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+    const atlasAnchorsRef = useRef<Map<string, AtlasSceneAnchor>>(new Map());
+    const atlasReferenceFocusKRef = useRef<number>(0.95);
+    const atlasSuppressed = useMemo(
+        () =>
+            shouldSuppressAtlasLabels({
+                curatedScenesCount,
+                isMagazineViewOpen,
+                hoveredNodeId,
+                hasHoveredLink: Boolean(hoveredLink),
+                hasPinnedLens: Boolean(pinnedLens),
+                searchQuery,
+                isSmallScreen,
+                hasMobileBannerOpen: Boolean(isSmallScreen && hoveredLink),
+            }),
+        [curatedScenesCount, isMagazineViewOpen, hoveredNodeId, hoveredLink, pinnedLens, searchQuery, isSmallScreen]
+    );
+    const atlasSuppressedRef = useRef(atlasSuppressed);
+    atlasSuppressedRef.current = atlasSuppressed;
+
+    const recomputeAtlasAnchorsAndFocusK = useCallback(() => {
+        const items = curatedSceneItemsRef.current;
+        if (items.length < 2) {
+            atlasAnchorsRef.current = new Map();
+            return;
+        }
+        const anchors = computeAtlasSceneAnchors(items, visibleNodesRef.current);
+        atlasAnchorsRef.current = anchors;
+
+        const widths: number[] = [];
+        const heights: number[] = [];
+        anchors.forEach((a) => {
+            widths.push(a.width);
+            heights.push(a.height);
+        });
+        widths.sort((a, b) => a - b);
+        heights.sort((a, b) => a - b);
+        const midIdx = Math.floor(widths.length / 2);
+        const medianW = widths.length > 0 ? widths[midIdx] : 900;
+        const medianH = heights.length > 0 ? heights[midIdx] : 800;
+
+        const vw = dimensionsRef.current.width || (isSmallScreenRef.current ? 390 : 920);
+        const vh = dimensionsRef.current.height || (isSmallScreenRef.current ? 780 : 760);
+        const focusCam = computeCameraFraming({
+            viewportWidth: vw,
+            viewportHeight: vh,
+            minX: 1000 - medianW / 2,
+            maxX: 1000 + medianW / 2,
+            minY: 1000 - medianH / 2,
+            maxY: 1000 + medianH / 2,
+            isSmallScreen: isSmallScreenRef.current,
+            isCompactMode: isCompactModeRef.current,
+            hasLeftMobileRail: isSmallScreenRef.current && hasMultiSceneControlsRef.current,
+            mode: 'focus',
+            topObstructionHeight: (!isSmallScreenRef.current && !isCompactModeRef.current) ? getLiveDesktopLegendBottom() : undefined,
+        });
+        atlasReferenceFocusKRef.current = focusCam.k;
+    }, [getLiveDesktopLegendBottom]);
+
+    const syncAtlasSceneLabels = useCallback((transform?: d3.ZoomTransform) => {
+        const els = atlasLabelElsRef.current;
+        if (els.size === 0) return;
+        const t = transform ?? (svgRef.current ? d3.zoomTransform(svgRef.current) : d3.zoomIdentity);
+        const baseZoomOpacity = atlasSuppressedRef.current
+            ? 0
+            : computeAtlasLabelOpacity(t.k, atlasReferenceFocusKRef.current);
+        const desktopSafeTop =
+            !isSmallScreenRef.current && !isCompactModeRef.current
+                ? computeDesktopSafeCameraBand({
+                      viewportWidth: dimensionsRef.current.width || 920,
+                      viewportHeight: dimensionsRef.current.height || 760,
+                      isSmallScreen: false,
+                      isCompactMode: false,
+                      liveLegendBottomInCanvas: getLiveDesktopLegendBottom(),
+                  }).safeTop
+                : 0;
+
+        els.forEach((el, sceneKey) => {
+            const anchor = atlasAnchorsRef.current.get(sceneKey);
+            if (!anchor) {
+                el.style.opacity = '0';
+                return;
+            }
+            const screenX = t.x + anchor.anchorWorldX * t.k;
+            const screenY = t.y + anchor.anchorWorldY * t.k - ATLAS_LABEL_SCREEN_LIFT;
+            let legendFade = 1;
+            if (desktopSafeTop > 0 && screenY < desktopSafeTop - 8) {
+                const topFadeSpan = 20;
+                legendFade = Math.max(0, Math.min(1, (screenY - (desktopSafeTop - 8 - topFadeSpan)) / topFadeSpan));
+            }
+            const dimMultiplier = dimmedSceneIdsRef.current.has(sceneKey) ? 0.35 : 1;
+            const finalOpacity = baseZoomOpacity * legendFade * dimMultiplier;
+            const { maxWidth, compact, badgeOnly } = computeAtlasLabelLayout(anchor.neighborWorldGap, t.k);
+            el.style.transform = `translate3d(${Math.round(screenX * 10) / 10}px, ${Math.round(screenY * 10) / 10}px, 0) translate(-50%, -100%)`;
+            el.style.opacity = String(Math.round(finalOpacity * 1000) / 1000);
+            el.style.maxWidth = badgeOnly ? 'none' : `${maxWidth}px`;
+            el.setAttribute('data-badge-only', badgeOnly ? 'true' : 'false');
+            el.setAttribute('data-compact', compact ? 'true' : 'false');
+        });
+    }, [getLiveDesktopLegendBottom]);
+
+    const recomputeAtlasAnchorsAndFocusKRef = useRef(recomputeAtlasAnchorsAndFocusK);
+    recomputeAtlasAnchorsAndFocusKRef.current = recomputeAtlasAnchorsAndFocusK;
+    const syncAtlasSceneLabelsRef = useRef(syncAtlasSceneLabels);
+    syncAtlasSceneLabelsRef.current = syncAtlasSceneLabels;
+
+    useEffect(() => {
+        recomputeAtlasAnchorsAndFocusK();
+        syncAtlasSceneLabels();
+    }, [
+        curatedSceneItems,
+        visibleNodes,
+        dimensions.width,
+        dimensions.height,
+        isSmallScreen,
+        isCompactMode,
+        atlasSuppressed,
+        dimmedSceneIds,
+        cameraFocusedSceneId,
+        activeSceneId,
+        recomputeAtlasAnchorsAndFocusK,
+        syncAtlasSceneLabels,
+    ]);
 
     useEffect(() => {
         if (!hasMultiSceneControls) {
@@ -3454,6 +3737,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         }
                     }
 
+                    syncAtlasSceneLabelsRef.current(event.transform);
+
                     // Mobile banner is pinned at top: 0 and never reads node screen coordinates.
                     // Pinned desktop snippets stay stationary across pan/zoom; unpinned transient hover follows its node.
                     if (isSmallScreenRef.current || hoveredLinkRef.current?.isPinned) return;
@@ -3605,6 +3890,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             const y = isNaN(d.y) ? 0 : (d.y ?? 0);
                             return `translate(${x},${y})`;
                         });
+
+                    if (!wasAllPinnedAtStartRef.current && hasMultiSceneControlsRef.current) {
+                        recomputeAtlasAnchorsAndFocusKRef.current();
+                        syncAtlasSceneLabelsRef.current();
+                    }
                 })
                 .on("end", () => {
                     // [Rule 21] & [Rule 44]: When all artist/label nodes entered this pass already pinned
@@ -3687,6 +3977,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     }
 
                     // Notify parent that simulation has settled regardless of initial zoom state
+                    recomputeAtlasAnchorsAndFocusKRef.current();
+                    syncAtlasSceneLabelsRef.current();
                     if (onSimulationCompleteRef.current) {
                         onSimulationCompleteRef.current();
                     }
@@ -5321,6 +5613,67 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }}
         >
             <svg ref={svgRef} className="w-full h-full touch-none" />
+
+            {hasMultiSceneControls && (
+                <div
+                    ref={atlasOverlayRef}
+                    data-testid="atlas-scene-labels-overlay"
+                    data-suppressed={atlasSuppressed ? 'true' : 'false'}
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0 overflow-hidden z-[5] print:hidden"
+                >
+                    {curatedSceneItems.map((item, idx) => {
+                        const stopNum = sceneStopNumbers?.[item.sceneKey] ?? (idx + 1);
+                        const labelText = resolveAtlasSceneLabel(item.scene, stopNum);
+                        const isBridge = item.scene.isAutoBridge === true;
+                        const isActive = (cameraFocusedSceneId || activeSceneId) === item.sceneKey;
+                        const isDimmed = dimmedSceneIdsSet.has(item.sceneKey);
+                        const badgeTone = isActive
+                            ? (isBridge
+                                ? 'bg-primary/15 border-dashed border-primary/60 text-primary'
+                                : 'bg-primary/15 border-primary/50 text-primary')
+                            : (isBridge
+                                ? 'bg-zinc-900/90 border-dashed border-zinc-600/80 text-zinc-300'
+                                : 'bg-zinc-900/90 border-zinc-700/80 text-zinc-400');
+                        const titleTone = isDimmed
+                            ? 'text-zinc-500'
+                            : isActive
+                                ? 'text-zinc-100'
+                                : isBridge
+                                    ? 'text-zinc-400'
+                                    : 'text-zinc-300/90';
+                        return (
+                            <div
+                                key={item.sceneKey}
+                                ref={(node) => {
+                                    if (node) atlasLabelElsRef.current.set(item.sceneKey, node);
+                                    else atlasLabelElsRef.current.delete(item.sceneKey);
+                                }}
+                                data-testid={`atlas-scene-label-${item.sceneKey}`}
+                                data-active={isActive ? 'true' : 'false'}
+                                data-bridge={isBridge ? 'true' : 'false'}
+                                data-badge-only="false"
+                                data-compact="false"
+                                className="group absolute top-0 left-0 flex items-center justify-center gap-1.5 will-change-transform transition-opacity duration-150"
+                                style={{ opacity: 0, textShadow: '0 1px 4px rgba(0,0,0,0.9)' }}
+                            >
+                                <span
+                                    data-testid={`atlas-scene-badge-${item.sceneKey}`}
+                                    className={`w-5 h-5 group-data-[compact=true]:w-4 group-data-[compact=true]:h-4 rounded-full flex items-center justify-center text-[10px] group-data-[compact=true]:text-[9px] font-mono font-bold tabular-nums shrink-0 border ${badgeTone}`}
+                                >
+                                    {stopNum}
+                                </span>
+                                <span
+                                    data-testid={`atlas-scene-title-${item.sceneKey}`}
+                                    className={`text-xs group-data-[compact=true]:text-[10px] font-medium leading-tight tracking-normal line-clamp-2 break-words group-data-[badge-only=true]:hidden ${titleTone}`}
+                                >
+                                    {labelText}
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
 
             {!isMagazineViewOpen && hoveredLink && !isSmallScreen && typeof document !== 'undefined' && (() => {
                 const isMetadataTooltip = isMetadataLensNodeType(hoveredLink.nodeType);

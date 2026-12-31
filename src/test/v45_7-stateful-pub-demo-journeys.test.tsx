@@ -1044,7 +1044,7 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
       const textWidth = Math.max(30, (n.label || n.id).length * 7.5);
       const isSeed = Boolean(n.isSeed || n.isSceneSeed);
       const r = isSeed ? 18 : (n.type === 'artist' ? 16 : 14);
-      return { hx: Math.max(r, textWidth / 2) + 13 + (isSeed ? 8 : 0), hy: 33 };
+      return { hx: Math.max(r, textWidth / 2) + 16 + (isSeed ? 8 : 0), hy: 36 };
     };
 
     const assertZeroOverlapsAndTerritory = (nodes: any[], label: string) => {
