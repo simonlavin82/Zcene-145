@@ -1376,8 +1376,8 @@ export function resolveSceneNodeOverlaps(
   if (!Array.isArray(nodes) || nodes.length <= 1) return nodes;
 
   const maxIterations = options?.maxIterations ?? 120;
-  const padX = options?.paddingX ?? 13;
-  const padY = options?.paddingY ?? 11;
+  const padX = options?.paddingX ?? 16;
+  const padY = options?.paddingY ?? 14;
   const expansionFactor = options?.clusterExpansionFactor ?? 1.0;
 
   // Helper to extract scene index from namespaced ID if sceneIndex is not set

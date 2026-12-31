@@ -545,8 +545,8 @@ export function computeScenePhysicsProfile(sceneNodes: Node[], seedArtists: stri
     );
     const isExpandedLayout = sceneNumSeeds > 1 || sceneNumNodes > 35;
     const rampT = Math.max(0, Math.min(1, (sceneNumNodes - 24) / 16));
-    const spacingMultiplier = sceneNumSeeds > 1 ? 1.25 : 1.06 + rampT * (1.25 - 1.06);
-    const globalGravityStrength = sceneNumSeeds > 1 ? 0.03 : 0.038 - rampT * (0.038 - 0.03);
+    const spacingMultiplier = sceneNumSeeds > 1 ? 1.38 : 1.18 + rampT * (1.38 - 1.18);
+    const globalGravityStrength = sceneNumSeeds > 1 ? 0.024 : 0.030 - rampT * (0.030 - 0.024);
     const seedStrength = sceneNumSeeds > 1 ? 0.12 : 0.4;
     const isFullyPinned =
         sceneNodes.length > 0 &&
@@ -573,8 +573,8 @@ export function computeArtistLinkStrength(weight: number, degS: number, degT: nu
 
 export function computeNodeCollisionRadius(node: Node, displayLabel: string, artistTotalWeight: number): number {
     const textWidth = displayLabel.length * 6.0;
-    const minRadius = node.type === 'artist' ? 44 : 24;
-    const baseRadius = textWidth / 2 + 17;
+    const minRadius = node.type === 'artist' ? 50 : 28;
+    const baseRadius = textWidth / 2 + 20;
     const centralityBonus = artistTotalWeight * 5;
     return Math.max(minRadius, baseRadius + centralityBonus);
 }
@@ -3872,8 +3872,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     numNodes: visibleNodes.length,
                     numSeeds: 1,
                     isExpandedLayout: false,
-                    spacingMultiplier: 1.06,
-                    globalGravityStrength: 0.038,
+                    spacingMultiplier: 1.18,
+                    globalGravityStrength: 0.030,
                     seedStrength: 0.4,
                     isFullyPinned: false,
                 }
@@ -3898,22 +3898,22 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         simulation.force('charge', createSceneIsolatedChargeForce((d: Node) => {
             if (d.type === 'artist') {
                 const isSeed = isNodeSeedInOwnScene(d, seedArtists);
-                return isSeed ? -800 : -500; // Moderated repulsion
+                return isSeed ? -960 : -620; // Moderated repulsion
             }
 
             // Metadata petals
             const deg = nodeDegrees.get(d.id) ?? 1;
             if (deg > 1) {
-                return -60; // Moderated repulsion for shared metadata nodes
+                return -140; // Moderated repulsion for shared metadata nodes
             }
 
             // Private petals stay close but have sufficient repulsion to avoid text collisions
             switch (d.type) {
-                case 'founded': return -100;
-                case 'label': return -110;
-                case 'genre': return -120;
-                case 'country': return -100;
-                default: return -100;
+                case 'founded': return -130;
+                case 'label': return -140;
+                case 'genre': return -150;
+                case 'country': return -130;
+                default: return -130;
             }
         }));
 
