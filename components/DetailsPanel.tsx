@@ -1960,7 +1960,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         }}
                         className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none cursor-pointer ${
                             hasEntityNote
-                                ? 'border-primary/40 text-primary bg-primary/10 hover:border-primary/70 hover:bg-primary/15'
+                                ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:border-zinc-500 hover:bg-zinc-800'
                                 : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
                         }`}
                         title={isGuest ? 'View note' : hasEntityNote ? 'Edit note' : 'Add note'}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { INPUT_LIMITS } from '../../shared/inputLimits';
 import { normalizeEntityNoteText } from '../../shared/entityNotes';
+import { PersonalNoteComposer, type PersonalNoteComposerHandle } from './PersonalNoteComposer';
 import { Button } from './Primitives';
 
 const VIEWPORT_MARGIN = 12;
@@ -25,9 +26,10 @@ export interface StickyNotePopoverProps {
 
 /**
  * Portaled floating popover for per-entity Deep Cut Sticky Notes on Artist and Label cards.
- * - Owner mode: plain-text editor (0/280 counter, Cmd/Ctrl+Enter submits, empty save removes
- *   existing notes cleanly, dirty drafts stay open across minor scroll jitter).
- * - Shared /z/:id read-only mode: zero-write note card with subtle save-to-edit nudge.
+ * - Owner mode: renders shared PersonalNoteComposer (variant="compact", 0/280 counter,
+ *   continuous voice dictation, inline clear X, Cmd/Ctrl+Enter submit, empty-save-removes UX,
+ *   and dirty-draft/listening scroll resilience).
+ * - Shared /z/:id read-only mode: zero-write slim note card with subtle save-to-edit nudge.
  */
 export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
   anchorRef,
@@ -43,32 +45,46 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
   popoverTestId = 'sticky-note-popover',
 }) => {
   const popoverRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<PersonalNoteComposerHandle | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const normalizedSaved = normalizeEntityNoteText(note) || '';
   const [draft, setDraft] = useState<string>(note || '');
+  const [displayedDraft, setDisplayedDraft] = useState<string>(note || '');
+  const [isListening, setIsListening] = useState<boolean>(false);
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       setDraft(note || '');
+      setDisplayedDraft(note || '');
+      setIsListening(false);
     } else if (!isOpen) {
       setDraft(note || '');
+      setDisplayedDraft(note || '');
+      setIsListening(false);
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, note]);
 
-  const normalizedDraft = normalizeEntityNoteText(draft) || '';
+  const normalizedDisplayed = normalizeEntityNoteText(displayedDraft) || '';
   const hasExistingNote = normalizedSaved.length > 0;
-  const isDirty = !isReadOnly && normalizedDraft !== normalizedSaved;
+  const isDirty = !isReadOnly && normalizedDisplayed !== normalizedSaved;
   // UX refinement 1: clearing an existing note to empty/whitespace keeps Save enabled to remove it cleanly.
-  const canSave = isDirty && (hasExistingNote || normalizedDraft.length > 0);
+  const canSave = isDirty && (hasExistingNote || normalizedDisplayed.length > 0);
 
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
 
+  const isListeningRef = useRef(isListening);
+  isListeningRef.current = isListening;
+
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  const closeDiscard = useCallback(() => {
+    composerRef.current?.stopDiscard();
+    onCloseRef.current();
+  }, []);
 
   const computePosition = useCallback(
     (hideIfOffscreen: boolean) => {
@@ -76,8 +92,8 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
       const anchor = anchorRef?.current;
       if (!anchor) return;
       if (typeof anchor.isConnected === 'boolean' && !anchor.isConnected) {
-        if (!isDirtyRef.current) {
-          onCloseRef.current();
+        if (!isDirtyRef.current && !isListeningRef.current) {
+          closeDiscard();
         }
         return;
       }
@@ -88,17 +104,18 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
       if (
         hideIfOffscreen &&
         !isDirtyRef.current &&
+        !isListeningRef.current &&
         rect.width > 0 &&
         rect.height > 0 &&
         (rect.bottom < 0 || rect.top > viewportH || rect.right < 0 || rect.left > viewportW)
       ) {
-        onCloseRef.current();
+        closeDiscard();
         return;
       }
 
       const measured = popoverRef.current?.getBoundingClientRect();
-      const estW = Math.min(300, viewportW - VIEWPORT_MARGIN * 2);
-      const estH = isReadOnly ? 160 : 220;
+      const estW = Math.min(320, viewportW - VIEWPORT_MARGIN * 2);
+      const estH = isReadOnly ? 140 : 210;
       const popoverW = measured && measured.width > 0 ? measured.width : estW;
       const popoverH = measured && measured.height > 0 ? measured.height : estH;
 
@@ -131,7 +148,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
         return { top, left };
       });
     },
-    [anchorRef, inlinePreview, isReadOnly]
+    [anchorRef, inlinePreview, isReadOnly, closeDiscard]
   );
 
   useLayoutEffect(() => {
@@ -157,6 +174,8 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
 
     const isInside = (target: EventTarget | null): boolean => {
       if (!target || !(target instanceof globalThis.Node)) return false;
+      // Guard against internal clear/mic button swaps detaching before capture listeners finish
+      if (!document.contains(target)) return true;
       if (popoverRef.current?.contains(target)) return true;
       if (anchorRef?.current?.contains(target)) return true;
       if (typeof (target as Element).closest === 'function') {
@@ -201,7 +220,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
 
       if (gesture.moved || gesture.startedInside) return;
       if (isInside(e.target)) return;
-      onCloseRef.current();
+      closeDiscard();
     };
 
     const handleClick = (e: MouseEvent) => {
@@ -211,14 +230,14 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
       }
       if (pending) return;
       if (isInside(e.target)) return;
-      onCloseRef.current();
+      closeDiscard();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onCloseRef.current();
+        closeDiscard();
       }
     };
 
@@ -256,21 +275,28 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [inlinePreview, isOpen, anchorRef, computePosition]);
+  }, [inlinePreview, isOpen, anchorRef, computePosition, closeDiscard]);
 
   if (!isOpen) {
     return null;
   }
 
   const handleSubmit = () => {
-    if (!canSave) return;
-    onSave?.(normalizedDraft.length > 0 ? normalizedDraft : null);
-    onClose();
+    const finalText = composerRef.current?.flushAndStop() ?? displayedDraft;
+    const normalizedFinal = normalizeEntityNoteText(finalText) || '';
+    const canSubmitFinal =
+      normalizedFinal !== normalizedSaved && (hasExistingNote || normalizedFinal.length > 0);
+    if (!canSubmitFinal) return;
+    setDraft(normalizedFinal);
+    setDisplayedDraft(normalizedFinal);
+    onSave?.(normalizedFinal.length > 0 ? normalizedFinal : null);
+    onCloseRef.current();
   };
 
   const handleRemove = () => {
+    composerRef.current?.stopDiscard();
     onSave?.(null);
-    onClose();
+    onCloseRef.current();
   };
 
   const popoverBody = (
@@ -299,43 +325,27 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
                 visibility: 'hidden',
               }
       }
-      className="w-[280px] sm:w-[300px] max-w-[calc(100vw-24px)] rounded-2xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-3 antialiased print:hidden"
+      className="w-[300px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-2xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-3 antialiased print:hidden"
     >
-      <div className="flex items-center justify-between gap-2 mb-2.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="material-symbols-outlined text-primary !text-[16px] leading-none shrink-0">
-            sticky_note_2
-          </span>
-          <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 truncate">
-            Note
-          </span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {!isReadOnly && (
-            <span
-              data-testid="sticky-note-char-count"
-              className="text-[10px] font-mono text-zinc-500 tabular-nums"
-            >
-              {draft.length}/{INPUT_LIMITS.ENTITY_NOTE}
-            </span>
-          )}
-          <button
-            type="button"
-            data-testid="sticky-note-close-btn"
-            aria-label="Close note"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined !text-[16px] leading-none">close</span>
-          </button>
-        </div>
-      </div>
-
       {isReadOnly ? (
         <>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+              Note
+            </span>
+            <button
+              type="button"
+              data-testid="sticky-note-close-btn"
+              aria-label="Close note"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCloseRef.current();
+              }}
+              className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <span className="material-symbols-outlined !text-[16px] leading-none">close</span>
+            </button>
+          </div>
           <p
             data-testid="sticky-note-readonly-text"
             className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line break-words"
@@ -343,7 +353,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
             {normalizedSaved}
           </p>
           {(onRequestSaveClone || inlinePreview) && (
-            <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-end">
+            <div className="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-end">
               <button
                 type="button"
                 data-testid="sticky-note-guest-nudge-btn"
@@ -355,7 +365,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
                 onClick={(e) => {
                   e.stopPropagation();
                   onRequestSaveClone?.();
-                  if (!inlinePreview) onClose();
+                  if (!inlinePreview) onCloseRef.current();
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-primary transition-colors cursor-pointer"
               >
@@ -368,47 +378,49 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
           )}
         </>
       ) : (
-        <div className="space-y-2.5">
-          <textarea
-            ref={textareaRef}
-            autoFocus={!inlinePreview}
-            rows={4}
-            maxLength={INPUT_LIMITS.ENTITY_NOTE}
-            data-testid="sticky-note-textarea"
-            value={draft}
-            placeholder="Jot a quick sleeve note or why you pinned this..."
-            onChange={(e) => setDraft(e.target.value.slice(0, INPUT_LIMITS.ENTITY_NOTE))}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                e.preventDefault();
-                handleSubmit();
-              }
-            }}
-            className="w-full min-h-[88px] max-h-[200px] rounded-xl border border-zinc-700 bg-zinc-900 text-white text-sm leading-relaxed px-3 py-2 placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none resize-none transition-colors"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              {hasExistingNote && (
-                <button
-                  type="button"
-                  data-testid="sticky-note-remove-btn"
-                  onClick={handleRemove}
-                  className="text-xs font-medium text-zinc-400 hover:text-[#ef4444] hover:bg-[#ef4444]/10 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+        <PersonalNoteComposer
+          ref={composerRef}
+          variant="compact"
+          label="Note"
+          maxLength={INPUT_LIMITS.ENTITY_NOTE}
+          placeholder="Jot a quick sleeve note or why you pinned this..."
+          value={draft}
+          onChange={setDraft}
+          onDisplayedValueChange={setDisplayedDraft}
+          onListeningChange={setIsListening}
+          autoFocus={!inlinePreview}
+          textareaTestId="sticky-note-textarea"
+          counterTestId="sticky-note-char-count"
+          clearAriaLabel="Clear note"
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+              e.preventDefault();
+              handleSubmit();
+            }
+          }}
+          footerRight={
+            <>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 data-testid="sticky-note-cancel-btn"
-                onClick={onClose}
+                onClick={closeDiscard}
               >
                 Cancel
               </Button>
+              {hasExistingNote && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="sticky-note-remove-btn"
+                  onClick={handleRemove}
+                  className="!text-red-300 hover:!border-red-500/60"
+                >
+                  Remove
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="primary"
@@ -419,9 +431,9 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
               >
                 Save
               </Button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
     </div>
   );

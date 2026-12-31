@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import { INPUT_LIMITS } from '../shared/inputLimits';
@@ -316,11 +316,15 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       ]);
       const stickyBtn = within(labelActions).getByTestId('card-sticky-note-btn');
       expect(stickyBtn.getAttribute('data-has-note')).toBe('true');
+      expect(stickyBtn.className).toContain('bg-zinc-900');
+      expect(stickyBtn.className).toContain('border-zinc-700/50');
       expect(stickyBtn.className).toContain('text-primary');
+      expect(stickyBtn.className).not.toContain('bg-primary/10');
+      expect(stickyBtn.className).not.toContain('border-primary/40');
       expect(stickyBtn.textContent).toContain('sticky_note_2');
     });
 
-    it('hides Sticky Note on Guest/shared cards when empty and renders warm yellow View note when populated', () => {
+    it('hides Sticky Note on Guest/shared cards when empty and renders Bordered Variant selected toggle when populated', () => {
       const { rerender } = render(
         <DetailsPanel
           {...buildDetailsPanelProps({
@@ -343,7 +347,11 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       );
       const guestBtn = screen.getByTestId('card-sticky-note-btn');
       expect(guestBtn.getAttribute('title')).toBe('View note');
+      expect(guestBtn.className).toContain('bg-zinc-900');
+      expect(guestBtn.className).toContain('border-zinc-700/50');
       expect(guestBtn.className).toContain('text-primary');
+      expect(guestBtn.className).not.toContain('bg-primary/10');
+      expect(guestBtn.className).not.toContain('border-primary/40');
     });
   });
 
@@ -363,7 +371,10 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
         />
       );
 
-      // Brand-new empty note has Save disabled and no Remove button
+      // Brand-new empty note uses slim NOTE + counter header (no header close X, no redundant icon)
+      const ownerPopover = screen.getByTestId('sticky-note-popover');
+      expect(screen.queryByTestId('sticky-note-close-btn')).toBeNull();
+      expect(ownerPopover.textContent).not.toContain('sticky_note_2');
       const saveBtn = screen.getByTestId('sticky-note-save-btn') as HTMLButtonElement;
       expect(saveBtn.disabled).toBe(true);
       expect(screen.queryByTestId('sticky-note-remove-btn')).toBeNull();
@@ -374,6 +385,12 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       expect(screen.getByTestId('sticky-note-char-count').textContent).toBe('20/280');
       expect(saveBtn.disabled).toBe(false);
 
+      // Clicking inline clear X does not close popover
+      fireEvent.click(screen.getByLabelText('Clear note'));
+      expect(onClose).not.toHaveBeenCalled();
+      expect(textarea.value).toBe('');
+
+      fireEvent.change(textarea, { target: { value: 'Unreal opener energy' } });
       fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true });
       expect(onSave).toHaveBeenCalledWith('Unreal opener energy');
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -403,7 +420,9 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
           inlinePreview={true}
         />
       );
-      expect(screen.getByTestId('sticky-note-remove-btn')).toBeInTheDocument();
+      const removeBtn = screen.getByTestId('sticky-note-remove-btn');
+      expect(removeBtn).toBeInTheDocument();
+      expect(removeBtn.className).toContain('text-red-300');
       const saveExistingBtn = screen.getByTestId('sticky-note-save-btn') as HTMLButtonElement;
       expect(saveExistingBtn.disabled).toBe(true);
       fireEvent.change(screen.getByTestId('sticky-note-textarea'), { target: { value: '   ' } });
@@ -468,6 +487,8 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       );
 
       expect(screen.queryByTestId('sticky-note-textarea')).toBeNull();
+      expect(screen.getByTestId('sticky-note-close-btn')).toBeInTheDocument();
+      expect(screen.getByTestId('sticky-note-popover').textContent).not.toContain('sticky_note_2');
       expect(screen.getByTestId('sticky-note-readonly-text').textContent).toBe('Best live set of the year.');
       const nudgeSignedOut = screen.getByTestId('sticky-note-guest-nudge-btn');
       expect(nudgeSignedOut.textContent).toContain('Sign in to save & add notes');
@@ -487,6 +508,157 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
         />
       );
       expect(screen.getByTestId('sticky-note-guest-nudge-btn').textContent).toContain('Save to edit');
+    });
+
+    it('manages continuous voice dictation cleanly inside portaled StickyNotePopover across Save, Cancel, Escape, outside tap, and unmount', () => {
+      const stopCalls: number[] = [];
+      let latestInstance: any = null;
+      class MockSpeechRecognition {
+        continuous = false;
+        interimResults = false;
+        lang = 'en-US';
+        onresult: any = null;
+        onerror: any = null;
+        onend: any = null;
+        constructor() {
+          latestInstance = this;
+        }
+        start() {}
+        stop() {
+          stopCalls.push(1);
+        }
+      }
+      const prevSR = (window as any).SpeechRecognition;
+      (window as any).SpeechRecognition = MockSpeechRecognition;
+
+      const anchorEl = document.createElement('button');
+      anchorEl.getBoundingClientRect = () =>
+        ({ top: 100, bottom: 132, left: 200, right: 232, width: 32, height: 32 } as DOMRect);
+      document.body.appendChild(anchorEl);
+      const anchorRef = { current: anchorEl };
+
+      try {
+        const onSave = vi.fn();
+        const onClose = vi.fn();
+
+        // 1. Start dictation, receive interim + final transcript, verify scroll resilience & Save flush
+        const { unmount } = render(
+          <StickyNotePopover
+            anchorRef={anchorRef}
+            isOpen={true}
+            onClose={onClose}
+            entityName="SPACED"
+            note=""
+            isReadOnly={false}
+            onSave={onSave}
+          />
+        );
+        fireEvent.click(screen.getByLabelText('Start dictation'));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByText('Listening...')).toBeInTheDocument();
+
+        // Scroll off-screen while listening must NOT close popover
+        anchorEl.getBoundingClientRect = () =>
+          ({ top: -400, bottom: -368, left: 200, right: 232, width: 32, height: 32 } as DOMRect);
+        fireEvent.scroll(window);
+        expect(onClose).not.toHaveBeenCalled();
+
+        // Fire final transcript from SpeechRecognition
+        act(() => {
+          latestInstance.onresult({
+            resultIndex: 0,
+            results: [{ isFinal: true, 0: { transcript: 'great live band' } }],
+          });
+        });
+        expect((screen.getByTestId('sticky-note-textarea') as HTMLTextAreaElement).value).toContain('Great live band');
+        expect((screen.getByTestId('sticky-note-save-btn') as HTMLButtonElement).disabled).toBe(false);
+
+        const beforeSaveStops = stopCalls.length;
+        fireEvent.click(screen.getByTestId('sticky-note-save-btn'));
+        expect(stopCalls.length).toBeGreaterThan(beforeSaveStops);
+        expect(onSave).toHaveBeenCalledWith('Great live band');
+        expect(onClose).toHaveBeenCalledTimes(1);
+        unmount();
+
+        // 2. Verify stop() on Cancel, Escape, and unmount
+        onClose.mockClear();
+        const r2 = render(
+          <StickyNotePopover
+            anchorRef={anchorRef}
+            isOpen={true}
+            onClose={onClose}
+            entityName="SPACED"
+            note=""
+            isReadOnly={false}
+            onSave={onSave}
+          />
+        );
+        fireEvent.click(screen.getByLabelText('Start dictation'));
+        const beforeCancelStops = stopCalls.length;
+        fireEvent.click(screen.getByTestId('sticky-note-cancel-btn'));
+        expect(stopCalls.length).toBeGreaterThan(beforeCancelStops);
+        expect(onClose).toHaveBeenCalledTimes(1);
+        r2.unmount();
+
+        onClose.mockClear();
+        const r3 = render(
+          <StickyNotePopover
+            anchorRef={anchorRef}
+            isOpen={true}
+            onClose={onClose}
+            entityName="SPACED"
+            note=""
+            isReadOnly={false}
+            onSave={onSave}
+          />
+        );
+        fireEvent.click(screen.getByLabelText('Start dictation'));
+        const beforeEscStops = stopCalls.length;
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(stopCalls.length).toBeGreaterThan(beforeEscStops);
+        expect(onClose).toHaveBeenCalledTimes(1);
+        r3.unmount();
+
+        // Outside tap calls stop() cleanly
+        onClose.mockClear();
+        const rOutside = render(
+          <StickyNotePopover
+            anchorRef={anchorRef}
+            isOpen={true}
+            onClose={onClose}
+            entityName="SPACED"
+            note=""
+            isReadOnly={false}
+            onSave={onSave}
+          />
+        );
+        fireEvent.click(screen.getByLabelText('Start dictation'));
+        const beforeOutsideStops = stopCalls.length;
+        fireEvent.click(document.body);
+        expect(stopCalls.length).toBeGreaterThan(beforeOutsideStops);
+        expect(onClose).toHaveBeenCalledTimes(1);
+        rOutside.unmount();
+
+        onClose.mockClear();
+        const r4 = render(
+          <StickyNotePopover
+            anchorRef={anchorRef}
+            isOpen={true}
+            onClose={onClose}
+            entityName="SPACED"
+            note=""
+            isReadOnly={false}
+            onSave={onSave}
+          />
+        );
+        fireEvent.click(screen.getByLabelText('Start dictation'));
+        const beforeUnmountStops = stopCalls.length;
+        r4.unmount();
+        expect(stopCalls.length).toBeGreaterThan(beforeUnmountStops);
+      } finally {
+        (window as any).SpeechRecognition = prevSR;
+        anchorEl.remove();
+      }
     });
   });
 
@@ -660,6 +832,22 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       const cssSrc = readRepoFile('index.css');
       expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note');
       expect(cssSrc).toContain('border-left-color: #ca8a04 !important;');
+    });
+
+    it('formalizes Note Composer in DesignSystem.tsx and keeps Bordered Variant sticky_note_2 parity across docs', () => {
+      const designSrc = readRepoFile('components/DesignSystem.tsx');
+      expect(designSrc).toContain("{ id: 'note-composer', title: 'Note Composer' }");
+      expect(designSrc).toContain('<section id="note-composer">');
+      expect(designSrc).toContain('design-system-inline-note-composer');
+      expect(designSrc).toContain('design-system-sticky-note-owner');
+      expect(designSrc).toContain('design-system-sticky-note-readonly');
+      expect(designSrc).toContain('border-zinc-700/50 text-primary bg-zinc-900');
+
+      const helpSrc = readRepoFile('components/HelpPage.tsx');
+      const stickyMockLine = helpSrc.split('\n').find((l) => l.includes('title="Edit note"')) || '';
+      expect(stickyMockLine).toContain('bg-zinc-800 border border-zinc-700');
+      expect(stickyMockLine).not.toContain('bg-primary/10');
+      expect(stickyMockLine).not.toContain('border-primary/40');
     });
   });
 });

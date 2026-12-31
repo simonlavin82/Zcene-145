@@ -276,7 +276,7 @@ const DeepCutMock = () => (
                 <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-primary" title="Add to Markers">
                     <span className="material-symbols-outlined !text-[15px]">stylus_highlighter</span>
                 </span>
-                <span className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/40 flex items-center justify-center text-primary" title="Edit note">
+                <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-primary" title="Edit note">
                     <span className="material-symbols-outlined !text-[15px]">sticky_note_2</span>
                 </span>
                 <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300" title="Pin card">
@@ -879,7 +879,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Sticky Notes on Artists &amp; Labels
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Tap the <strong>Sticky Note</strong> icon between Marker and Pin on any Artist or Label card to leave a short sleeve-note comment (up to 280 characters) directly from Deep Cuts or Zine View without entering Zine Edit mode. Notes stay completely independent from pinning, appear in warm yellow only on populated cards when sharing a link so friends can scan immediately, are searchable via <strong>Find in zine...</strong>, and unfold cleanly as a printed <strong>Note</strong> callout in Save as PDF exports.
+                                            Tap the <strong>Sticky Note</strong> icon between Marker and Pin on any Artist or Label card to type or dictate a short sleeve-note comment (up to 280 characters) directly from Deep Cuts or Zine View without entering Zine Edit mode. Populated cards use the same quiet yellow-icon toggle style as an active Pin, stay completely independent from pinning, show on shared links only when populated so friends can scan immediately, are searchable via <strong>Find in zine...</strong>, and unfold cleanly as a printed <strong>Note</strong> callout in Save as PDF exports.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -1292,7 +1292,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Audio Previews &amp; Voice Dictation
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Only one audio stream (a 30-second artist preview or Zine Audio Narration) plays at a time through the <strong>Floating Audio Pill</strong>, staying uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused or closed, replaced by another track, paused by an outbound YouTube or Bandcamp link (keeping the pill open for one-tap resume), or stopped by Save as PDF. Continuous voice dictation in Zine Personal Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
+                                    Only one audio stream (a 30-second artist preview or Zine Audio Narration) plays at a time through the <strong>Floating Audio Pill</strong>, staying uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused or closed, replaced by another track, paused by an outbound YouTube or Bandcamp link (keeping the pill open for one-tap resume), or stopped by Save as PDF. Continuous voice dictation in Zine Personal Notes, Deep Cut Sticky Notes, and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
                                 </p>
                             </div>
                             <div

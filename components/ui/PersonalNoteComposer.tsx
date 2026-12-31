@@ -22,7 +22,10 @@ export interface PersonalNoteComposerProps {
   placeholder?: string;
   autoFocus?: boolean;
   disabled?: boolean;
+  variant?: 'default' | 'compact';
+  onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
   textareaTestId?: string;
+  counterTestId?: string;
   clearAriaLabel?: string;
   footerRight?: React.ReactNode;
   className?: string;
@@ -50,13 +53,17 @@ export const PersonalNoteComposer = React.forwardRef<
       placeholder = 'A memory, a gig, or a quick intro for your Zine...',
       autoFocus = false,
       disabled = false,
+      variant = 'default',
+      onKeyDown,
       textareaTestId,
+      counterTestId,
       clearAriaLabel = 'Clear note',
       footerRight,
       className = '',
     },
     ref
   ) => {
+    const isCompact = variant === 'compact';
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const valueRef = useRef(value);
     valueRef.current = value;
@@ -99,9 +106,11 @@ export const PersonalNoteComposer = React.forwardRef<
       const el = textareaRef.current;
       if (!el) return;
       el.style.height = 'auto';
-      const nextHeight = Math.min(280, Math.max(112, el.scrollHeight));
+      const minH = isCompact ? 96 : 112;
+      const maxH = isCompact ? 184 : 280;
+      const nextHeight = Math.min(maxH, Math.max(minH, el.scrollHeight));
       el.style.height = `${nextHeight}px`;
-    }, [displayedValue]);
+    }, [displayedValue, isCompact]);
 
     useImperativeHandle(
       ref,
@@ -131,13 +140,16 @@ export const PersonalNoteComposer = React.forwardRef<
     const showFooterRow = Boolean(footerRight) || noteDictation.isListening;
 
     return (
-      <div className={`space-y-3${className ? ` ${className}` : ''}`}>
+      <div className={`${isCompact ? 'space-y-2.5' : 'space-y-3'}${className ? ` ${className}` : ''}`}>
         {showHeader && (
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
               {label}
             </span>
-            <span className="text-[10px] font-mono text-zinc-500 tabular-nums">
+            <span
+              data-testid={counterTestId}
+              className="text-[10px] font-mono text-zinc-500 tabular-nums"
+            >
               {displayedValue.length}/{maxLength}
             </span>
           </div>
@@ -147,11 +159,12 @@ export const PersonalNoteComposer = React.forwardRef<
             ref={textareaRef}
             autoFocus={autoFocus}
             disabled={disabled}
-            rows={4}
+            rows={isCompact ? 3 : 4}
             maxLength={maxLength}
             data-testid={textareaTestId}
             placeholder={placeholder}
             value={displayedValue}
+            onKeyDown={onKeyDown}
             onChange={(e) => {
               if (noteDictation.interimTranscript) {
                 noteDictation.clearInterim();
@@ -160,13 +173,20 @@ export const PersonalNoteComposer = React.forwardRef<
               valueRef.current = next;
               onChangeRef.current(next);
             }}
-            className="w-full min-h-[112px] rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed pt-3 pb-11 pl-3.5 pr-11 placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none resize-y transition-colors disabled:opacity-50"
+            className={`w-full rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-colors disabled:opacity-50 ${
+              isCompact
+                ? 'min-h-[96px] pt-2.5 pb-10 pl-3 pr-10 resize-none'
+                : 'min-h-[112px] pt-3 pb-11 pl-3.5 pr-11 resize-y'
+            }`}
           />
           {displayedValue && !disabled && (
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={handleClear}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleClear();
+              }}
               className="absolute right-2 top-2 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
               title={clearAriaLabel}
               aria-label={clearAriaLabel}
@@ -178,7 +198,10 @@ export const PersonalNoteComposer = React.forwardRef<
             <div className="absolute right-2 bottom-2 flex items-center gap-1">
               <button
                 type="button"
-                onClick={noteDictation.toggle}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  noteDictation.toggle();
+                }}
                 className={`w-8 h-8 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
                   noteDictation.isListening
                     ? 'bg-red-500/15 border border-red-500/50 text-red-400 hover:bg-red-500/25'
@@ -202,7 +225,7 @@ export const PersonalNoteComposer = React.forwardRef<
           )}
         </div>
         {showFooterRow && (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
             <div className="min-h-[16px] flex items-center">
               {noteDictation.isListening && (
                 <span className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5">
@@ -211,7 +234,7 @@ export const PersonalNoteComposer = React.forwardRef<
                 </span>
               )}
             </div>
-            {footerRight && <div className="flex items-center gap-2">{footerRight}</div>}
+            {footerRight && <div className="flex items-center gap-2 ml-auto">{footerRight}</div>}
           </div>
         )}
       </div>
