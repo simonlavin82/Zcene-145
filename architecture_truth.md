@@ -2,7 +2,7 @@
  
 ![Architecture Diagram](./Zcene Architecture V49.0.jpg)
  
-This document defines the absolute, immutable architectural baseline of Zcene (V49.0, 50 Laws). All future development, bug fixes, and AI agent actions MUST strictly adhere to these laws—and AI agents MUST consult `architecture_truth.md` before proposing any change to client/server hydration, caching, or project isolation boundaries. Legacy paradigms (like shared `API_PASSWORD` secrets, naive string matching, bypass assumptions, single-pointer stubs, open-ended prompt instruction textareas, prose-fallback stubs, or storing entity payloads under bare IDs) are strictly forbidden.
+This document defines the absolute, immutable architectural baseline of Zcene (V50.0, 50 Laws). All future development, bug fixes, and AI agent actions MUST strictly adhere to these laws, and AI agents MUST consult `architecture_truth.md` before proposing any change to client/server hydration, caching, or project isolation boundaries. Legacy paradigms (like shared `API_PASSWORD` secrets, naive string matching, bypass assumptions, single-pointer stubs, open-ended prompt instruction textareas, prose-fallback stubs, or storing entity payloads under bare IDs) are strictly forbidden.
  
 ## THE IMMUTABLE ARCHITECTURAL LAWS
  

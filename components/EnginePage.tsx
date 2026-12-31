@@ -1094,7 +1094,7 @@ const RunbookAccordion: React.FC = () => {
             >
                 <div className="flex items-center gap-3 text-zinc-200 font-medium text-sm uppercase tracking-wider">
                     <Terminal className="w-4 h-4 text-primary" />
-                    V49.0 Full-Stack Regression Runbook
+                    V50.0 Full-Stack Regression Runbook
                 </div>
                 <span className="print:hidden">
                     {isOpen ? <ChevronDown className="w-4 h-4 text-zinc-400" /> : <ChevronRight className="w-4 h-4 text-zinc-400" />}
@@ -1380,8 +1380,8 @@ export const EnginePage: React.FC<SourcePageProps> = ({
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const { handlePrint } = usePrintDocument({
-        title: 'Engine V49.0',
-        fallbackTitle: 'Engine V49.0',
+        title: 'Engine V50.0',
+        fallbackTitle: 'Engine V50.0',
     });
 
     const CodeBlock: React.FC<{ title: string; content: string }> = ({ title: blockTitle, content }) => (
@@ -1428,10 +1428,10 @@ export const EnginePage: React.FC<SourcePageProps> = ({
             sidebarAriaLabel="Engine Architectural Pillars"
             sheetTitle="Architectural Pillars"
             mainClassName="space-y-16"
-            printMasthead={<PrintMasthead documentTitle="ENGINE V49.0" testId="engine-print-masthead" />}
+            printMasthead={<PrintMasthead documentTitle="ENGINE V50.0" testId="engine-print-masthead" />}
             sidebarFooter={
                 <div className="text-[10px] text-zinc-500 font-mono pl-2">
-                    Zcene V49.0 Blueprint<br />
+                    Zcene V50.0 Blueprint<br />
                     100% Anti-Regression
                 </div>
             }
@@ -1465,7 +1465,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                 <footer className="w-full p-6 text-zinc-400 text-xs z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800 print:hidden">
                     <div className="container mx-auto text-center">
                         <ZceneLogo className="h-6 w-auto text-primary mx-auto mb-2" />
-                        <p className="text-zinc-600">© 2026 Zcene Admin Console. V49.0 Programmatic Architecture.</p>
+                        <p className="text-zinc-600">© 2027 Zcene Admin Console. V50.0 Programmatic Architecture.</p>
                     </div>
                 </footer>
             }
@@ -1475,12 +1475,12 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                         <div className="flex items-start justify-between gap-4 mb-2">
                             <div className="flex items-center gap-3 flex-wrap min-w-0">
                                 <h1 className="text-2xl sm:text-3xl font-medium text-white">Engine</h1>
-                                <Pill tone="primary" variant="outlined" size="sm" mono>V49.0 Locked</Pill>
+                                <Pill tone="primary" variant="outlined" size="sm" mono>V50.0 Locked</Pill>
                             </div>
                             <SaveAsPdfButton
                                 onClick={handlePrint}
                                 testId="engine-save-pdf-btn"
-                                title="Save Engine V49.0 as PDF"
+                                title="Save Engine V50.0 as PDF"
                             />
                         </div>
                         <p className="text-zinc-400 leading-relaxed text-xs sm:text-sm max-w-3xl">

@@ -742,7 +742,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
   });
 
   describe('Part 5: Architecture & Master Blueprint Parity Gate', () => {
-    it('verifies architecture_truth.md and EnginePage.tsx are 100% in lockstep with V49.0', () => {
+    it('verifies architecture_truth.md and EnginePage.tsx are 100% in lockstep with V50.0', () => {
       const truthPath = path.resolve(__dirname, '../architecture_truth.md');
       const truthContent = fs.readFileSync(truthPath, 'utf8');
 
@@ -752,13 +752,13 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       const runbookPath = path.resolve(__dirname, '../docs/backend-regression-runbook.ts');
       const runbookContent = fs.readFileSync(runbookPath, 'utf8');
 
-      // Check V49.0 headers & badges (50 Laws)
-      expect(truthContent).toContain('V49.0, 50 Laws');
-      expect(engineContent).toContain('Zcene V49.0 Blueprint');
-      expect(engineContent).toContain('V49.0 Locked');
+      // Check V50.0 headers & badges (50 Laws)
+      expect(truthContent).toContain('V50.0, 50 Laws');
+      expect(engineContent).toContain('Zcene V50.0 Blueprint');
+      expect(engineContent).toContain('V50.0 Locked');
       expect(engineContent).toContain('50 Laws');
-      expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
-      expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
+      expect(engineContent).toContain('V50.0 Full-Stack Regression Runbook');
+      expect(runbookContent).toContain('# V50.0 Regression Suite (Full-Stack)');
       expect(runbookContent).toContain('65 test suites (1479 unit/integration tests; backend subset: 18 suites, 387 tests)');
       expect(runbookContent).not.toContain('65 test suites (1477 unit/integration tests');
       expect(runbookContent).not.toContain('1477 unit/integration tests');

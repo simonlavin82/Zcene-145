@@ -1,5 +1,5 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
-# V49.0 Regression Suite (Full-Stack)
+# V50.0 Regression Suite (Full-Stack)
 
 This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 65 test suites (1479 unit/integration tests; backend subset: 18 suites, 387 tests).
 
@@ -311,9 +311,9 @@ npx vitest --ui
 30. **Deep Cut Sticky Notes (\`v50.13\`, \`tests/v50_13-deep-cut-sticky-notes.test.tsx\`):**
     *   *Assertion (Pure Helpers, Bordered Variant Toolbar Order, PersonalNoteComposer Popover UX, Dictation Portal Safety, Mutual Exclusion, Sharing/Rules/Audio Isolation & PDF Print):* Validates \`shared/entityNotes.ts\` (\`INPUT_LIMITS.ENTITY_NOTE = 280\`, \`MAX_ENTITY_NOTES_PER_PROJECT = 200\`, canonical namespace-stripped keys, plain-text control-char sanitization, \`pruneEntityNotes\`, and \`computeAutosaveDocSnapshot\` sensitivity), \`[Stack] [Marker] [Sticky Note] [Pin]\` Artist / \`[Stack] [Sticky Note] [Pin]\` Label toolbar order and Bordered Variant Selected Toggle Status (\`border-zinc-700/50 text-primary bg-zinc-900\`), \`StickyNotePopover\` unified onto \`PersonalNoteComposer\` (\`variant="compact"\`, slim headers, \`block\` textarea \`pb-12\` + \`right-2.5 bottom-2.5\` stop-button inset parity, far-left borderless \`Trash2\` icon yielding cleanly to \`Listening...\` while recording and keeping strictly \`Cancel\` and \`Save\` on the right, \`flex-wrap\` footer, continuous voice dictation with detached-target guard + \`flushAndStop\`/\`stopDiscard\` cleanup, empty-save-removes UX, dirty-draft/listening scroll resilience, \`Cmd/Ctrl+Enter\`, \`Escape\`, and 0-write \`/z/:id\` read-only nudge), Design System \`#note-composer\` parity, mutual exclusion across Zine cards, \`MarkerInkPopover\`, and \`PinSlotPopover\`, pin decoupling and \`Find in zine...\` search matching, \`PUBLIC_SHARED_ZCENE_ALLOWLIST\` + Dashboard \`projects\` snapshot mapper + \`firestore.rules\` (\`keys().size() <= 55\`, \`entityNotes is map && size() <= 200\`), Cloud Function and \`Chirp 3: HD\` audio isolation, and \`zine-print-card-header-with-note\` + top-right rounded \`hidden print:block zine-print-keep zine-print-sticky-note\` warm-yellow PDF boxes (\`#fefce8\`, \`1px solid #ca8a04\`, \`max-width: 72mm\`).
 
-## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
+## Database Purge Runbook Protocol (V50.0 Multi-Scene Architecture)
 
-Note: The V49.0 Multi-Scene Infinite Board & Layered Zine architecture retains backward-compatible \`schemaVersion: 43\` across all Firestore project documents. Zero database purge is required for V49.0 operations.
+Note: The V50.0 Multi-Scene Infinite Board & Layered Zine architecture retains backward-compatible \`schemaVersion: 43\` across all Firestore project documents. Zero database purge is required for V50.0 operations.
 
 When rolling out structural schema migrations, Tier 1 Global Assets (\`/artists\`, \`/labels\`, and \`/genres\`) remain canonical and 100% unchanged. Legacy purge automation (\`scripts/execute_v43_purge.cjs\`) is retained for emergency reset procedures only, while **strictly preserving Tier 1 \`/artists\`, \`/labels\`, and \`/genres\`**, user wallets, and financial ledgers.
 

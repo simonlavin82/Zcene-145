@@ -29,7 +29,7 @@ export function formatPrintDocumentTitle(rawTitle?: string | null, fallback = 'D
 }
 
 export interface UsePrintDocumentOptions {
-  /** Desired document title suffix (e.g. `Engine V49.0`, `Design System`). */
+  /** Desired document title suffix (e.g. `Engine V50.0`, `Design System`). */
   title: string;
   /** Fallback suffix when `title` is empty. */
   fallbackTitle?: string;

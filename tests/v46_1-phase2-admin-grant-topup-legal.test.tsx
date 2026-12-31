@@ -262,7 +262,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
 
     const termsPage = screen.getByTestId('terms-page');
     expect(termsPage).toBeInTheDocument();
-    expect(termsPage).toHaveTextContent(/Last updated: December 2026/i);
+    expect(termsPage).toHaveTextContent(/Last updated: January 2027/i);
     expect(termsPage.textContent).not.toContain('—');
     expect(screen.getByTestId('terms-digital-waiver-section')).toHaveTextContent(/14-day statutory right of withdrawal/i);
     expect(screen.getByTestId('terms-refund-guarantee-section')).toHaveTextContent(/technical curation failures/i);

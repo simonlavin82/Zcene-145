@@ -832,7 +832,7 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(onUpdateTasteProfile).not.toHaveBeenCalled();
   });
 
-  it('keeps print CSS contracts, locked V49.0 / 50 Laws headings, and zero em-dashes in Phase 2 docs', () => {
+  it('keeps print CSS contracts, locked V50.0 / 50 Laws headings, and zero em-dashes in Phase 2 docs', () => {
     const cssSrc = readRepoFile('index.css');
     expect(cssSrc).toContain('.zine-print-root .zcene-marker-chip-dot');
     expect(cssSrc).toContain('.zine-print-root .zcene-marker-stroke');
@@ -851,16 +851,16 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     const runbookSrc = readRepoFile('docs/backend-regression-runbook.ts');
     const matcherSrc = readRepoFile('shared/markerAnnotation.ts');
 
-    expect(truthSrc).toContain('V49.0, 50 Laws');
+    expect(truthSrc).toContain('V50.0, 50 Laws');
     expect(truthSrc).toContain('v50.1');
     expect(truthSrc).toContain('v50.2');
     expect(truthSrc).toContain('v50.9');
-    expect(engineSrc).toContain('Zcene V49.0 Blueprint');
+    expect(engineSrc).toContain('Zcene V50.0 Blueprint');
     expect(engineSrc).toContain('50 Laws');
     expect(engineSrc).toContain('V50.2');
     expect(helpSrc).toContain('hand-drawn loops');
     expect(dsSrc).toContain('v50.9');
-    expect(runbookSrc).toContain('# V49.0 Regression Suite (Full-Stack)');
+    expect(runbookSrc).toContain('# V50.0 Regression Suite (Full-Stack)');
     expect(matcherSrc).not.toContain('\u2014');
   });
 });

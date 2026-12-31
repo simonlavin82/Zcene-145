@@ -5311,8 +5311,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                     <ZceneLogo className="h-8 w-auto text-primary mx-auto mb-4" />
                     <p className="text-zinc-600">
                         {isNormalUserView
-                            ? "© 2026 Zcene. Own Music Discovery."
-                            : "© 2026 Zcene Admin Console. Restricted access authorisation archives."}
+                            ? "© 2027 Zcene. Own Music Discovery."
+                            : "© 2027 Zcene Admin Console. Restricted access authorisation archives."}
                     </p>
                 </div>
                 </footer>

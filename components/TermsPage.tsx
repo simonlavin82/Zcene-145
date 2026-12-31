@@ -129,7 +129,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               />
             </div>
             <p className="text-xs font-mono text-zinc-500">
-              Last updated: December 2026 · Contact: {ZCENE_SUPPORT_EMAIL}
+              Last updated: January 2027 · Contact: {ZCENE_SUPPORT_EMAIL}
             </p>
           </header>
 

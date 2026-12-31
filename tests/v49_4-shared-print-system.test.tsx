@@ -159,7 +159,7 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
   });
 
   it('formats OS-safe PDF filenames with single Zcene - prefix and zero em-dashes', () => {
-    expect(formatPrintDocumentTitle('Engine V49.0')).toBe('Zcene - Engine V49.0');
+    expect(formatPrintDocumentTitle('Engine V50.0')).toBe('Zcene - Engine V50.0');
     expect(formatPrintDocumentTitle('Zcene - Design System')).toBe('Zcene - Design System');
     expect(formatPrintDocumentTitle('Bad: /Name*With?Chars|')).toBe('Zcene - Bad Name With Chars');
     expect(formatPrintDocumentTitle('', 'Fallback')).toBe('Zcene - Fallback');
@@ -300,12 +300,12 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
     window.dispatchEvent(new Event('afterprint'));
   });
 
-  it('wires /engine with collapsed RunbookAccordion kept in print DOM, single-column portrait reflow, and Zcene - Engine V49.0 title', () => {
+  it('wires /engine with collapsed RunbookAccordion kept in print DOM, single-column portrait reflow, and Zcene - Engine V50.0 title', () => {
     const { container } = render(<EnginePage {...basePageProps({ isAdmin: true })} />);
-    expect(screen.getByTestId('engine-print-masthead')).toHaveTextContent('ZCENE · ENGINE V49.0');
+    expect(screen.getByTestId('engine-print-masthead')).toHaveTextContent('ZCENE · ENGINE V50.0');
 
     // Collapse RunbookAccordion and confirm body stays mounted with hidden print:block
-    const runbookToggle = screen.getByRole('button', { name: /V49\.0 Full-Stack Regression Runbook/i });
+    const runbookToggle = screen.getByRole('button', { name: /V50\.0 Full-Stack Regression Runbook/i });
     fireEvent.click(runbookToggle);
     const runbookBody = screen.getByTestId('engine-runbook-body');
     expect(runbookBody.className).toContain('hidden');
@@ -344,7 +344,7 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
       capturedTitle = document.title;
     });
     fireEvent.click(screen.getByTestId('engine-save-pdf-btn'));
-    expect(capturedTitle).toBe('Zcene - Engine V49.0');
+    expect(capturedTitle).toBe('Zcene - Engine V50.0');
     window.dispatchEvent(new Event('afterprint'));
   });
 

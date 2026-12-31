@@ -439,7 +439,7 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
       expect(appSrc).toContain('!curationNoteState?.isOpen');
     });
 
-    it('keeps Living Docs synced, preserves V49.0 / 50 Laws headings, and introduces zero em-dashes in v50.3 files', () => {
+    it('keeps Living Docs synced, preserves V50.0 / 50 Laws headings, and introduces zero em-dashes in v50.3 files', () => {
       const designSrc = readRepoFile('components/DesignSystem.tsx');
       const helpSrc = readRepoFile('components/HelpPage.tsx');
       const engineSrc = readRepoFile('components/EnginePage.tsx');
@@ -454,11 +454,11 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
       expect(truthSrc).toContain('v50.3');
       expect(runbookSrc).toContain('v50_3-personal-note-parity-and-curation-modal.test.tsx');
 
-      // Locked V49.0 / 50 Laws headings preserved
+      // Locked V50.0 / 50 Laws headings preserved
       expect(engineSrc).toContain('50 Laws');
-      expect(engineSrc).toContain('Engine V49.0');
-      expect(truthSrc).toContain('V49.0, 50 Laws');
-      expect(runbookSrc).toContain('# V49.0 Regression Suite (Full-Stack)');
+      expect(engineSrc).toContain('Engine V50.0');
+      expect(truthSrc).toContain('V50.0, 50 Laws');
+      expect(runbookSrc).toContain('# V50.0 Regression Suite (Full-Stack)');
 
       // Zero em-dashes in new PersonalNoteComposer
       expect(composerSrc).not.toContain('\u2014');

@@ -287,9 +287,9 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
     expect(screen.getByTestId('remove-scene-scene-2')).toBeInTheDocument();
   });
 
-  it('keeps living docs synced with zero stale 15T/25T drift and intact V49.0 / 50 Laws', () => {
+  it('keeps living docs synced with zero stale 15T/25T drift and intact V50.0 / 50 Laws', () => {
     const truth = fs.readFileSync(path.resolve(__dirname, '../architecture_truth.md'), 'utf8');
-    expect(truth).toContain('V49.0, 50 Laws');
+    expect(truth).toContain('V50.0, 50 Laws');
     expect(truth).toContain('2 Roots + 1 Bridge = 10T');
     expect(truth).toContain('3 Roots + 2 Bridges = 15T');
     expect(truth).not.toContain('2 Roots + 1 Bridge = 15T');

@@ -247,7 +247,7 @@ describe('V49.8 5-Step Onboarding Walkthrough, Anchors & Empty-State Parity', ()
     const flowStart = designSrc.indexOf('<section id="onboarding-flow">');
     const flowEnd = designSrc.indexOf('</section>', flowStart);
     const flowSection = designSrc.slice(flowStart, flowEnd);
-    expect(flowSection).toContain('Select one of the 5 active V49.0 onboarding steps');
+    expect(flowSection).toContain('Select one of the 5 active V50.0 onboarding steps');
     expect(flowSection).toContain("id: 'step6'");
     expect(flowSection).toContain('Read the Zine');
     expect(flowSection).toContain('mobileFilterBtnRef');

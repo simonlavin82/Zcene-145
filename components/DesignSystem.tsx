@@ -736,7 +736,7 @@ const DualThumbRangeSliderDemo: React.FC = () => {
   const [minVal, setMinVal] = useState(1989);
   const [maxVal, setMaxVal] = useState(2024);
   const minBound = 1965;
-  const maxBound = 2026;
+  const maxBound = 2027;
   const span = maxBound - minBound;
   const minPercent = ((minVal - minBound) / span) * 100;
   const maxPercent = ((maxVal - minBound) / span) * 100;
@@ -802,7 +802,7 @@ const DualThumbRangeSliderDemo: React.FC = () => {
         <span>1980</span>
         <span>1995</span>
         <span>2010</span>
-        <span>2026</span>
+        <span>2027</span>
       </div>
     </div>
   );
@@ -1463,7 +1463,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                 <footer className="w-full p-8 text-zinc-400 text-sm z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800 print:hidden">
                     <div className="container mx-auto text-center">
                         <ZceneLogo className="h-8 w-auto text-primary mx-auto mb-4" />
-                        <p className="text-zinc-600">© 2026 Zcene Admin Console. Restricted access authorization design system.</p>
+                        <p className="text-zinc-600">© 2027 Zcene Admin Console. Restricted access authorization design system.</p>
                     </div>
                 </footer>
             }
@@ -5134,7 +5134,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                     <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 space-y-2.5">
                                                                         <div className="flex items-center justify-between text-[9px] font-mono uppercase tracking-widest text-zinc-500">
                                                                             <span>Hard Guardrails</span>
-                                                                            <span className="text-primary">1985 - 2026</span>
+                                                                            <span className="text-primary">1985 - 2027</span>
                                                                         </div>
                                                                         <div className="flex flex-wrap gap-1.5">
                                                                             <span className="text-[10px] px-2 py-0.5 rounded-md border border-primary/40 bg-primary/10 text-primary font-medium">United Kingdom</span>
@@ -8015,7 +8015,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-zinc-800 pb-6 gap-4">
                                             <div>
                                                 <h3 className="text-xl font-medium text-zinc-200">Interactive Flow Showcase</h3>
-                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 5 active V49.0 onboarding steps below to inspect its specifications and live rendering.</p>
+                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 5 active V50.0 onboarding steps below to inspect its specifications and live rendering.</p>
                                             </div>
                                             <div className="flex flex-wrap gap-2">
                                                 {onboardingSteps.map((s) => (
@@ -9125,7 +9125,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <div className="mb-10 px-4 py-3 rounded-xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200/90 flex items-center gap-2.5">
                             <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0">info</span>
                             <span>
-                                In-app advertising is currently disabled across the V49.0 product. These specifications are retained strictly as an archived layout reference for potential future use.
+                                In-app advertising is currently disabled across the V50.0 product. These specifications are retained strictly as an archived layout reference for potential future use.
                             </span>
                         </div>
                         <div className="space-y-12">
@@ -9279,7 +9279,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-1">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Status</p>
-                                        <p className="text-xs text-amber-300 font-mono">Inactive in V49.0 workspace</p>
+                                        <p className="text-xs text-amber-300 font-mono">Inactive in V50.0 workspace</p>
                                     </div>
                                 </div>
                             </div>
