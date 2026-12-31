@@ -6,6 +6,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom';
 import { getDocs, getDoc } from 'firebase/firestore';
 import GraphPage from '../components/GraphPage';
+import { AccountModal } from '../components/AccountModal';
+import { OPEN_ACCOUNT_MODAL_EVENT } from '../components/AccountMenu';
 import OnboardingTooltip from '../components/OnboardingTooltip';
 import {
   UsageAnalyticsPage,
@@ -702,8 +704,10 @@ describe('V49.8 5-Step Onboarding Walkthrough, Anchors & Empty-State Parity', ()
     expect(tipStep4).toHaveAttribute('data-onboarding-step', 'step5');
     expect(tipStep4).toHaveTextContent(EXPECTED_COPY.step5);
 
-    // Clicking Restart Walkthrough from a completed state writes explicit false keys + everCompleted: true
+    // Clicking Account in AccountMenu dispatches OPEN_ACCOUNT_MODAL_EVENT; clicking Restart in AccountModal writes explicit false keys + everCompleted: true
     onUpdateProfile.mockClear();
+    const accountModalListener = vi.fn();
+    window.addEventListener(OPEN_ACCOUNT_MODAL_EVENT, accountModalListener);
     rerender(
       <GraphPage
         {...makeBaseProps({
@@ -714,7 +718,40 @@ describe('V49.8 5-Step Onboarding Walkthrough, Anchors & Empty-State Parity', ()
         })}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Restart Walkthrough/i }));
+    fireEvent.click(screen.getByTestId('profile-account-btn'));
+    expect(accountModalListener).toHaveBeenCalledTimes(1);
+    window.removeEventListener(OPEN_ACCOUNT_MODAL_EVENT, accountModalListener);
+
+    const { unmount: unmountAccountModal } = render(
+      <AccountModal
+        isOpen={true}
+        onClose={vi.fn()}
+        user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
+        profile={{ onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true } }}
+        isAdmin={false}
+        tokenBalance={50}
+        activeProjectsCount={1}
+        trashedProjectsCount={0}
+        stackCount={0}
+        markersCount={0}
+        libraryCount={0}
+        onOpenLedger={vi.fn()}
+        onRestartWalkthrough={() =>
+          onUpdateProfile({
+            onboardingProgress: buildRestartOnboardingProgress({
+              step1: true,
+              step2: true,
+              step3: true,
+              step5: true,
+              step6: true,
+            }),
+          })
+        }
+        onRequestDeleteAccount={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTestId('account-restart-walkthrough-btn'));
+    unmountAccountModal();
     expect(onUpdateProfile).toHaveBeenCalledWith({
       onboardingProgress: {
         step1: false,

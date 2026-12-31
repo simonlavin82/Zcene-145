@@ -274,33 +274,23 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(screen.getByTestId('terms-privacy-section')).not.toHaveTextContent(/Style profiles/i);
     expect(screen.getByTestId('terms-privacy-section')).toHaveTextContent(/support@zcene\.online/i);
 
-    // Signed-out Guest Account dropdown on public subpages (/terms, /help) shows Sign In with Google, Help, Terms & Privacy, Instagram (0 stray dividers)
-    const profileDropdown = screen.getByTestId('header-profile-dropdown');
-    const dropdownQueries = within(profileDropdown);
-    const signInBtn = dropdownQueries.getByRole('button', { name: /Sign In with Google/i });
+    // Signed-out public subpages (/terms, /help) render a direct white Sign in button (no guest avatar or dropdown)
+    expect(screen.queryByTestId('header-profile-dropdown')).not.toBeInTheDocument();
+    const signInBtn = screen.getByTestId('header-sign-in-btn');
     expect(signInBtn).toBeInTheDocument();
-    expect(dropdownQueries.getByRole('button', { name: /Help/i })).toBeInTheDocument();
-    const termsDropdownBtn = dropdownQueries.getByRole('button', { name: /Terms & Privacy/i });
-    expect(termsDropdownBtn).toBeInTheDocument();
-    expect(dropdownQueries.getByRole('button', { name: /Instagram/i })).toBeInTheDocument();
-    expect(dropdownQueries.getAllByRole('button')).toHaveLength(4);
-    expect(profileDropdown.querySelectorAll('.border-t').length).toBe(0);
-    expect(dropdownQueries.queryByText(/Discovery Ledger/i)).not.toBeInTheDocument();
-    expect(dropdownQueries.queryByRole('button', { name: /Trash/i })).not.toBeInTheDocument();
-    expect(dropdownQueries.queryByText(/Restart Walkthrough/i)).not.toBeInTheDocument();
+    expect(signInBtn).toHaveTextContent(/^Sign in$/);
+    expect(signInBtn.querySelector('svg')).toBeNull();
     expect(screen.queryByTitle('My Stack')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Markers')).not.toBeInTheDocument();
     expect(screen.queryByTestId('header-token-pill')).not.toBeInTheDocument();
-
-    fireEvent.click(termsDropdownBtn);
-    expect(onNavigateMenu).toHaveBeenCalledWith('terms');
+    expect(screen.queryByTitle('Menu')).not.toBeInTheDocument();
 
     fireEvent.click(signInBtn);
     expect(onLogin).toHaveBeenCalledTimes(1);
     expect(onLogin).toHaveBeenCalledWith();
     unmountTerms();
 
-    // Mobile signed-out header hides overflow Menu when no onShare exists, and shows Share-only when onShare is present
+    // Mobile signed-out subpage hides overflow Menu; signed-out shared /z/:id shows utility Menu (Share + divider + Help / Terms / Cookie Settings)
     const { rerender: rerenderHeader, unmount: unmountHeader } = render(
       <Header
         user={null}
@@ -327,6 +317,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(screen.queryByTitle('Menu')).not.toBeInTheDocument();
 
     const onShare = vi.fn();
+    const onGuestNavigate = vi.fn();
     rerenderHeader(
       <Header
         user={null}
@@ -338,7 +329,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
         isStackNew={false}
         onOpenStack={vi.fn()}
         onShare={onShare}
-        onNavigate={vi.fn()}
+        onNavigate={onGuestNavigate}
         onLogin={onLogin}
         onLogout={vi.fn()}
         onDeleteAccount={vi.fn()}
@@ -355,12 +346,20 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const mobileMenuBtn = screen.getByTitle('Menu');
     expect(mobileMenuBtn).toBeInTheDocument();
     fireEvent.click(mobileMenuBtn);
-    const guestShareBtn = screen.getByRole('button', { name: /Share/i });
+    const guestShareBtn = screen.getByRole('menuitem', { name: /Share/i });
     expect(guestShareBtn).toBeInTheDocument();
     expect(screen.queryByText(/My Stack/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Markers/i)).not.toBeInTheDocument();
     const guestOverflowMenu = guestShareBtn.parentElement!;
-    expect(guestOverflowMenu.querySelectorAll('.border-t').length).toBe(0);
+    expect(guestOverflowMenu.querySelectorAll('.border-t').length).toBe(1);
+    const guestMenuButtons = Array.from(guestOverflowMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
+    expect(guestMenuButtons).toHaveLength(4);
+    expect(guestMenuButtons[0]).toContain('Share');
+    expect(guestMenuButtons[1]).toContain('Help');
+    expect(guestMenuButtons[2]).toContain('Terms & Privacy');
+    expect(guestMenuButtons[3]).toContain('Cookie Settings');
+    fireEvent.click(screen.getByTestId('guest-utility-terms-btn'));
+    expect(onGuestNavigate).toHaveBeenCalledWith('terms');
 
     // Signed-in mobile GraphPage renders My Stack -> Markers -> divider -> Share (matching desktop left-to-right order)
     rerenderHeader(
@@ -388,7 +387,8 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
         isGuest={false}
       />
     );
-    const signedInGraphOverflowMenu = screen.getByRole('button', { name: /Share/i }).parentElement!;
+    fireEvent.click(screen.getByTitle('Menu'));
+    const signedInGraphOverflowMenu = screen.getByRole('menuitem', { name: /Share/i }).parentElement!;
     const graphMenuButtons = Array.from(signedInGraphOverflowMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
     expect(graphMenuButtons).toHaveLength(3);
     expect(graphMenuButtons[0]).toContain('My Stack');
@@ -429,7 +429,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(subpageMenuButtons).toHaveLength(2);
     expect(subpageMenuButtons[0]).toContain('My Stack');
     expect(subpageMenuButtons[1]).toContain('Markers');
-    expect(within(signedInSubpageMenu as HTMLElement).queryByRole('button', { name: /Share/i })).not.toBeInTheDocument();
+    expect(within(signedInSubpageMenu as HTMLElement).queryByRole('menuitem', { name: /Share/i })).not.toBeInTheDocument();
     expect(signedInSubpageMenu.querySelectorAll('.border-t').length).toBe(0);
     unmountHeader();
 
@@ -440,11 +440,12 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(footerNav).toHaveBeenCalledWith(View.Terms);
 
     // Ensure /terms & /help routes are publicly accessible in App.tsx, exempted with popstate re-guarding in GlobalWall.tsx,
-    // and signed-out onLogin / Guest dropdown lockstep holds across HelpPage, HomePage, and DesignSystem
+    // and signed-out onLogin / unified AccountMenu lockstep holds across HelpPage, HomePage, and DesignSystem
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
     const wallSrc = fs.readFileSync(path.resolve(__dirname, '../components/GlobalWall.tsx'), 'utf-8');
     const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf-8');
     const homeSrc = fs.readFileSync(path.resolve(__dirname, '../components/HomePage.tsx'), 'utf-8');
+    const accountMenuSrc = fs.readFileSync(path.resolve(__dirname, '../components/AccountMenu.tsx'), 'utf-8');
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
 
     expect(appSrc).toContain("pathname === '/terms'");
@@ -459,13 +460,14 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(wallSrc).toContain("window.addEventListener('popstate', syncPathname)");
     expect(helpSrc).toContain('onLogin?: () => void;');
     expect(helpSrc).toContain('onLogin={onLogin}');
-    expect(homeSrc).toMatch(/\{user && \(\s*<>[\s\S]*?Restart Walkthrough[\s\S]*?<\/>\s*\)\}/);
-    expect(homeSrc).toContain('Terms &amp; Privacy');
-    expect(homeSrc).toContain('onNavigate(View.Terms)');
-    expect(homeSrc.slice(homeSrc.indexOf('homepage-profile-dropdown'))).not.toContain('group-hover:text-primary');
+    expect(homeSrc).toContain('<AccountMenu');
+    expect(homeSrc).toContain('dropdownTestId="homepage-profile-dropdown"');
+    expect(homeSrc).toContain('termsTestId="homepage-profile-terms-btn"');
+    expect(accountMenuSrc).not.toContain('group-hover:text-primary');
+    expect(accountMenuSrc).toContain('Terms &amp; Privacy');
     expect(appSrc).toContain('saved Stack, Markers, shared links');
     expect(appSrc).not.toContain('Style profiles');
-    expect(dsSrc).toContain('bg-white text-brand-black rounded-xl px-4 py-2.5 text-sm font-semibold');
+    expect(dsSrc).toContain('AccountMenu');
     expect(dsSrc).toContain('Discovery Ledger');
     expect(dsSrc).toContain('Terms &amp; Privacy');
   });

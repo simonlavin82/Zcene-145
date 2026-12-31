@@ -140,40 +140,43 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         />
       );
 
-      // Verify menu buttons inside profile dropdown
+      // Verify menu buttons inside unified 3-group AccountMenu dropdown
       const dropdown = screen.getByTestId('header-profile-dropdown');
+      expect(dropdown).toHaveTextContent(/Signed In As/i);
       const menuButtons = Array.from(dropdown.querySelectorAll('button'));
       const menuTextList = menuButtons.map(b => b.textContent?.trim() || '');
 
-      // Check presence and relative 4-group order of the items
+      // Check presence and relative 3-group order of the items
       const discoveryIndex = menuTextList.findIndex(t => t.includes('Discovery Ledger'));
       const trashIndex = menuTextList.findIndex(t => t.includes('Trash'));
-      const readyChimeIndex = menuTextList.findIndex(t => t.includes('Ready Chime'));
-      const restartIndex = menuTextList.findIndex(t => t.includes('Restart Walkthrough'));
+      const accountIndex = menuTextList.findIndex(t => t.endsWith('Account'));
       const helpIndex = menuTextList.findIndex(t => t.includes('Help'));
       const termsIndex = menuTextList.findIndex(t => t.includes('Terms & Privacy'));
       const engineIndex = menuTextList.findIndex(t => t.includes('Engine'));
       const designIndex = menuTextList.findIndex(t => t.includes('Design System'));
-      const instagramIndex = menuTextList.findIndex(t => t.includes('Instagram'));
       const signOutIndex = menuTextList.findIndex(t => t.includes('Sign Out'));
+      const instagramIndex = menuTextList.findIndex(t => t.includes('Instagram'));
+      const readyChimeIndex = menuTextList.findIndex(t => t.includes('Ready Chime'));
+      const restartIndex = menuTextList.findIndex(t => t.includes('Restart Walkthrough'));
       const deleteAccountIndex = menuTextList.findIndex(t => t.includes('Delete Account'));
 
       expect(discoveryIndex).toBeGreaterThan(-1);
       expect(trashIndex).toBeGreaterThan(discoveryIndex);
-      expect(readyChimeIndex).toBeGreaterThan(trashIndex);
-      expect(restartIndex).toBeGreaterThan(readyChimeIndex);
-      expect(helpIndex).toBeGreaterThan(restartIndex);
+      expect(accountIndex).toBeGreaterThan(trashIndex);
+      expect(helpIndex).toBeGreaterThan(accountIndex);
       expect(termsIndex).toBeGreaterThan(helpIndex);
       expect(engineIndex).toBeGreaterThan(termsIndex);
       expect(designIndex).toBeGreaterThan(engineIndex);
-      expect(instagramIndex).toBeGreaterThan(designIndex);
-      expect(signOutIndex).toBeGreaterThan(instagramIndex);
-      // V47.6: Sole Admin account never sees Delete Account in Profile Menu
+      expect(signOutIndex).toBeGreaterThan(designIndex);
+      // v50.14: Infrequent prefs, Instagram, and Delete Account removed from dropdown
+      expect(instagramIndex).toBe(-1);
+      expect(readyChimeIndex).toBe(-1);
+      expect(restartIndex).toBe(-1);
       expect(deleteAccountIndex).toBe(-1);
-      expect(dropdown.querySelectorAll('.border-t').length).toBe(3);
+      expect(dropdown.querySelectorAll('.border-t').length).toBe(2);
 
       // Verify Trash item has NO count badges or contextual indicators
-      const trashBtn = screen.getByRole('button', { name: /^delete\s*Trash$/i });
+      const trashBtn = screen.getByRole('menuitem', { name: /^delete\s*Trash$/i });
       expect(trashBtn).toBeInTheDocument();
       expect(trashBtn.textContent).not.toMatch(/\d+/);
 
@@ -182,7 +185,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(onNavigate).toHaveBeenCalledWith('terms');
     });
 
-    it('renders Delete Account below Sign Out for standard non-admin users in Header with 4 grouped sections', () => {
+    it('renders 7 rows in 3 grouped sections for standard non-admin users in Header without Delete Account or Instagram', () => {
       render(
         <Header
           user={{ uid: 'member-123', email: 'member@zcene.online' } as any}
@@ -207,30 +210,30 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       );
 
       const dropdown = screen.getByTestId('header-profile-dropdown');
+      expect(dropdown).toHaveTextContent(/Signed In As/i);
       const menuButtons = Array.from(dropdown.querySelectorAll('button'));
       const menuTextList = menuButtons.map(b => b.textContent?.trim() || '');
       const topUpIndex = menuTextList.findIndex(t => t.includes('Top Up Tokens'));
       const discoveryIndex = menuTextList.findIndex(t => t.includes('Discovery Ledger'));
       const trashIndex = menuTextList.findIndex(t => t.includes('Trash'));
-      const readyChimeIndex = menuTextList.findIndex(t => t.includes('Ready Chime'));
-      const restartIndex = menuTextList.findIndex(t => t.includes('Restart Walkthrough'));
+      const accountIndex = menuTextList.findIndex(t => t.endsWith('Account'));
       const helpIndex = menuTextList.findIndex(t => t.includes('Help'));
       const termsIndex = menuTextList.findIndex(t => t.includes('Terms & Privacy'));
-      const instagramIndex = menuTextList.findIndex(t => t.includes('Instagram'));
       const signOutIndex = menuTextList.findIndex(t => t.includes('Sign Out'));
-      const deleteAccountIndex = menuTextList.findIndex(t => t.includes('Delete Account'));
 
+      expect(menuButtons).toHaveLength(7);
       expect(topUpIndex).toBe(0);
       expect(discoveryIndex).toBeGreaterThan(topUpIndex);
       expect(trashIndex).toBeGreaterThan(discoveryIndex);
-      expect(readyChimeIndex).toBeGreaterThan(trashIndex);
-      expect(restartIndex).toBeGreaterThan(readyChimeIndex);
-      expect(helpIndex).toBeGreaterThan(restartIndex);
+      expect(accountIndex).toBeGreaterThan(trashIndex);
+      expect(helpIndex).toBeGreaterThan(accountIndex);
       expect(termsIndex).toBeGreaterThan(helpIndex);
-      expect(instagramIndex).toBeGreaterThan(termsIndex);
-      expect(signOutIndex).toBeGreaterThan(instagramIndex);
-      expect(deleteAccountIndex).toBeGreaterThan(signOutIndex);
-      expect(dropdown.querySelectorAll('.border-t').length).toBe(3);
+      expect(signOutIndex).toBeGreaterThan(termsIndex);
+      expect(menuTextList.findIndex(t => t.includes('Instagram'))).toBe(-1);
+      expect(menuTextList.findIndex(t => t.includes('Delete Account'))).toBe(-1);
+      expect(menuTextList.findIndex(t => t.includes('Ready Chime'))).toBe(-1);
+      expect(menuTextList.findIndex(t => t.includes('Restart Walkthrough'))).toBe(-1);
+      expect(dropdown.querySelectorAll('.border-t').length).toBe(2);
     });
 
     it('renders clean Dashboard with static heading, strictly active projects, and no toolbar trash icon', () => {
@@ -759,7 +762,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V50.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V50.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('65 test suites (1485 unit/integration tests; backend subset: 18 suites, 387 tests)');
+      expect(runbookContent).toContain('66 test suites (1493 unit/integration tests; backend subset: 18 suites, 387 tests)');
+      expect(runbookContent).not.toContain('65 test suites (1485 unit/integration tests');
+      expect(runbookContent).not.toContain('1485 unit/integration tests');
       expect(runbookContent).not.toContain('65 test suites (1477 unit/integration tests');
       expect(runbookContent).not.toContain('1477 unit/integration tests');
       expect(runbookContent).not.toContain('64 test suites (1459 unit/integration tests');

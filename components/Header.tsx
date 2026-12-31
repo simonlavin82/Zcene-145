@@ -1,21 +1,15 @@
 import React from 'react';
-import { FaviconLogo, StackIcon, Spinner, TokenIcon } from './Icons';
-import { LayoutSizes, ContextualIndicator, BackButton, Pill, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
+import { FaviconLogo, StackIcon, TokenIcon } from './Icons';
+import { LayoutSizes, ContextualIndicator, BackButton, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
 import { MoreVertical } from 'lucide-react';
 
 import { MyTasteDialog } from './SharedModals';
-import { ZCENE_INSTAGRAM_URL, isProtectedAdminIdentity } from '../shared/tokenEconomy';
+import { AccountMenu } from './AccountMenu';
+import { OPEN_COOKIE_SETTINGS_EVENT } from './CookieConsent';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
-import {
-  getReadyChimeEnabled,
-  setReadyChimeEnabled,
-  subscribeReadyChimePreference,
-  unlockAudioContext,
-  playReadyChime,
-} from '../utils/curationNotifier';
 
 interface HeaderProps {
   user: User | null;
@@ -50,6 +44,7 @@ interface HeaderProps {
   onLogin?: (onSuccess?: () => void) => void;
   tokenBalance?: number;
   onOpenTopUp?: () => void;
+  onOpenAccount?: () => void;
   isActive?: boolean;
 }
 
@@ -86,11 +81,14 @@ const Header: React.FC<HeaderProps> = ({
   onLogin,
   tokenBalance = 0,
   onOpenTopUp,
+  onOpenAccount,
   isActive = true
 }) => {
   const isDashboard = view === 'dashboard';
   const isSubpage = view === 'subpage';
   const isGraph = view === 'graph';
+  const isSignedOutSharedBoard = !user && isGraph && isGuest;
+  const showOverflowMenu = (isSmallScreen && Boolean(user)) || isSignedOutSharedBoard;
   const handleBackAction = onBack || onLogoClick;
 
   const triggerTopUpModal = React.useCallback(() => {
@@ -104,9 +102,61 @@ const Header: React.FC<HeaderProps> = ({
   const [isTasteDialogOpen, setIsTasteDialogOpen] = React.useState(false);
   const [localTaste, setLocalTaste] = React.useState<UserTaste>([]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
-  const [isReadyChimeEnabled, setIsReadyChimeEnabled] = React.useState<boolean>(() => getReadyChimeEnabled());
+  const overflowTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const overflowMenuRef = React.useRef<HTMLDivElement>(null);
+  const overflowMenuId = React.useId();
+  const restoreOverflowFocusRef = React.useRef(false);
 
-  React.useEffect(() => subscribeReadyChimePreference(setIsReadyChimeEnabled), []);
+  const closeOverflowMenu = React.useCallback((restoreFocus = false) => {
+    restoreOverflowFocusRef.current = restoreFocus;
+    setIsMobileMenuOpen(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (!isMobileMenuOpen && restoreOverflowFocusRef.current) {
+      restoreOverflowFocusRef.current = false;
+      overflowTriggerRef.current?.focus();
+    }
+  }, [isMobileMenuOpen]);
+
+  React.useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleOverflowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeOverflowMenu(true);
+        return;
+      }
+
+      if (!overflowMenuRef.current) return;
+      const items = Array.from(
+        overflowMenuRef.current.querySelectorAll('[role="menuitem"]')
+      ) as HTMLButtonElement[];
+      if (items.length === 0) return;
+
+      const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const nextIdx = activeIdx >= 0 ? (activeIdx + 1) % items.length : 0;
+        items[nextIdx]?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const nextIdx =
+          activeIdx >= 0 ? (activeIdx - 1 + items.length) % items.length : items.length - 1;
+        items[nextIdx]?.focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0]?.focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleOverflowKeyDown);
+    return () => document.removeEventListener('keydown', handleOverflowKeyDown);
+  }, [isMobileMenuOpen, closeOverflowMenu]);
 
   React.useEffect(() => {
     if (!isActive) return;
@@ -336,18 +386,25 @@ const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Mobile Overflow Menu Button */}
-            {isSmallScreen && (user || onShare) && (
+            {/* Overflow / Guest Utility Menu Button */}
+            {showOverflowMenu && (
                 <div className="relative">
                     <button
+                        ref={overflowTriggerRef}
                         type="button"
                         data-testid="header-mobile-menu-button"
-                        onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                        onClick={() => {
+                            if (!isMobileMenuOpen) {
+                                setIsProfileOpen(false);
+                            }
+                            setIsMobileMenuOpen(!isMobileMenuOpen);
+                        }}
                         className={isMobileMenuOpen ? HeaderGhostIconButtonOpenStyles : HeaderGhostIconButtonStyles}
                         title="Menu"
                         aria-label="Menu"
                         aria-haspopup="menu"
                         aria-expanded={isMobileMenuOpen}
+                        aria-controls={overflowMenuId}
                     >
                         <MoreVertical size={18} />
                     </button>
@@ -355,21 +412,27 @@ const Header: React.FC<HeaderProps> = ({
                     <AnimatePresence>
                       {isMobileMenuOpen && (
                         <>
-                          <div className="fixed inset-0 z-10" onClick={() => setIsMobileMenuOpen(false)} />
+                          <div className="fixed inset-0 z-10" onClick={() => closeOverflowMenu(false)} />
                           <motion.div
+                            ref={overflowMenuRef}
+                            id={overflowMenuId}
+                            role="menu"
+                            aria-label="Menu"
                             initial={{ opacity: 0, y: 10, scale: 0.95 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             exit={{ opacity: 0, y: 10, scale: 0.95 }}
                             className="absolute right-0 top-full mt-2 w-56 z-50 overflow-hidden rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black pointer-events-auto text-left animate-fade-in-down antialiased flex flex-col p-1.5"
                           >
-                            {user && (
+                            {user ? (
                               <>
                                 <button
+                                  type="button"
+                                  role="menuitem"
                                   onClick={() => {
-                                    setIsMobileMenuOpen(false);
+                                    closeOverflowMenu(false);
                                     onOpenStack();
                                   }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between"
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center justify-between cursor-pointer"
                                 >
                                   <div className="flex items-center gap-3">
                                     <StackIcon className="!text-[18px] text-zinc-500" />
@@ -382,30 +445,95 @@ const Header: React.FC<HeaderProps> = ({
                                   )}
                                 </button>
                                 <button
+                                  type="button"
+                                  role="menuitem"
                                   onClick={() => {
-                                    setIsMobileMenuOpen(false);
+                                    closeOverflowMenu(false);
                                     setIsTasteDialogOpen(true);
                                   }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3"
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 cursor-pointer"
                                 >
                                   <span className="material-symbols-outlined !text-[18px] text-zinc-500">stylus_highlighter</span>
                                   Markers
                                 </button>
+                                {onShare && (
+                                  <>
+                                    <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        closeOverflowMenu(false);
+                                        onShare();
+                                      }}
+                                      disabled={isSharing}
+                                      className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      <span className="material-symbols-outlined !text-[18px] text-zinc-500">share</span>
+                                      Share
+                                    </button>
+                                  </>
+                                )}
                               </>
-                            )}
-                            {onShare && (
+                            ) : (
                               <>
-                                {user && <div className="border-t border-zinc-800/80 my-1.5 w-full" />}
+                                {isSmallScreen && onShare && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        closeOverflowMenu(false);
+                                        onShare();
+                                      }}
+                                      disabled={isSharing}
+                                      className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      <span className="material-symbols-outlined !text-[18px] text-zinc-500">share</span>
+                                      Share
+                                    </button>
+                                    <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                  </>
+                                )}
                                 <button
+                                  type="button"
+                                  role="menuitem"
                                   onClick={() => {
-                                    setIsMobileMenuOpen(false);
-                                    onShare();
+                                    closeOverflowMenu(false);
+                                    onNavigate('help');
                                   }}
-                                  disabled={isSharing}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3 disabled:opacity-50"
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 cursor-pointer"
                                 >
-                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500">share</span>
-                                  Share
+                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500">help</span>
+                                  Help
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  data-testid="guest-utility-terms-btn"
+                                  onClick={() => {
+                                    closeOverflowMenu(false);
+                                    onNavigate('terms');
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 cursor-pointer"
+                                >
+                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500">policy</span>
+                                  Terms &amp; Privacy
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  data-testid="guest-utility-cookie-btn"
+                                  onClick={() => {
+                                    closeOverflowMenu(false);
+                                    if (typeof window !== 'undefined') {
+                                      window.dispatchEvent(new CustomEvent(OPEN_COOKIE_SETTINGS_EVENT));
+                                    }
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 cursor-pointer"
+                                >
+                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500">security</span>
+                                  Cookie Settings
                                 </button>
                               </>
                             )}
@@ -416,262 +544,20 @@ const Header: React.FC<HeaderProps> = ({
                 </div>
             )}
 
-            {/* Profile Icon (Desktop and Mobile) */}
-            <div className="flex items-center gap-3 md:ml-1 relative">
-                <button 
-                    onClick={() => setIsProfileOpen(!isProfileOpen)}
-                    className="group relative flex items-center justify-center pointer-events-auto rounded-full before:absolute before:inset-[-4px] before:content-['']"
-                    aria-label="Open profile menu"
-                >
-                    {user ? (
-                        user.photoURL ? (
-                            <img 
-                                src={user.photoURL} 
-                                alt={user.displayName || 'User'} 
-                                className="w-9 h-9 rounded-full border border-primary/50 hover:scale-110 transition-transform"
-                            />
-                        ) : (
-                            <div className="w-9 h-9 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
-                                {user.displayName?.charAt(0) || user.email?.charAt(0) || 'U'}
-                            </div>
-                        )
-                    ) : (
-                        <div className="w-9 h-9 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
-                            <span className="material-symbols-outlined !text-[18px]">account_circle</span>
-                        </div>
-                    )}
-                </button>
-
-                <AnimatePresence>
-                  {isProfileOpen && (
-                    <>
-                      <div className="fixed inset-0 z-10" onClick={() => setIsProfileOpen(false)} />
-                      <motion.div
-                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                        data-testid="header-profile-dropdown"
-                        className="absolute right-0 top-full mt-2 w-60 z-20 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left antialiased"
-                      >
-                        {user ? (
-                          <div className="px-3.5 py-2.5 border-b border-white/5">
-                            <p className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 font-bold mb-1">Authenticated Account</p>
-                            <p className="text-sm font-medium text-zinc-200 truncate">{user.email}</p>
-                          </div>
-                        ) : (
-                          <div className="px-3.5 py-2.5 border-b border-white/5">
-                            <p className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 font-bold mb-1">Guest Account</p>
-                            <p className="text-sm font-medium text-zinc-400 truncate">Not Signed In</p>
-                          </div>
-                        )}
-
-                        {!user && onLogin && (
-                          <div className="p-1 border-b border-white/5">
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onLogin(); }}
-                              className="w-full bg-white text-brand-black rounded-xl px-4 py-2.5 flex items-center justify-center gap-2 transition-all hover:opacity-90 active:scale-95 text-sm font-semibold cursor-pointer whitespace-nowrap"
-                            >
-                              <span className="material-symbols-outlined !text-[16px] text-black font-bold shrink-0">login</span>
-                              Sign In with Google
-                            </button>
-                          </div>
-                        )}
-                        {/* Group 1: Wallet & Workspace */}
-                        {user && !isGuest && (
-                          <>
-                            <div className="p-0.5 space-y-0.5">
-                              {!isAdmin && (
-                                <button
-                                  data-testid="profile-topup-btn"
-                                  onClick={() => { setIsProfileOpen(false); triggerTopUpModal(); }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group"
-                                >
-                                  <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
-                                    <TokenIcon className="!text-[18px] text-primary shrink-0" />
-                                    Top Up Tokens
-                                  </span>
-                                  <Pill
-                                    data-testid="profile-topup-badge"
-                                    tone="primary"
-                                    variant="outlined"
-                                    size="xs"
-                                    mono
-                                    className="shrink-0"
-                                  >
-                                    {tokenBalance}
-                                  </Pill>
-                                </button>
-                              )}
-
-                              <button
-                                onClick={() => { setIsProfileOpen(false); onNavigate('analytics'); }}
-                                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                              >
-                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">monitoring</span>
-                                Discovery Ledger
-                              </button>
-
-                              <button
-                                onClick={() => { setIsProfileOpen(false); onNavigate('trash'); }}
-                                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                              >
-                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">delete</span>
-                                Trash
-                              </button>
-                            </div>
-                            <div className="border-t border-zinc-800/80 my-1" />
-                          </>
-                        )}
-
-                        {/* Group 2: Preferences */}
-                        {user && (
-                          <>
-                            <div className="p-0.5 space-y-0.5">
-                              {!isGuest && (
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={isReadyChimeEnabled}
-                                  data-testid="profile-ready-chime-toggle"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const next = !isReadyChimeEnabled;
-                                    setReadyChimeEnabled(next);
-                                    setIsReadyChimeEnabled(next);
-                                    if (next) {
-                                      unlockAudioContext();
-                                      playReadyChime({ force: true });
-                                    }
-                                  }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group cursor-pointer"
-                                >
-                                  <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
-                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
-                                      {isReadyChimeEnabled ? 'notifications_active' : 'notifications_off'}
-                                    </span>
-                                    Ready Chime
-                                  </span>
-                                  <Pill
-                                    data-testid="profile-ready-chime-badge"
-                                    tone="neutral"
-                                    variant="outlined"
-                                    size="xs"
-                                    mono
-                                    className={`shrink-0 ${
-                                      isReadyChimeEnabled
-                                        ? 'bg-zinc-800 border-zinc-600 text-zinc-100'
-                                        : 'bg-zinc-950 border-zinc-800 text-zinc-500'
-                                    }`}
-                                  >
-                                    {isReadyChimeEnabled ? 'On' : 'Off'}
-                                  </Pill>
-                                </button>
-                              )}
-
-                              <button
-                                onClick={() => {
-                                  setIsProfileOpen(false);
-                                  if (onRestartWalkthrough) {
-                                    onRestartWalkthrough();
-                                  } else {
-                                    try {
-                                      localStorage.removeItem('zcene_onboarding_progress');
-                                    } catch (e) {
-                                      console.error(e);
-                                    }
-                                  }
-                                }}
-                                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                              >
-                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
-                                Restart Walkthrough
-                              </button>
-                            </div>
-                            <div className="border-t border-zinc-800/80 my-1" />
-                          </>
-                        )}
-
-                        {/* Group 3: Resources & Legal */}
-                        <div className="p-0.5 space-y-0.5">
-                          <button
-                            onClick={() => { setIsProfileOpen(false); onNavigate('help'); }}
-                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                          >
-                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">help</span>
-                            Help
-                          </button>
-
-                          <button
-                            data-testid="profile-terms-btn"
-                            onClick={() => { setIsProfileOpen(false); onNavigate('terms'); }}
-                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                          >
-                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">policy</span>
-                            Terms &amp; Privacy
-                          </button>
-
-                          {isAdmin && (
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate('engine'); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">settings_input_component</span>
-                              Engine
-                            </button>
-                          )}
-
-                          {isAdmin && (
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate('design'); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">grid_view</span>
-                              Design System
-                            </button>
-                          )}
-
-                          <button
-                            onClick={() => {
-                              setIsProfileOpen(false);
-                              window.open(ZCENE_INSTAGRAM_URL, '_blank');
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                          >
-                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">camera_alt</span>
-                            Instagram
-                            <span className="material-symbols-outlined !text-[12px] ml-auto opacity-40 shrink-0">open_in_new</span>
-                          </button>
-                        </div>
-
-                        {/* Group 4: Session & Account */}
-                        {user && (
-                          <>
-                            <div className="border-t border-zinc-800/80 my-1" />
-                            <div className="p-0.5 space-y-0.5">
-                              <button
-                                onClick={() => { setIsProfileOpen(false); onLogout(); }}
-                                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                              >
-                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">logout</span>
-                                Sign Out
-                              </button>
-                              {!(isAdmin || isProtectedAdminIdentity(user?.uid, user?.email)) && (
-                                <button
-                                  onClick={() => { setIsProfileOpen(false); setIsDeleteAccountModalOpen(true); }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-[#ef4444]/10 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                                >
-                                  <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete_forever</span>
-                                  Delete Account
-                                </button>
-                              )}
-                            </div>
-                          </>
-                        )}
-                      </motion.div>
-                    </>
-                  )}
-                </AnimatePresence>
-            </div>
+            {/* Account Trigger / Direct Sign-in CTA */}
+            <AccountMenu
+              user={user}
+              isAdmin={isAdmin}
+              isOpen={isProfileOpen}
+              setIsOpen={setIsProfileOpen}
+              onOpenOtherMenuClose={() => setIsMobileMenuOpen(false)}
+              onLogin={onLogin ? () => onLogin() : undefined}
+              onLogout={onLogout}
+              onNavigate={onNavigate}
+              onOpenTopUp={triggerTopUpModal}
+              onOpenAccount={onOpenAccount}
+              tokenBalance={tokenBalance}
+            />
             </div>
         </div>
       </header>

@@ -1273,12 +1273,11 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(screen.queryByTestId('header-back-button')).not.toBeInTheDocument();
 
     const topUpBtn = screen.getByTestId('profile-topup-btn');
-    const topUpBadge = screen.getByTestId('profile-topup-badge');
     expect(topUpBtn.className).toContain('whitespace-nowrap');
-    expect(topUpBadge).toHaveTextContent('149');
-    expect(topUpBadge).not.toHaveTextContent('149T');
-    expect(topUpBadge.className).toContain('whitespace-nowrap');
-    expect(topUpBadge.className).toContain('shrink-0');
+    expect(topUpBtn.className).toContain('text-zinc-400');
+    expect(topUpBtn.className).not.toContain('text-primary');
+    expect(screen.queryByTestId('profile-topup-badge')).not.toBeInTheDocument();
+    expect(tokenPill).toHaveTextContent('149');
 
     rerender(
       <Header
@@ -1303,7 +1302,8 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
         tokenBalance={9999}
       />
     );
-    expect(screen.getByTestId('profile-topup-badge')).toHaveTextContent('9999');
+    expect(screen.getByTestId('header-token-pill')).toHaveTextContent('9999');
+    expect(screen.queryByTestId('profile-topup-badge')).not.toBeInTheDocument();
 
     // Mobile view="graph" Header ellipsis + inline focus/edit + guest truncation
     const onProjectNameChange = vi.fn();
@@ -1429,10 +1429,11 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     fireEvent.click(subpageBackBtn);
     expect(onSubpageBack).toHaveBeenCalledTimes(1);
 
-    // HomePage profile dropdown parity & DesignSystem living spec parity
+    // HomePage unified AccountMenu parity & DesignSystem living spec parity
     const homeSrc = fs.readFileSync(path.resolve(__dirname, '../components/HomePage.tsx'), 'utf-8');
-    expect(homeSrc).toContain('data-testid="homepage-profile-dropdown"');
-    expect(homeSrc).toContain('w-60 z-20');
+    const accountMenuSrc = fs.readFileSync(path.resolve(__dirname, '../components/AccountMenu.tsx'), 'utf-8');
+    expect(homeSrc).toContain('dropdownTestId="homepage-profile-dropdown"');
+    expect(accountMenuSrc).toContain('w-60 z-20');
 
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
     expect(dsSrc).toContain('w-60 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5');

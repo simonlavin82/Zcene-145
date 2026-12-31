@@ -6414,6 +6414,7 @@ describe('DetailsPanel', () => {
                 expect(mobileGate.textContent).not.toContain('3T for 3 messages');
                 const mobileCta = screen.getByTestId('guest-deep-connections-cta');
                 expect(mobileCta).toHaveTextContent('Sign in to save');
+                expect(mobileCta.querySelector('svg')).toBeNull();
                 expect(mobileCta.className).toContain('bg-white');
                 expect(mobileCta.className).toContain('rounded-xl');
                 expect(mobileCta.className).toContain('h-9');

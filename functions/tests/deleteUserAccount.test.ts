@@ -377,9 +377,9 @@ describe("V47.4 Server-Side deleteUserAccount, GDPR Erasure & Anonymised P&L", (
     expect(deletedTelemetryBlock).toContain("allow write: if false;");
   });
 
-  it("8. Wires App.tsx Delete Account modal & Header.tsx to deleteUserAccount callable, Admin protection guards, Design System anatomy (<ModalHeader>/<ModalFooter>/<Checkbox>) & token forfeiture warning", () => {
+  it("8. Wires App.tsx Delete Account modal & AccountModal.tsx to deleteUserAccount callable, Admin protection guards, Design System anatomy (<ModalHeader>/<ModalFooter>/<Checkbox>) & token forfeiture warning", () => {
     const appSrc = fs.readFileSync(path.resolve(__dirname, "../../App.tsx"), "utf-8");
-    const headerSrc = fs.readFileSync(path.resolve(__dirname, "../../components/Header.tsx"), "utf-8");
+    const accountModalSrc = fs.readFileSync(path.resolve(__dirname, "../../components/AccountModal.tsx"), "utf-8");
     expect(appSrc).toContain("httpsCallable(functions, 'deleteUserAccount'");
     expect(appSrc).toContain("reauthenticateWithGoogle()");
     expect(appSrc).toContain("REQUIRES_RECENT_LOGIN");
@@ -387,7 +387,8 @@ describe("V47.4 Server-Side deleteUserAccount, GDPR Erasure & Anonymised P&L", (
     expect(appSrc).toContain("ADMIN_ACCOUNT_PROTECTED");
     expect(appSrc).toContain("if (!user || isProtectedAdmin) return;");
     expect(appSrc).toContain("{isDeleteAccountModalOpen && !isProtectedAdmin && (");
-    expect(headerSrc).toContain("!(isAdmin || isProtectedAdminIdentity(user?.uid, user?.email))");
+    expect(accountModalSrc).toContain("isProtectedAdminIdentity(user.uid, user.email)");
+    expect(accountModalSrc).toContain("{!isProtected && (");
 
     const modalSlice = appSrc.slice(
       appSrc.indexOf('data-testid="delete-account-modal"'),

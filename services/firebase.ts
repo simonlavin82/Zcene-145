@@ -46,6 +46,7 @@ export const storage: FirebaseStorage | null = (() => {
 // Emulator bindings have been explicitly removed to ensure localhost strictly connects to the live production database.
 
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters?.({ prompt: 'select_account' });
 
 let isSigningIn = false;
 

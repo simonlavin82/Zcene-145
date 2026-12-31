@@ -807,7 +807,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* GETTING AROUND THE MAP */}
                     <HelpSection id="getting-around" title="Getting around the map">
                         <p className="text-zinc-400 max-w-3xl mb-10 text-base leading-relaxed">
-                            The Connections map is built for tactile exploration. Pan across clusters, hover for quick context, and toggle node types on the fly. You can replay the 5-step walkthrough anytime from <strong>Profile -&gt; Restart Walkthrough</strong>.
+                            The Connections map is built for tactile exploration. Pan across clusters, hover for quick context, and toggle node types on the fly. You can replay the 5-step walkthrough anytime from <strong>Account -&gt; Restart Walkthrough</strong>.
                             {user && (
                                 <span
                                     data-testid="help-walkthrough-status"
@@ -1115,13 +1115,13 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">notifications_active</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Background Ready Signals:</strong> When a multi-minute curation completes cleanly while you are in another browser tab or browsing your Crates, Zcene updates the browser tab title and icon, plays an optional gentle chime (toggleable via <strong>Ready Chime</strong> in your Profile menu, with an instant preview chime when switched On), and shows a <strong>Your Zcene is ready</strong> banner with a 1-click <strong>Open</strong> button without any browser permission prompts.
+                                            <strong className="text-zinc-200">Background Ready Signals:</strong> When a multi-minute curation completes cleanly while you are in another browser tab or browsing your Crates, Zcene updates the browser tab title and icon, plays an optional gentle chime (toggleable via <strong>Ready Chime</strong> inside <strong>Account</strong>, with an instant preview chime when switched On), and shows a <strong>Your Zcene is ready</strong> banner with a 1-click <strong>Open</strong> button without any browser permission prompts.
                                         </p>
                                     </div>
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">shield_person</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Privacy &amp; Account Deletion:</strong> Zcene is 100% ad-free and never sells your data. You can opt out of or withdraw optional Google Analytics consent at any time via <strong>Cookie Settings</strong> in the footer, or permanently delete your account from your Profile menu (<strong>Delete Account</strong>). For security, Zcene verifies a recent Google sign-in and completes full server-side erasure of your profile, Zcenes, Zines, Stack, Markers, shared links, and login credentials while retaining only zero-PII aggregate billing totals for statutory accounting. Voluntary account deletion is permanent and any remaining unused tokens are forfeited and non-refundable. For GDPR Article 17 questions or billing inquiries, email{' '}
+                                            <strong className="text-zinc-200">Privacy &amp; Account Deletion:</strong> Zcene is 100% ad-free and never sells your data. You can opt out of or withdraw optional Google Analytics consent at any time via <strong>Cookie Settings</strong> in <strong>Account</strong> or the footer, or permanently delete your account from <strong>Account</strong> (<strong>Delete Account</strong>). For security, Zcene verifies a recent Google sign-in and completes full server-side erasure of your profile, Zcenes, Zines, Stack, Markers, shared links, and login credentials while retaining only zero-PII aggregate billing totals for statutory accounting. Voluntary account deletion is permanent and any remaining unused tokens are forfeited and non-refundable. For GDPR Article 17 questions or billing inquiries, email{' '}
                                             <a href={ZCENE_SUPPORT_MAILTO} className="text-primary hover:underline font-mono">
                                                 {ZCENE_SUPPORT_EMAIL}
                                             </a>{' '}

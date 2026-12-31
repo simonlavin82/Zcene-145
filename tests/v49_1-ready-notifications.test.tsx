@@ -26,6 +26,7 @@ import {
 import { BRAND_DOCUMENT_TITLE, resolveDocumentTitle, Toast, resolveProjectFailureModalState } from '../App';
 import { View } from '../types';
 import Header from '../components/Header';
+import { AccountModal } from '../components/AccountModal';
 import { TokenConfirmationDialog, ConsolidatedValidationModal, PreFlightSeed, CurationFailureModal } from '../components/SharedModals';
 
 describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Sync', () => {
@@ -338,7 +339,7 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(toastsSection).not.toContain('—');
   });
 
-  it('7. renders single-line Ready Chime switch in Header profile dropdown, syncs with localStorage, and previews chime only on OFF -> ON without stopping audio', async () => {
+  it('7. renders single-line Ready Chime switch in AccountModal, syncs with localStorage, and previews chime only on OFF -> ON without stopping audio', async () => {
     const oscStartMock = vi.fn();
     const oscStopMock = vi.fn();
     class PreviewAudioContext {
@@ -371,31 +372,26 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     vi.stubGlobal('AudioContext', PreviewAudioContext);
 
     render(
-      <Header
+      <AccountModal
+        isOpen={true}
+        onClose={vi.fn()}
         user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
-        onLogoClick={vi.fn()}
-        view="dashboard"
-        isSmallScreen={false}
-        isMagazineViewOpen={false}
-        stackCount={0}
-        isStackNew={false}
-        onOpenStack={vi.fn()}
-        onNavigate={vi.fn()}
-        onLogout={vi.fn()}
-        onDeleteAccount={vi.fn()}
+        profile={{}}
         isAdmin={false}
-        isProfileOpen={true}
-        setIsProfileOpen={vi.fn()}
-        isDeleteAccountModalOpen={false}
-        setIsDeleteAccountModalOpen={vi.fn()}
-        isMenuOpen={false}
-        setIsMenuOpen={vi.fn()}
         tokenBalance={50}
+        activeProjectsCount={2}
+        trashedProjectsCount={0}
+        stackCount={1}
+        markersCount={0}
+        libraryCount={0}
+        onOpenLedger={vi.fn()}
+        onRestartWalkthrough={vi.fn()}
+        onRequestDeleteAccount={vi.fn()}
       />
     );
 
-    const toggle = screen.getByTestId('profile-ready-chime-toggle');
-    const badge = screen.getByTestId('profile-ready-chime-badge');
+    const toggle = screen.getByTestId('account-ready-chime-toggle');
+    const badge = screen.getByTestId('account-ready-chime-badge');
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle.className).toContain('whitespace-nowrap');
     expect(badge).toHaveTextContent('On');

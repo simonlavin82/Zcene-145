@@ -28,18 +28,22 @@ export const MODAL_TITLE_CLASS = 'text-base sm:text-lg font-medium text-white tr
 export const MODAL_RECEIPT_CARD_CLASS = 'bg-zinc-950/80 border border-zinc-800 rounded-xl p-3.5 sm:p-4 space-y-2.5';
 export const MODAL_RECEIPT_DIVIDER_CLASS = 'border-t border-zinc-800/80';
 
-export const ModalContainer: React.FC<{
-  children: React.ReactNode;
-  inline?: boolean;
-  className?: string;
-  [key: string]: any;
-}> = ({ children, inline = false, className = '', ...rest }) => {
+export const ModalContainer = React.forwardRef<
+  HTMLDivElement,
+  {
+    children: React.ReactNode;
+    inline?: boolean;
+    className?: string;
+    [key: string]: any;
+  }
+>(({ children, inline = false, className = '', ...rest }, ref) => {
   const hasCustomMaxW = /\b(?:sm:|md:|lg:)?max-w-/.test(className);
   const widthClass = hasCustomMaxW ? '' : MODAL_MAX_WIDTH_CLASS;
 
   if (inline) {
     return (
       <div
+        ref={ref}
         className={`bg-background-dark border border-zinc-600 rounded-2xl w-full ${widthClass} shadow-2xl flex flex-col overflow-hidden ${className}`.trim()}
         {...rest}
       >
@@ -50,6 +54,7 @@ export const ModalContainer: React.FC<{
 
   return (
     <div
+      ref={ref}
       className={`bg-background-dark border-t border-x-0 sm:border border-zinc-600 rounded-t-2xl sm:rounded-2xl w-full ${widthClass} max-h-[85vh] sm:max-h-[90vh] shadow-2xl flex flex-col overflow-hidden animate-slide-up-sheet sm:animate-fade-in-down ${className}`.trim()}
       style={{ animationDuration: '200ms' }}
       onClick={e => e.stopPropagation()}
@@ -58,7 +63,8 @@ export const ModalContainer: React.FC<{
       {children}
     </div>
   );
-};
+});
+ModalContainer.displayName = 'ModalContainer';
 
 export const ModalCloseButton: React.FC<{
   onClick?: () => void;

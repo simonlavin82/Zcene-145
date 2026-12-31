@@ -99,7 +99,7 @@ export const CookieConsent: React.FC = () => {
               </div>
             </div>
             <p className="font-poppins text-xs text-zinc-300 leading-relaxed font-normal">
-              Zcene uses strictly necessary storage for sign-in and optional privacy-friendly Google Analytics to understand how discovery maps are used. Ad tracking is always off. You can change or withdraw your choice at any time via Cookie Settings in the footer.
+              Zcene uses strictly necessary storage for sign-in and optional privacy-friendly Google Analytics to understand how discovery maps are used. Ad tracking is always off. You can change or withdraw your choice at any time via Cookie Settings in the footer or menu.
             </p>
           </div>
 

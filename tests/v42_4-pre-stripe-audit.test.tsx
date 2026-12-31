@@ -50,8 +50,8 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     // New Hero Copy
     expect(homeSrc).toContain('Independent, ad-free music discovery. Pay-as-you-go token curation & 0T shared viewing.');
 
-    // Nav Header CTA
-    expect(homeSrc).toContain('Merch & Support');
+    // Legacy Nav Header CTA removed in v50.14; Official Merchandise & Support section remains
+    expect(homeSrc).not.toContain('Merch & Support');
 
     // Support / Merch Section Header
     expect(homeSrc).toContain('Official Merchandise & Support');

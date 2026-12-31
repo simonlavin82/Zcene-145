@@ -77,6 +77,8 @@ import HomePage from './components/HomePage';
 import Dashboard from './components/Dashboard';
 import SplashScreen from './components/SplashScreen';
 import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed, CurationFailureModal, CurationPersonalNoteModal } from './components/SharedModals';
+import { AccountModal } from './components/AccountModal';
+import { OPEN_ACCOUNT_MODAL_EVENT } from './components/AccountMenu';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody, ModalCloseButton, MODAL_TITLE_CLASS } from './components/ui/Dialog';
 import { Button, Checkbox, Callout } from './components/ui/Primitives';
@@ -1965,6 +1967,7 @@ const App: React.FC = () => {
     return currentProjectOwnerId !== null && currentProjectOwnerId !== user.uid;
   }, [user, currentProjectId, currentProjectOwnerId, isViewingShare]);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isDeleteAccountModalOpen, setIsDeleteAccountModalOpen] = useState(false);
   const [isExitBlockerModalOpen, setIsExitBlockerModalOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
@@ -1976,6 +1979,27 @@ const App: React.FC = () => {
     setDeleteAccountConfirmed(false);
     setDeleteAccountError(null);
   }, [isDeletingAccount]);
+  useEffect(() => {
+    if (!isDeleteAccountModalOpen) return;
+    const handleDeleteModalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDeleteAccountModal();
+      }
+    };
+    document.addEventListener('keydown', handleDeleteModalKeyDown);
+    return () => document.removeEventListener('keydown', handleDeleteModalKeyDown);
+  }, [isDeleteAccountModalOpen, closeDeleteAccountModal]);
+
+  useEffect(() => {
+    const handleOpenAccount = () => {
+      if (user) {
+        setIsAccountModalOpen(true);
+      }
+    };
+    window.addEventListener(OPEN_ACCOUNT_MODAL_EVENT, handleOpenAccount);
+    return () => window.removeEventListener(OPEN_ACCOUNT_MODAL_EVENT, handleOpenAccount);
+  }, [user]);
   const [isAuthInitialized, setIsAuthInitialized] = useState(false);
   const [isFirebaseReady, setIsFirebaseReady] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -4842,6 +4866,8 @@ const App: React.FC = () => {
       setProfile(null);
       setProjects([]);
       setIsProjectsSynced(false);
+      setIsAccountModalOpen(false);
+      setIsDeleteAccountModalOpen(false);
     } catch (err) {
       setError(humanizeError(err));
     }
@@ -14834,6 +14860,8 @@ const App: React.FC = () => {
               onLogout={handleLogout}
               isAdmin={isAdmin}
               onRestartWalkthrough={handleDashboardRestartWalkthrough}
+              tokenBalance={profile?.tokenBalance ?? 0}
+              onOpenAccount={() => setIsAccountModalOpen(true)}
             />
           </div>
         )}
@@ -15140,10 +15168,36 @@ const App: React.FC = () => {
       </div>
 
       {/* Global Modals */}
+      <AccountModal
+        isOpen={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
+        user={user}
+        profile={profile}
+        isAdmin={isAdmin}
+        tokenBalance={profile?.tokenBalance ?? 0}
+        activeDeepWebSession={activeDeepWebSession}
+        activeProjectsCount={projects.filter((p) => p.status !== 'trashed' && p.status !== 'deleted').length}
+        trashedProjectsCount={projects.filter((p) => p.status === 'trashed').length}
+        stackCount={activeStack.length}
+        markersCount={Array.isArray(profile?.taste) ? profile.taste.length : 0}
+        libraryCount={libraryArtists.length}
+        onOpenLedger={() => {
+          setIsAccountModalOpen(false);
+          handleMenuNavigate('analytics');
+        }}
+        onRestartWalkthrough={handleDashboardRestartWalkthrough}
+        onRequestDeleteAccount={() => {
+          setIsAccountModalOpen(false);
+          setIsDeleteAccountModalOpen(true);
+        }}
+      />
       <AnimatePresence>
         {isDeleteAccountModalOpen && !isProtectedAdmin && (
           <ModalBackdrop className="z-[1000]" onClick={closeDeleteAccountModal}>
             <ModalContainer
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-account-modal-title"
               className="text-left relative"
               data-testid="delete-account-modal"
             >
@@ -15156,7 +15210,7 @@ const App: React.FC = () => {
               <ModalHeader className="shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">warning</span>
-                  <h3 className={MODAL_TITLE_CLASS}>Delete Account?</h3>
+                  <h3 id="delete-account-modal-title" className={MODAL_TITLE_CLASS}>Delete Account?</h3>
                 </div>
                 <ModalCloseButton
                   disabled={isDeletingAccount}

@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { View } from '../types';
 import { User } from '../services/firebase';
 import { ZceneLogo, InstagramIcon } from './Icons';
@@ -9,7 +9,8 @@ import HeroBackgroundGraph from './HeroBackgroundGraph';
 import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import ArtistFeatureVisual from './ArtistFeatureVisual';
 import { GlobalFooter } from './GlobalFooter';
-import { Button, Pill, LayoutSizes } from './ui/Primitives';
+import { LayoutSizes, Pill } from './ui/Primitives';
+import { AccountMenu, type AccountMenuNavTarget } from './AccountMenu';
 import { analyticsService } from '../services/analyticsService';
 import {
   ZCENE_SUPPORT_EMAIL,
@@ -29,9 +30,21 @@ interface HomePageProps {
   onLogout: () => void;
   isAdmin?: boolean;
   onRestartWalkthrough?: () => void;
+  tokenBalance?: number;
+  onOpenTopUp?: () => void;
+  onOpenAccount?: () => void;
 }
 
-const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = false, isActive, user, isAuthInitialized, onLogin, onLogout, isAdmin, onRestartWalkthrough }) => {
+const ACCOUNT_NAV_VIEW_MAP: Record<AccountMenuNavTarget, View> = {
+  analytics: View.Analytics,
+  trash: View.Trash,
+  help: View.Help,
+  terms: View.Terms,
+  engine: View.Engine,
+  design: View.StyleGuide,
+};
+
+const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = false, isActive, user, isAuthInitialized, onLogin, onLogout, isAdmin, onRestartWalkthrough, tokenBalance = 0, onOpenTopUp, onOpenAccount }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const lastInteractionRef = useRef<{ count: number; time: number }>({ count: 0, time: 0 });
@@ -115,14 +128,6 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
   const scrollToTop = () => {
     containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  
-  const scrollToSupport = () => {
-    const supportEl = document.getElementById('support');
-    if (supportEl && containerRef.current) {
-      const topPos = supportEl.offsetTop;
-      containerRef.current.scrollTo({ top: topPos, behavior: 'smooth' });
-    }
-  };
 
   return (
     <div ref={containerRef} className="h-full w-full bg-background-dark text-zinc-200 font-display relative overflow-y-auto">
@@ -141,200 +146,24 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
             <ZceneLogo className="h-8 w-auto text-primary" />
           </div>
           <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={scrollToSupport}
-              className="!h-9"
-            >
-              Merch & Support
-            </Button>
-            <div className="relative">
-              <button 
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="group relative flex items-center justify-center transition-all hover:opacity-90 rounded-full before:absolute before:inset-[-4px] before:content-['']"
-                aria-label="Open profile menu"
-              >
-                {user ? (
-                  user.photoURL ? (
-                    <img 
-                      src={user.photoURL} 
-                      alt={user.displayName || 'User'} 
-                      className="w-9 h-9 rounded-full border border-primary/50 hover:scale-110 transition-transform"
-                    />
-                  ) : (
-                    <div className="w-9 h-9 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
-                      {user.displayName?.charAt(0) || user.email?.charAt(0) || 'U'}
-                    </div>
-                  )
-                ) : (
-                  <div className="w-9 h-9 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
-                    <span className="material-symbols-outlined !text-[18px]">account_circle</span>
-                  </div>
-                )}
-                {user && (
-                  <div className="absolute -bottom-1 -right-1 bg-green-500 w-2.5 h-2.5 rounded-full border-2 border-background-dark"></div>
-                )}
-              </button>
-
-              <AnimatePresence>
-                {isProfileOpen && (
-                  <>
-                    <div 
-                      className="fixed inset-0 z-10" 
-                      onClick={() => setIsProfileOpen(false)}
-                    />
-                    <motion.div
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      data-testid="homepage-profile-dropdown"
-                      className="absolute right-0 mt-2 w-60 z-20 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-black text-left font-display antialiased"
-                    >
-                      {user ? (
-                        <div className="px-3.5 py-2.5 border-b border-white/5">
-                          <p className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 font-bold mb-1">Authenticated Account</p>
-                          <p className="text-sm font-medium text-zinc-200 truncate">{user.email}</p>
-                        </div>
-                      ) : (
-                        <div className="px-3.5 py-2.5 border-b border-white/5">
-                          <p className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 font-bold mb-1">Guest Account</p>
-                          <p className="text-sm font-medium text-zinc-400 truncate">Not Signed In</p>
-                        </div>
-                      )}
-
-                      {!user && onLogin && (
-                        <div className="p-1 border-b border-white/5">
-                          <button
-                            onClick={() => {
-                              setIsProfileOpen(false);
-                              onLogin(() => {
-                                onNavigate(hasExistingGraph ? View.Dashboard : View.Graph);
-                              });
-                            }}
-                            className="w-full bg-white text-brand-black rounded-xl px-4 py-2.5 flex items-center justify-center gap-2 transition-all hover:opacity-90 active:scale-95 text-sm font-semibold cursor-pointer whitespace-nowrap"
-                          >
-                            <span className="material-symbols-outlined !text-[16px] text-black font-bold shrink-0">login</span>
-                            Sign In with Google
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Group 1: Wallet & Workspace */}
-                      {user && (
-                        <>
-                          <div className="p-0.5 space-y-0.5">
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate(View.Analytics); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">monitoring</span>
-                              Discovery Ledger
-                            </button>
-                          </div>
-                          <div className="border-t border-zinc-800/80 my-1" />
-                        </>
-                      )}
-
-                      {/* Group 2: Preferences */}
-                      {user && (
-                        <>
-                          <div className="p-0.5 space-y-0.5">
-                            <button
-                              onClick={() => {
-                                setIsProfileOpen(false);
-                                if (onRestartWalkthrough) {
-                                  onRestartWalkthrough();
-                                } else {
-                                  try {
-                                    localStorage.removeItem('zcene_onboarding_progress');
-                                  } catch (e) {
-                                    console.error(e);
-                                  }
-                                }
-                              }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
-                              Restart Walkthrough
-                            </button>
-                          </div>
-                          <div className="border-t border-zinc-800/80 my-1" />
-                        </>
-                      )}
-
-                      {/* Group 3: Resources & Legal */}
-                      <div className="p-0.5 space-y-0.5">
-                        <button
-                          onClick={() => { setIsProfileOpen(false); onNavigate(View.Help); }}
-                          className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                        >
-                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">help</span>
-                          Help
-                        </button>
-
-                        <button
-                          data-testid="homepage-profile-terms-btn"
-                          onClick={() => { setIsProfileOpen(false); onNavigate(View.Terms); }}
-                          className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                        >
-                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">policy</span>
-                          Terms &amp; Privacy
-                        </button>
-
-                        {isAdmin && (
-                          <>
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate(View.Engine); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">settings_input_component</span>
-                              Engine
-                            </button>
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate(View.StyleGuide); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">grid_view</span>
-                              Design System
-                            </button>
-                          </>
-                        )}
-
-                        <button
-                          onClick={() => {
-                            setIsProfileOpen(false);
-                            window.open(ZCENE_INSTAGRAM_URL, '_blank');
-                          }}
-                          className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                        >
-                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">camera_alt</span>
-                          Instagram
-                          <span className="material-symbols-outlined !text-[12px] ml-auto opacity-40 shrink-0">open_in_new</span>
-                        </button>
-                      </div>
-
-                      {/* Group 4: Session & Account */}
-                      {user && (
-                        <>
-                          <div className="border-t border-zinc-800/80 my-1" />
-                          <div className="p-0.5 space-y-0.5">
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onLogout(); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">logout</span>
-                              Sign Out
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
-            </div>
+            <AccountMenu
+              user={user}
+              isAdmin={isAdmin}
+              isOpen={isProfileOpen}
+              setIsOpen={setIsProfileOpen}
+              onLogin={() =>
+                onLogin(() => {
+                  onNavigate(hasExistingGraph ? View.Dashboard : View.Graph);
+                })
+              }
+              onLogout={onLogout}
+              onNavigate={(target) => onNavigate(ACCOUNT_NAV_VIEW_MAP[target])}
+              onOpenTopUp={onOpenTopUp}
+              onOpenAccount={onOpenAccount}
+              tokenBalance={tokenBalance}
+              dropdownTestId="homepage-profile-dropdown"
+              termsTestId="homepage-profile-terms-btn"
+            />
           </div>
         </div>
       </header>
