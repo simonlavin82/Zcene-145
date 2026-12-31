@@ -830,7 +830,7 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
   });
 
   describe('7. PDF Print markup & CSS', () => {
-    it('renders hidden print:block zine-print-keep zine-print-sticky-note callout on populated Artist & Label cards only', () => {
+    it('renders hidden print:block top-right sticky-note box inside zine-expanded-header on populated Artist & Label cards only', () => {
       render(
         <DetailsPanel
           {...buildDetailsPanelProps({
@@ -848,17 +848,38 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       expect(artistPrint.className).toContain('print:block');
       expect(artistPrint.className).toContain('zine-print-keep');
       expect(artistPrint.className).toContain('zine-print-sticky-note');
-      expect(artistPrint.textContent).toContain('Unreal Buffalo hardcore opener.');
+      expect(artistPrint.querySelector('.zine-print-sticky-note-label')).not.toBeNull();
+      expect(artistPrint.querySelector('.zine-print-sticky-note-body')?.textContent).toBe('Unreal Buffalo hardcore opener.');
+      const artistHeader = artistPrint.closest('[data-testid="zine-expanded-header"]') as HTMLElement | null;
+      expect(artistHeader).not.toBeNull();
+      expect(artistHeader?.className).toContain('zine-print-card-header-with-note');
 
       const labelPrint = screen.getByTestId('card-sticky-note-print-flatspot');
       expect(labelPrint.className).toContain('zine-print-sticky-note');
-      expect(labelPrint.textContent).toContain('Relentless modern hardcore label.');
+      expect(labelPrint.querySelector('.zine-print-sticky-note-label')).not.toBeNull();
+      expect(labelPrint.querySelector('.zine-print-sticky-note-body')?.textContent).toBe('Relentless modern hardcore label.');
+      const labelHeader = labelPrint.closest('[data-testid="zine-expanded-header"]') as HTMLElement | null;
+      expect(labelHeader).not.toBeNull();
+      expect(labelHeader?.className).toContain('zine-print-card-header-with-note');
 
       expect(screen.queryByTestId('card-sticky-note-print-buggin-us')).toBeNull();
+      const unpopulatedCard = document.getElementById('magazine-card-buggin-us');
+      expect(unpopulatedCard).not.toBeNull();
+      const unpopulatedHeader = unpopulatedCard?.querySelector('[data-testid="zine-expanded-header"]') as HTMLElement | null;
+      expect(unpopulatedHeader).not.toBeNull();
+      expect(unpopulatedHeader?.className).not.toContain('zine-print-card-header-with-note');
 
       const cssSrc = readRepoFile('index.css');
+      expect(cssSrc).toContain('.zine-print-root .zine-print-card-header-with-note');
+      expect(cssSrc).toContain('display: flex !important;');
       expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note');
-      expect(cssSrc).toContain('border-left-color: #ca8a04 !important;');
+      expect(cssSrc).toContain('background-color: #fefce8 !important;');
+      expect(cssSrc).toContain('border: 1px solid #ca8a04 !important;');
+      expect(cssSrc).toContain('border-radius: 6pt !important;');
+      expect(cssSrc).toContain('print-color-adjust: exact !important;');
+      expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note-label');
+      expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note-body');
+      expect(cssSrc).not.toContain('border-left-color: #ca8a04 !important;');
     });
 
     it('formalizes Note Composer in DesignSystem.tsx and keeps Bordered Variant sticky_note_2 parity across docs', () => {

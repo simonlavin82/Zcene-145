@@ -489,13 +489,6 @@
       print-color-adjust: exact !important;
     }
 
-    .zine-print-root .zine-print-sticky-note {
-      color: #18181b !important;
-      border-left-color: #ca8a04 !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-
     .zine-print-root [data-testid^="zine-image-credit-"] {
       color: #71717a !important;
       font-size: 7.5pt !important;
@@ -559,6 +552,52 @@
       padding: 0.5rem 0 0.75rem 0 !important;
       margin-left: 0 !important;
       box-shadow: none !important;
+    }
+
+    .zine-print-root .zine-print-card-header-with-note {
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: flex-start !important;
+      justify-content: space-between !important;
+      gap: 14pt !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .zine-print-root .zine-print-sticky-note {
+      width: fit-content !important;
+      min-width: 38mm !important;
+      max-width: 72mm !important;
+      flex-shrink: 0 !important;
+      background-color: #fefce8 !important;
+      border: 1px solid #ca8a04 !important;
+      border-radius: 6pt !important;
+      padding: 6pt 8pt !important;
+      color: #18181b !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .zine-print-root .zine-print-sticky-note-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7pt !important;
+      font-weight: 600 !important;
+      letter-spacing: 0.16em !important;
+      line-height: 1.2 !important;
+      text-transform: uppercase;
+      color: #854d0e !important;
+      margin: 0 0 3pt 0 !important;
+    }
+
+    .zine-print-root .zine-print-sticky-note-body {
+      font-size: 8.5pt !important;
+      line-height: 1.38 !important;
+      color: #18181b !important;
+      margin: 0 !important;
+      white-space: pre-line !important;
+      overflow-wrap: anywhere !important;
     }
 
     .zine-print-root .zine-print-card-title {

@@ -2467,36 +2467,50 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 </div>
                             </div>
 
-                            <div
-                                data-testid="zine-expanded-header"
-                                className="relative z-10 flex-shrink-0 w-full zine-print-card-header zine-print-sticky-pill pt-2 pb-3"
-                            >
-                                <div className="flex flex-col gap-2 min-w-0 flex-grow">
-                                    <div className="flex items-center gap-2">
-                                        <div
-                                            onClick={handleCopyId}
-                                            className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
-                                            title="Click to copy name"
-                                        >
-                                            <h3 className={`zine-print-card-title ${headerSizeClass} text-white leading-[1.08] py-0.5 break-words min-w-0`}>
-                                                <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
-                                            </h3>
-                                            <span
-                                                data-testid="zine-title-copy-icon"
-                                                className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
-                                                    ? 'inline-flex text-primary scale-110'
-                                                    : 'hidden group-hover/title:inline-flex text-zinc-500'
-                                                    }`}
-                                            >
-                                                <span className="material-symbols-outlined !text-[16px] leading-none">
-                                                    {isIdCopied ? 'check' : 'content_copy'}
-                                                </span>
-                                            </span>
+                            {(() => {
+                                const showStickyNotePrintBox = hasEntityNote && (isArtistNode || isLabelNode);
+                                return (
+                                    <div
+                                        data-testid="zine-expanded-header"
+                                        className={`relative z-10 flex-shrink-0 w-full zine-print-card-header zine-print-sticky-pill pt-2 pb-3${showStickyNotePrintBox ? ' zine-print-card-header-with-note' : ''}`}
+                                    >
+                                        <div className="flex flex-col gap-2 min-w-0 flex-1">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <div
+                                                    onClick={handleCopyId}
+                                                    className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
+                                                    title="Click to copy name"
+                                                >
+                                                    <h3 className={`zine-print-card-title ${headerSizeClass} text-white leading-[1.08] py-0.5 break-words min-w-0`}>
+                                                        <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
+                                                    </h3>
+                                                    <span
+                                                        data-testid="zine-title-copy-icon"
+                                                        className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
+                                                            ? 'inline-flex text-primary scale-110'
+                                                            : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                                            }`}
+                                                    >
+                                                        <span className="material-symbols-outlined !text-[16px] leading-none">
+                                                            {isIdCopied ? 'check' : 'content_copy'}
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            {entityKickerZine}
                                         </div>
+                                        {showStickyNotePrintBox && (
+                                            <aside
+                                                data-testid={`card-sticky-note-print-${nodeCanonicalKey}`}
+                                                className="hidden print:block zine-print-keep zine-print-sticky-note"
+                                            >
+                                                <p className="zine-print-sticky-note-label">Note</p>
+                                                <p className="zine-print-sticky-note-body">{cleanEntityNote}</p>
+                                            </aside>
+                                        )}
                                     </div>
-                                    {entityKickerZine}
-                                </div>
-                            </div>
+                                );
+                            })()}
 
                             <div
                                 ref={sentinelRef}
@@ -3016,25 +3030,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         </MarkerAnnotationSurface>
                                     );
 
-                                const stickyNotePrintCallout = cleanEntityNote ? (
-                                    <aside
-                                        data-testid={`card-sticky-note-print-${nodeCanonicalKey}`}
-                                        className="hidden print:block zine-print-keep zine-print-sticky-note mb-3 pl-3 py-1 border-l-2 border-[#ca8a04]"
-                                    >
-                                        <p className="text-[8.5pt] font-mono uppercase tracking-[0.18em] text-zinc-600 mb-0.5">
-                                            Note
-                                        </p>
-                                        <p className="font-sans text-[10pt] leading-snug text-zinc-900 whitespace-pre-line break-words">
-                                            {cleanEntityNote}
-                                        </p>
-                                    </aside>
-                                ) : null;
-
                                 if (isArtistNode) {
                                     return renderMarkerScope(
                                 <>
                                 {quoteBlock}
-                                {stickyNotePrintCallout}
                                 <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
                                     <div className="min-w-0 overflow-visible">
@@ -3109,7 +3108,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 return renderMarkerScope(
                                 <>
                                 {quoteBlock}
-                                {stickyNotePrintCallout}
                                 <div className="grid grid-cols-3 gap-x-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked) */}
                                     <div className="min-w-0 overflow-visible">

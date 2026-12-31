@@ -879,7 +879,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Sticky Notes on Artists &amp; Labels
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Tap the <strong>Sticky Note</strong> icon between Marker and Pin on any Artist or Label card to type or dictate a short sleeve-note comment (up to 280 characters) directly from Deep Cuts or Zine View without entering Zine Edit mode. Populated cards use the same quiet yellow-icon toggle style as an active Pin, stay completely independent from pinning, show on shared links only when populated so friends can scan immediately, are searchable via <strong>Find in zine...</strong>, and unfold cleanly as a printed <strong>Note</strong> callout in Save as PDF exports.
+                                            Tap the <strong>Sticky Note</strong> icon between Marker and Pin on any Artist or Label card to type or dictate a short sleeve-note comment (up to 280 characters) directly from Deep Cuts or Zine View without entering Zine Edit mode. Populated cards use the same quiet yellow-icon toggle style as an active Pin, stay completely independent from pinning, show on shared links only when populated so friends can scan immediately, are searchable via <strong>Find in zine...</strong>, and print cleanly as a top-right rounded <strong>Note</strong> box beside the Artist or Label title in Save as PDF exports.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -1283,7 +1283,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Zine PDF Printing Tips
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Click <strong>Save as PDF</strong> inside Zine View and choose <strong>Save as PDF</strong> as your print destination. Zcene automatically formats an ink-friendly white editorial layout across multiple pages, including your Zine essays, Deep Cuts profiles, and any populated Sticky Note callouts.
+                                    Click <strong>Save as PDF</strong> inside Zine View and choose <strong>Save as PDF</strong> as your print destination. Zcene automatically formats an ink-friendly white editorial layout across multiple pages, including your Zine essays, Deep Cuts profiles, and any populated top-right Sticky Note boxes beside Artist or Label titles.
                                 </p>
                             </div>
                             <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
