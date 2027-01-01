@@ -54,7 +54,7 @@ export const ZceneSplashLockup: React.FC<ZceneSplashLockupProps> = ({
             ? { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
             : { duration: 0 }
         }
-        className="mt-2 sm:mt-3"
+        className="-mt-1.5 sm:-mt-2"
       >
         <HairlineRow
           dividerClassName="border-zinc-700/80"

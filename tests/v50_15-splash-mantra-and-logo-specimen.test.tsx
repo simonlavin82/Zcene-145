@@ -9,6 +9,8 @@ import {
   SPLASH_MANTRA_TERMS,
 } from '../components/SplashScreen';
 import { StyleGuidePage } from '../components/DesignSystem';
+import Header from '../components/Header';
+import HomePage from '../components/HomePage';
 
 let mockReducedMotion = false;
 
@@ -95,6 +97,8 @@ describe('SplashScreen mantra lockup & /design Logo specimen', () => {
 
     const mantra = screen.getByTestId('zcene-splash-mantra');
     expect(mantra.getAttribute('data-reduced-motion')).toBe('false');
+    expect(mantra.className).toContain('-mt-1.5 sm:-mt-2');
+    expect(mantra.className.split(/\s+/)).not.toContain('mt-2');
 
     const hairlines = mantra.querySelectorAll('[data-hairline="true"]');
     expect(hairlines).toHaveLength(2);
@@ -183,5 +187,79 @@ describe('SplashScreen mantra lockup & /design Logo specimen', () => {
     const specimenSlice = dsSrc.slice(markerIdx, markerIdx + 2000);
     expect(specimenSlice).not.toContain('\u2014');
     expect(specimenSlice).not.toContain('•');
+
+    expect(
+      within(logoSection as HTMLElement).getByText('Root Views Only (Landing / & /crates)')
+    ).toBeInTheDocument();
+    expect(within(logoSection as HTMLElement).queryByText('Own Music Discovery')).not.toBeInTheDocument();
+    expect(logoSection?.textContent).not.toContain('•');
+    expect(logoSection?.textContent).not.toContain('\u2014');
+  });
+
+  it('renders identical semantic BrandHeaderLogo (h-8 w-auto) on /crates Header and / HomePage without tagline or mantra', () => {
+    const onLogoClick = vi.fn();
+    const { unmount } = render(
+      <Header
+        user={{ uid: 'u-1', email: 'listener@zcene.online' } as any}
+        onLogoClick={onLogoClick}
+        view="dashboard"
+        isSmallScreen={false}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        tokenBalance={10}
+      />
+    );
+
+    const cratesLogo = screen.getByLabelText('Logo');
+    expect(cratesLogo.tagName).toBe('BUTTON');
+    expect(cratesLogo.getAttribute('type')).toBe('button');
+    expect(cratesLogo.getAttribute('title')).toBe('Back to landing');
+    expect(cratesLogo.className).toContain('h-9');
+    expect(cratesLogo.className).toContain('focus-visible:ring-2');
+    expect(cratesLogo.querySelector('svg')?.getAttribute('class')).toContain('h-8 w-auto text-primary');
+    expect(screen.queryByText('Own Music Discovery')).not.toBeInTheDocument();
+    expect(screen.queryByText('SCENE')).not.toBeInTheDocument();
+    expect(screen.queryByText('ZINE')).not.toBeInTheDocument();
+    expect(screen.queryByText('ZCENE')).not.toBeInTheDocument();
+    unmount();
+
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = vi.fn();
+    try {
+      render(
+        <HomePage
+          onNavigate={vi.fn()}
+          isActive={true}
+          user={null}
+          isAuthInitialized={true}
+          onLogin={vi.fn()}
+          onLogout={vi.fn()}
+        />
+      );
+
+      const homeLogo = screen.getByLabelText('Logo');
+      expect(homeLogo.tagName).toBe('BUTTON');
+      expect(homeLogo.getAttribute('type')).toBe('button');
+      expect(homeLogo.getAttribute('title')).toBe('Back to top');
+      expect(homeLogo.className).toContain('h-9');
+      expect(homeLogo.className).toContain('focus-visible:ring-2');
+      expect(homeLogo.querySelector('svg')?.getAttribute('class')).toContain('h-8 w-auto text-primary');
+      // Hero headline remains intact on HomePage
+      expect(screen.getByText('Own Music Discovery')).toBeInTheDocument();
+    } finally {
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+    }
   });
 });

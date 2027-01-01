@@ -1,5 +1,5 @@
 import React from 'react';
-import { FaviconLogo, StackIcon, TokenIcon } from './Icons';
+import { ZceneLogo, StackIcon, TokenIcon } from './Icons';
 import { LayoutSizes, BackButton, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -47,6 +47,30 @@ interface HeaderProps {
   onOpenAccount?: () => void;
   isActive?: boolean;
 }
+
+export interface BrandHeaderLogoProps {
+  onClick?: () => void;
+  title?: string;
+  ariaLabel?: string;
+  className?: string;
+}
+
+export const BrandHeaderLogo: React.FC<BrandHeaderLogoProps> = ({
+  onClick,
+  title = 'Back to landing',
+  ariaLabel = 'Logo',
+  className = '',
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    title={title}
+    aria-label={ariaLabel}
+    className={`flex-shrink-0 inline-flex items-center h-9 cursor-pointer pointer-events-auto appearance-none bg-transparent border-none p-0 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 rounded-md ${className}`.trim()}
+  >
+    <ZceneLogo className="h-8 w-auto text-primary pointer-events-none" />
+  </button>
+);
 
 const Header: React.FC<HeaderProps> = ({
   user,
@@ -251,14 +275,7 @@ const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center w-full h-full">
             <div className={`flex items-center flex-grow min-w-0 transition-all ${isDashboard ? 'gap-2' : 'gap-0.5 md:gap-2'}`}>
                 {isDashboard ? (
-                  <button 
-                    onClick={onLogoClick} 
-                    title="Back to landing" 
-                    className="flex-shrink-0 flex justify-center items-center outline-none focus:outline-none active:scale-95 cursor-pointer pointer-events-auto transition-colors appearance-none bg-transparent border-none p-0 h-9 w-9 md:h-10 md:w-10" 
-                    aria-label="Logo"
-                  >
-                      <FaviconLogo className="h-full w-full text-primary pointer-events-none" />
-                  </button>
+                  <BrandHeaderLogo onClick={onLogoClick} title="Back to landing" />
                 ) : (
                   <BackButton
                     data-testid="header-back-button"
@@ -269,14 +286,7 @@ const Header: React.FC<HeaderProps> = ({
                 )}
                 
                 <div className={`flex items-center pointer-events-auto flex-1 min-w-0 ${isDashboard ? 'mr-2' : 'mr-3'} sm:mr-4 lg:mr-8`}>
-                  {isDashboard ? (
-                    <h1 
-                      onClick={onLogoClick}
-                      className="hidden min-[385px]:block text-sm min-[414px]:text-base md:text-lg font-medium text-white select-none cursor-pointer ml-0.5 md:ml-2 tracking-tight whitespace-nowrap"
-                    >
-                      Own Music Discovery
-                    </h1>
-                  ) : isSubpage ? (
+                  {isDashboard ? null : isSubpage ? (
                     <span
                       data-testid="header-subpage-title"
                       title={subpageTitle}

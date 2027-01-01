@@ -1260,14 +1260,17 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const dropdown = screen.getByTestId('header-profile-dropdown');
     expect(dropdown.className).toContain('w-60');
     expect(dropdown.className).not.toContain('w-56');
-    // Root dashboard view keeps top-left Zc logo (36px mobile / 40px desktop) and Own Music Discovery title
+    // Root dashboard view uses unified BrandHeaderLogo (ZceneLogo h-8 w-auto inside h-9 button) without Own Music Discovery tagline
     const logoBtn = screen.getByLabelText('Logo');
     expect(logoBtn).toBeInTheDocument();
-    expect(logoBtn.className).toContain('h-9 w-9 md:h-10 md:w-10');
-    const brandTagline = screen.getByText('Own Music Discovery');
-    expect(brandTagline).toBeInTheDocument();
-    expect(brandTagline.className).toContain('hidden min-[385px]:block text-sm min-[414px]:text-base md:text-lg');
-    expect(brandTagline.className).toContain('ml-0.5 md:ml-2');
+    expect(logoBtn.getAttribute('type')).toBe('button');
+    expect(logoBtn.getAttribute('title')).toBe('Back to landing');
+    expect(logoBtn.className).toContain('h-9');
+    expect(logoBtn.className).toContain('focus-visible:ring-2');
+    const logoSvg = logoBtn.querySelector('svg');
+    expect(logoSvg).not.toBeNull();
+    expect(logoSvg?.getAttribute('class')).toContain('h-8 w-auto text-primary');
+    expect(screen.queryByText('Own Music Discovery')).not.toBeInTheDocument();
     const tokenPill = screen.getByTestId('header-token-pill');
     expect(tokenPill.className).toContain('px-2 md:px-2.5 gap-1 md:gap-1.5');
     expect(screen.queryByTestId('header-back-button')).not.toBeInTheDocument();

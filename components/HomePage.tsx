@@ -3,7 +3,8 @@ import React, { useEffect, useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import { View } from '../types';
 import { User } from '../services/firebase';
-import { ZceneLogo, InstagramIcon } from './Icons';
+import { InstagramIcon } from './Icons';
+import { BrandHeaderLogo } from './Header';
 import ExampleMusicGraph from './ExampleMusicGraph';
 import HeroBackgroundGraph from './HeroBackgroundGraph';
 import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
@@ -142,9 +143,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
       {/* Header */}
       <header className={`absolute top-0 left-0 right-0 ${LayoutSizes.shellRailX} z-20`}>
         <div className={`flex items-center justify-between ${LayoutSizes.topHeader}`}>
-          <div onClick={scrollToTop} className="cursor-pointer">
-            <ZceneLogo className="h-8 w-auto text-primary" />
-          </div>
+          <BrandHeaderLogo onClick={scrollToTop} title="Back to top" />
           <div className="flex items-center gap-3">
             <AccountMenu
               user={user}

@@ -1919,27 +1919,23 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
                             
                             <div className="space-y-6 pt-8 border-t border-zinc-800">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-700/50">
-                                        <div className="flex items-center gap-2">
-                                            <FaviconLogo className="h-10 w-10" />
-                                            <span className="text-lg font-medium text-white ml-2">Own Music Discovery</span>
-                                        </div>
-                                        <div className="pt-4 border-t border-zinc-800/50">
-                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Root Views Only (Desktop)</h4>
-                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /crates • Logo: 40px (h-10) • Text: text-lg</p>
-                                        </div>
+                                <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-700/50">
+                                    <div className="flex items-center h-9">
+                                        <ZceneLogo className="h-8 w-auto text-primary" />
                                     </div>
-
-                                    <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-700/50">
-                                        <div className="flex items-center gap-2">
-                                            <FaviconLogo className="h-9 w-9" />
-                                            <span className="text-base font-medium text-white ml-2">Own Music Discovery</span>
-                                        </div>
-                                        <div className="pt-4 border-t border-zinc-800/50">
-                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Root Views Only (Mobile)</h4>
-                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /crates • Logo: 36px (h-9) • Text: text-sm (385-413px) / text-base (414px+)</p>
-                                        </div>
+                                    <div className="pt-4 border-t border-zinc-800/50 space-y-2">
+                                        <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Root Views Only (Landing / &amp; /crates)</h4>
+                                        <HairlineRow
+                                            wrap
+                                            dividerClassName="border-zinc-700/80"
+                                            className="text-xs text-zinc-400 font-mono"
+                                            items={[
+                                                <span key="component">&lt;BrandHeaderLogo /&gt;</span>,
+                                                <span key="size">ZceneLogo h-8 w-auto (32px desktop &amp; mobile)</span>,
+                                                <span key="a11y">h-9 accessible button</span>,
+                                                <span key="clean">No tagline or mantra in header</span>,
+                                            ]}
+                                        />
                                     </div>
                                 </div>
 
@@ -1968,7 +1964,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                                 
                                 <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                                    The <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">Zc</code> brand mark is strictly reserved for root views (<strong>Landing</strong> and <strong>/crates</strong>). Inside any active Project or Subpage, the top-left slot swaps to the canonical borderless <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code> paired with the active Project Title or Subpage name (<strong>Design System</strong>, <strong>Engine</strong>, <strong>Help</strong>, <strong>Discovery Ledger</strong>, <strong>Trash</strong>, <strong>Terms of Service</strong>), routing deterministically to the prior workspace, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">/crates</code> (signed in), or Landing (guest) without invoking raw browser history. Full-screen <strong>Zine View</strong> behaves as an overlay over the active project and retains its <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Close &times;</code> action.
+                                    The full <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">Zcene</code> wordmark (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;BrandHeaderLogo /&gt;</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">h-8 w-auto</code>) anchors both root views (<strong>Landing /</strong> and <strong>/crates</strong>) at identical coordinates for a seamless transition. The circular <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">FaviconLogo</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Zc</code>) is reserved strictly for browser favicon and app-icon contexts, and the <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">SCENE | ZINE | ZCENE</code> mantra stays exclusively on the Splash / Loading Lockup. Inside any active Project or Subpage, the top-left slot swaps to the canonical borderless <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code> paired with the active Project Title or Subpage name (<strong>Design System</strong>, <strong>Engine</strong>, <strong>Help</strong>, <strong>Discovery Ledger</strong>, <strong>Trash</strong>, <strong>Terms of Service</strong>), routing deterministically to the prior workspace, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">/crates</code> (signed in), or Landing (guest) without invoking raw browser history. Full-screen <strong>Zine View</strong> behaves as an overlay over the active project and retains its <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Close &times;</code> action.
                                 </p>
                             </div>
 
