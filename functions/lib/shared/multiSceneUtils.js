@@ -61,6 +61,7 @@ exports.pruneOverarchingHistory = pruneOverarchingHistory;
 exports.shiftSceneClusterCoordinates = shiftSceneClusterCoordinates;
 exports.canonicalizeProjectScenes = canonicalizeProjectScenes;
 exports.canonicalizeCrossSceneLinks = canonicalizeCrossSceneLinks;
+exports.resolveCuratedSceneReorderOrder = resolveCuratedSceneReorderOrder;
 exports.reorderProjectScenes = reorderProjectScenes;
 exports.areDuplicateArtistNodes = areDuplicateArtistNodes;
 exports.computeSceneDuplicateNodeMap = computeSceneDuplicateNodeMap;
@@ -3036,10 +3037,20 @@ function generateProjectTitleFromScenes(scenes, detailsCache) {
     const cacheMap = parseCacheMapHelper(detailsCache);
     const seenCanonicalIds = new Set();
     const sceneTitleParts = [];
-    for (const scene of scenes) {
+    const nonBridgeScenes = scenes.filter(s => s?.isAutoBridge !== true);
+    const candidateScenes = nonBridgeScenes.length > 0 ? nonBridgeScenes : scenes;
+    for (const scene of candidateScenes) {
         const sceneRoots = resolveSceneRootDisplayNames(scene, cacheMap, seenCanonicalIds);
         if (sceneRoots.length > 0) {
             sceneTitleParts.push(sceneRoots.join(', '));
+        }
+    }
+    if (sceneTitleParts.length === 0 && candidateScenes !== scenes) {
+        for (const scene of scenes) {
+            const sceneRoots = resolveSceneRootDisplayNames(scene, cacheMap, seenCanonicalIds);
+            if (sceneRoots.length > 0) {
+                sceneTitleParts.push(sceneRoots.join(', '));
+            }
         }
     }
     return sceneTitleParts.length > 0 ? sceneTitleParts.join(' + ') : 'Untitled Zcene';
@@ -3828,6 +3839,103 @@ function canonicalizeCrossSceneLinks(crossSceneLinks, canonicalScenes) {
     }
     return remappedBridges;
 }
+function isCuratedAutoBridge(scene) {
+    return Boolean(scene && scene.isAutoBridge === true && isSceneCuratedOrCompleted(scene));
+}
+/**
+ * Resolves the bridge-preserving target index permutation for reordering a curated stop.
+ * - Never moves a curated `isAutoBridge` scene directly or crosses into uncurated drafts (Law 44).
+ * - Swaps two curated stops directly across a single intervening curated bridge while keeping the bridge anchored.
+ * - Moves an unbridged stop past an intact bonded `[A, Bridge(A,B), B]` unit so bridges stay flanked.
+ * - Returns `canReorder: false, reason: 'bridge_flank_locked'` whenever a move would split a curated bridge's flanking pair.
+ */
+function resolveCuratedSceneReorderOrder(scenes, fromIndex, direction) {
+    const identity = Array.isArray(scenes) ? scenes.map((_, i) => i) : [];
+    const blocked = (reason) => ({
+        canReorder: false,
+        reason,
+        orderedOldIndices: identity,
+        movedToIndex: fromIndex,
+    });
+    if (!Array.isArray(scenes) || scenes.length < 2 || !Number.isInteger(fromIndex) || fromIndex < 0 || fromIndex >= scenes.length) {
+        return blocked('invalid');
+    }
+    if (!isSceneCuratedOrCompleted(scenes[fromIndex])) {
+        return blocked('draft_boundary');
+    }
+    if (isCuratedAutoBridge(scenes[fromIndex])) {
+        return blocked('bridge_self');
+    }
+    const delta = direction === 'left' ? -1 : 1;
+    const adjIdx = fromIndex + delta;
+    if (adjIdx < 0 || adjIdx >= scenes.length) {
+        return blocked('boundary');
+    }
+    if (!isSceneCuratedOrCompleted(scenes[adjIdx])) {
+        return blocked('draft_boundary');
+    }
+    // Case A: Moving across an adjacent curated bridge swaps flanking stops while keeping the bridge anchored
+    if (isCuratedAutoBridge(scenes[adjIdx])) {
+        const partnerIdx = fromIndex + 2 * delta;
+        if (partnerIdx < 0 || partnerIdx >= scenes.length) {
+            return blocked('boundary');
+        }
+        if (!isSceneCuratedOrCompleted(scenes[partnerIdx])) {
+            return blocked('draft_boundary');
+        }
+        if (isCuratedAutoBridge(scenes[partnerIdx])) {
+            return blocked('bridge_flank_locked');
+        }
+        const outerFromIdx = fromIndex - delta;
+        if (outerFromIdx >= 0 && outerFromIdx < scenes.length && isCuratedAutoBridge(scenes[outerFromIdx])) {
+            return blocked('bridge_flank_locked');
+        }
+        const outerPartnerIdx = partnerIdx + delta;
+        if (outerPartnerIdx >= 0 && outerPartnerIdx < scenes.length && isCuratedAutoBridge(scenes[outerPartnerIdx])) {
+            return blocked('bridge_flank_locked');
+        }
+        const orderedOldIndices = [...identity];
+        orderedOldIndices[fromIndex] = partnerIdx;
+        orderedOldIndices[partnerIdx] = fromIndex;
+        return {
+            canReorder: true,
+            orderedOldIndices,
+            movedToIndex: partnerIdx,
+        };
+    }
+    // Case B: Moving toward an adjacent curated non-bridge stop
+    const backIdx = fromIndex - delta;
+    if (backIdx >= 0 && backIdx < scenes.length && isCuratedAutoBridge(scenes[backIdx])) {
+        return blocked('bridge_flank_locked');
+    }
+    let endIdx = adjIdx;
+    while (true) {
+        const maybeBridgeIdx = endIdx + delta;
+        if (maybeBridgeIdx < 0 || maybeBridgeIdx >= scenes.length)
+            break;
+        if (!isCuratedAutoBridge(scenes[maybeBridgeIdx]))
+            break;
+        const nextStopIdx = endIdx + 2 * delta;
+        if (nextStopIdx < 0 || nextStopIdx >= scenes.length) {
+            return blocked('boundary');
+        }
+        if (!isSceneCuratedOrCompleted(scenes[nextStopIdx])) {
+            return blocked('draft_boundary');
+        }
+        if (isCuratedAutoBridge(scenes[nextStopIdx])) {
+            return blocked('bridge_flank_locked');
+        }
+        endIdx = nextStopIdx;
+    }
+    const orderedOldIndices = [...identity];
+    const [moved] = orderedOldIndices.splice(fromIndex, 1);
+    orderedOldIndices.splice(endIdx, 0, moved);
+    return {
+        canReorder: true,
+        orderedOldIndices,
+        movedToIndex: endIdx,
+    };
+}
 /**
  * V47.20: 0-Token Curated Scene Reordering ([Rule 21], [Rule 29], [Rule 44]).
  * Atomically moves a curated (mapped) scene from `fromIndex` to `toIndex`, canonically
@@ -3838,7 +3946,7 @@ function canonicalizeCrossSceneLinks(crossSceneLinks, canonicalScenes) {
  * Strictly rejects out-of-bounds indices, no-op moves, or any swap touching an uncurated draft
  * scene (`graphData.nodes.length === 0`) so curated↔draft gaps can never corrupt Coordinate Memory.
  */
-function reorderProjectScenes({ scenes, fromIndex, toIndex, canvasLayout, crossSceneLinks, }) {
+function reorderProjectScenes({ scenes, fromIndex, toIndex, targetOrder, canvasLayout, crossSceneLinks, }) {
     const parseLayoutInput = (raw) => {
         if (!raw)
             return [];
@@ -3865,29 +3973,64 @@ function reorderProjectScenes({ scenes, fromIndex, toIndex, canvasLayout, crossS
     if (!Array.isArray(scenes) || scenes.length < 2) {
         return noopResult();
     }
-    if (!Number.isInteger(fromIndex) ||
-        !Number.isInteger(toIndex) ||
-        fromIndex === toIndex ||
-        fromIndex < 0 ||
-        toIndex < 0 ||
-        fromIndex >= scenes.length ||
-        toIndex >= scenes.length) {
-        return noopResult();
-    }
     const isSceneMapped = (scene) => {
         return isSceneCuratedOrCompleted(scene);
     };
-    const rangeStart = Math.min(fromIndex, toIndex);
-    const rangeEnd = Math.max(fromIndex, toIndex);
-    for (let i = rangeStart; i <= rangeEnd; i++) {
-        if (!isSceneMapped(scenes[i])) {
+    const oldCompactSlotMap = computeCompactCanvasSlotMap(scenes);
+    let indexed;
+    if (Array.isArray(targetOrder)) {
+        if (targetOrder.length !== scenes.length) {
             return noopResult();
         }
+        const seen = new Set();
+        let hasChange = false;
+        let minChanged = scenes.length;
+        let maxChanged = -1;
+        for (let newIdx = 0; newIdx < targetOrder.length; newIdx++) {
+            const oldIdx = targetOrder[newIdx];
+            if (!Number.isInteger(oldIdx) || oldIdx < 0 || oldIdx >= scenes.length || seen.has(oldIdx)) {
+                return noopResult();
+            }
+            seen.add(oldIdx);
+            if (oldIdx !== newIdx) {
+                hasChange = true;
+                if (newIdx < minChanged)
+                    minChanged = newIdx;
+                if (newIdx > maxChanged)
+                    maxChanged = newIdx;
+            }
+        }
+        if (!hasChange) {
+            return noopResult();
+        }
+        for (let i = minChanged; i <= maxChanged; i++) {
+            if (!isSceneMapped(scenes[i])) {
+                return noopResult();
+            }
+        }
+        indexed = targetOrder.map(oldIdx => ({ scene: scenes[oldIdx], oldIdx }));
     }
-    const oldCompactSlotMap = computeCompactCanvasSlotMap(scenes);
-    const indexed = scenes.map((scene, oldIdx) => ({ scene, oldIdx }));
-    const [movedEntry] = indexed.splice(fromIndex, 1);
-    indexed.splice(toIndex, 0, movedEntry);
+    else {
+        if (!Number.isInteger(fromIndex) ||
+            !Number.isInteger(toIndex) ||
+            fromIndex === toIndex ||
+            fromIndex < 0 ||
+            toIndex < 0 ||
+            fromIndex >= scenes.length ||
+            toIndex >= scenes.length) {
+            return noopResult();
+        }
+        const rangeStart = Math.min(fromIndex, toIndex);
+        const rangeEnd = Math.max(fromIndex, toIndex);
+        for (let i = rangeStart; i <= rangeEnd; i++) {
+            if (!isSceneMapped(scenes[i])) {
+                return noopResult();
+            }
+        }
+        indexed = scenes.map((scene, oldIdx) => ({ scene, oldIdx }));
+        const [movedEntry] = indexed.splice(fromIndex, 1);
+        indexed.splice(toIndex, 0, movedEntry);
+    }
     const newCompactSlotMap = computeCompactCanvasSlotMap(indexed.map(({ scene }, newIdx) => ({ ...scene, sceneIndex: newIdx })));
     const round2 = (v) => Math.round(v * 100) / 100;
     const sceneShiftMap = new Map();
@@ -3968,10 +4111,15 @@ function reorderProjectScenes({ scenes, fromIndex, toIndex, canvasLayout, crossS
                 : undefined;
         const resolvedTitle = preservedCustomName || (seedsArray.length > 0 ? seedsJoined : `Scene ${newIdx + 1}`);
         const remappedBridgeSources = Array.isArray(scene?.bridgeSourceSceneIds) && scene.bridgeSourceSceneIds.length === 2
-            ? [
-                sceneShiftMap.get(scene.bridgeSourceSceneIds[0])?.newSceneId || scene.bridgeSourceSceneIds[0],
-                sceneShiftMap.get(scene.bridgeSourceSceneIds[1])?.newSceneId || scene.bridgeSourceSceneIds[1],
-            ]
+            ? (() => {
+                const mapped0 = sceneShiftMap.get(scene.bridgeSourceSceneIds[0]);
+                const mapped1 = sceneShiftMap.get(scene.bridgeSourceSceneIds[1]);
+                const id0 = mapped0?.newSceneId || scene.bridgeSourceSceneIds[0];
+                const id1 = mapped1?.newSceneId || scene.bridgeSourceSceneIds[1];
+                const idx0 = mapped0?.newIdx ?? Math.max(0, parseInt(id0.replace(/^scene-/i, ''), 10) - 1);
+                const idx1 = mapped1?.newIdx ?? Math.max(0, parseInt(id1.replace(/^scene-/i, ''), 10) - 1);
+                return idx0 <= idx1 ? [id0, id1] : [id1, id0];
+            })()
             : undefined;
         const remappedBridgeCrossLinks = Array.isArray(scene?.bridgeCrossSceneLinks) && scene.bridgeCrossSceneLinks.length > 0
             ? scene.bridgeCrossSceneLinks

@@ -9,6 +9,7 @@ import { DetailsPanel } from '../components/DetailsPanel';
 import { applyShareBlacklistMutation, resolveMultiSceneSeedImageUrls } from '../App';
 import {
   reorderProjectScenes,
+  resolveCuratedSceneReorderOrder,
   createEmptyProjectScene,
   buildCompositeCanvasGraph,
   resolveSceneNodeOverlaps,
@@ -2912,5 +2913,474 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       />
     );
     expect(screen.queryByTestId('scene-artists-summary-scene-1')).not.toBeInTheDocument();
+  });
+
+  it('keeps curated Bridge Scenes anchored across 2-root populated and 0-node editorial swaps without spawning Add Bridge Scene', () => {
+    const onShowToast = vi.fn();
+    const makeCuratedRoot = (idx: number, seed: string, canon: string, customName: string): ProjectScene => ({
+      ...createEmptyProjectScene(idx, seed),
+      id: `scene-${idx + 1}`,
+      sceneId: `scene-${idx + 1}`,
+      sceneIndex: idx,
+      title: customName,
+      name: customName,
+      customName,
+      curatedSceneName: customName,
+      curatedSeedArtists: seed,
+      seedIds: [canon],
+      seedArtistIds: [canon],
+      centerOffset: { x: 1000 + idx * SCENE_HORIZONTAL_STRIDE, y: 1000 },
+      status: 'completed',
+      graphData: {
+        nodes: [
+          {
+            id: `scene-${idx + 1}::${canon}`,
+            canonicalId: canon,
+            sceneId: `scene-${idx + 1}`,
+            sceneIndex: idx,
+            label: seed,
+            type: 'artist',
+            group: 0,
+            isSeed: true,
+            isSceneSeed: true,
+            x: 1000 + idx * SCENE_HORIZONTAL_STRIDE,
+            y: 1000,
+            fx: 1000 + idx * SCENE_HORIZONTAL_STRIDE,
+            fy: 1000,
+          },
+        ],
+        links: [],
+      },
+    });
+
+    const s1 = makeCuratedRoot(0, 'Korn', 'korn-us', 'Y2K Nu Metal');
+    const bPop: ProjectScene = {
+      ...createEmptyProjectScene(1, 'Korn::Radiohead'),
+      id: 'scene-2',
+      sceneId: 'scene-2',
+      sceneIndex: 1,
+      title: 'Bridge Scene',
+      name: 'Bridge Scene',
+      customName: 'Bridge Scene',
+      curatedSeedArtists: 'Korn::Radiohead',
+      seedIds: ['korn-us', 'radiohead-gb'],
+      seedArtistIds: ['korn-us', 'radiohead-gb'],
+      isAutoBridge: true,
+      bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+      bridgeOutcome: 'populated',
+      centerOffset: { x: 1000 + SCENE_HORIZONTAL_STRIDE, y: 1000 },
+      status: 'completed',
+      graphData: {
+        nodes: [
+          {
+            id: 'scene-2::deftones-us',
+            canonicalId: 'deftones-us',
+            sceneId: 'scene-2',
+            sceneIndex: 1,
+            label: 'Deftones',
+            type: 'artist',
+            group: 1,
+            x: 1000 + SCENE_HORIZONTAL_STRIDE,
+            y: 1000,
+            fx: 1000 + SCENE_HORIZONTAL_STRIDE,
+            fy: 1000,
+          },
+        ],
+        links: [],
+      },
+    };
+    const s3 = makeCuratedRoot(2, 'Radiohead', 'radiohead-gb', 'Modern Art Rock');
+    const initialBridges: CrossSceneLink[] = [
+      {
+        id: 'scene-1::korn-us--scene-2::deftones-us',
+        sourceSceneId: 'scene-1',
+        targetSceneId: 'scene-2',
+        fromSceneId: 'scene-1',
+        toSceneId: 'scene-2',
+        sourceNodeId: 'scene-1::korn-us',
+        targetNodeId: 'scene-2::deftones-us',
+        sourceCanonicalId: 'korn-us',
+        targetCanonicalId: 'deftones-us',
+        fromNodeId: 'korn-us',
+        toNodeId: 'deftones-us',
+        bridgeType: 'sonic_lineage',
+        forwardContext: 'shares drop-tuned weight with',
+        inverseContext: 'echoes rhythmic heft of',
+      } as any,
+    ];
+    const initialLayout: CanvasNodeRef[] = [
+      { nodeId: 'scene-1::korn-us', x: 1000, y: 1000, fx: 1000, fy: 1000 },
+      { nodeId: 'scene-2::deftones-us', x: 2200, y: 1000, fx: 2200, fy: 1000 },
+      { nodeId: 'scene-3::radiohead-gb', x: 3400, y: 1000, fx: 3400, fy: 1000 },
+    ];
+
+    const PopulatedHarness: React.FC = () => {
+      const [scenes, setScenes] = useState<ProjectScene[]>([s1, bPop, s3]);
+      const [layout, setLayout] = useState<CanvasNodeRef[]>(initialLayout);
+      const [bridges, setBridges] = useState<CrossSceneLink[]>(initialBridges);
+      const [activeSceneId, setActiveSceneId] = useState('scene-1');
+
+      const handleReorder = (sceneId: string, dir: 'left' | 'right'): boolean => {
+        const fromIdx = scenes.findIndex(s => s.sceneId === sceneId);
+        const plan = resolveCuratedSceneReorderOrder(scenes, fromIdx, dir);
+        if (!plan.canReorder) return false;
+        const res = reorderProjectScenes({
+          scenes,
+          fromIndex: fromIdx,
+          toIndex: plan.movedToIndex,
+          targetOrder: plan.orderedOldIndices,
+          canvasLayout: layout,
+          crossSceneLinks: bridges,
+        });
+        if (!res.didReorder) return false;
+        setScenes(res.reorderedScenes);
+        setLayout(res.reorderedCanvasLayout);
+        setBridges(res.reorderedCrossSceneLinks);
+        setActiveSceneId(res.sceneIdMap[activeSceneId] || activeSceneId);
+        return true;
+      };
+
+      return (
+        <GraphPage
+          {...buildGraphPageProps({
+            projectId: 'proj-2root-bridge',
+            projectName: generateProjectTitleFromScenes(scenes),
+            data: buildCompositeCanvasGraph(scenes, bridges, layout),
+            scenes,
+            activeSceneId,
+            onSelectScene: setActiveSceneId,
+            onInsertCrossoverScene: vi.fn(),
+            crossSceneLinks: bridges,
+            activeNodes: buildCanonicalDeduplicatedNodesFromScenes(scenes),
+            onReorderScene: handleReorder,
+            onShowToast,
+          })}
+        />
+      );
+    };
+
+    const { unmount } = render(<PopulatedHarness />);
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    expect(screen.getByTestId('move-scene-left-scene-1')).toBeDisabled();
+    expect(screen.getByTestId('move-scene-right-scene-1')).not.toBeDisabled();
+    fireEvent.click(screen.getByTestId('move-scene-right-scene-1'));
+
+    expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Modern Art Rock');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridge Scene');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridges Modern Art Rock & Y2K Nu Metal');
+    expect(screen.getByTestId('scene-pill-scene-3').textContent).toContain('Y2K Nu Metal');
+    expect(screen.queryByTestId('add-crossover-after-scene-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('add-crossover-after-scene-2')).not.toBeInTheDocument();
+    expect(onShowToast).toHaveBeenCalledWith('Moved "Y2K Nu Metal" to Scene 3');
+
+    const popPlan = resolveCuratedSceneReorderOrder([s1, bPop, s3], 0, 'right');
+    const popRes = reorderProjectScenes({
+      scenes: [s1, bPop, s3],
+      fromIndex: 0,
+      toIndex: popPlan.movedToIndex,
+      targetOrder: popPlan.orderedOldIndices,
+      canvasLayout: initialLayout,
+      crossSceneLinks: initialBridges,
+    });
+    expect(popRes.reorderedScenes[1].isAutoBridge).toBe(true);
+    expect(popRes.reorderedScenes[1].bridgeSourceSceneIds).toEqual(['scene-1', 'scene-3']);
+    expect(popRes.reorderedCanvasLayout.find(c => c.nodeId === 'scene-2::deftones-us')?.x).toBe(2200);
+    expect(popRes.reorderedCanvasLayout.find(c => c.nodeId === 'scene-3::korn-us')?.x).toBe(3400);
+    expect(popRes.reorderedCanvasLayout.find(c => c.nodeId === 'scene-1::radiohead-gb')?.x).toBe(1000);
+    expect(popRes.reorderedCrossSceneLinks[0].sourceSceneId).toBe('scene-3');
+    expect(popRes.reorderedCrossSceneLinks[0].targetSceneId).toBe('scene-2');
+    expect(generateProjectTitleFromScenes(popRes.reorderedScenes)).toBe('Radiohead + Korn');
+    unmount();
+
+    // 0-node editorial bridge swap keeps both Move Down / Move Up enabled and emits dense visual stop number in toast
+    onShowToast.mockClear();
+    const m1 = makeCuratedRoot(0, 'Miles Davis', 'miles-davis-us', 'Cool Jazz');
+    const bZero: ProjectScene = {
+      ...createEmptyProjectScene(1, 'Miles Davis::Willie Nelson'),
+      id: 'scene-2',
+      sceneId: 'scene-2',
+      sceneIndex: 1,
+      title: 'Bridge Scene',
+      name: 'Bridge Scene',
+      customName: 'Bridge Scene',
+      seedIds: ['miles-davis-us', 'willie-nelson-us'],
+      isAutoBridge: true,
+      bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+      bridgeOutcome: 'direct_connection',
+      status: 'completed',
+      graphData: { nodes: [], links: [] },
+    };
+    const m3 = makeCuratedRoot(2, 'Willie Nelson', 'willie-nelson-us', 'Outlaw Country');
+    const zeroLayout: CanvasNodeRef[] = [
+      { nodeId: 'scene-1::miles-davis-us', x: 1000, y: 1000, fx: 1000, fy: 1000 },
+      { nodeId: 'scene-3::willie-nelson-us', x: 2200, y: 1000, fx: 2200, fy: 1000 },
+    ];
+
+    const ZeroNodeHarness: React.FC = () => {
+      const [scenes, setScenes] = useState<ProjectScene[]>([m1, bZero, m3]);
+      const [layout, setLayout] = useState<CanvasNodeRef[]>(zeroLayout);
+      const [activeSceneId, setActiveSceneId] = useState('scene-1');
+
+      const handleReorder = (sceneId: string, dir: 'left' | 'right'): boolean => {
+        const fromIdx = scenes.findIndex(s => s.sceneId === sceneId);
+        const plan = resolveCuratedSceneReorderOrder(scenes, fromIdx, dir);
+        if (!plan.canReorder) return false;
+        const res = reorderProjectScenes({
+          scenes,
+          fromIndex: fromIdx,
+          toIndex: plan.movedToIndex,
+          targetOrder: plan.orderedOldIndices,
+          canvasLayout: layout,
+        });
+        if (!res.didReorder) return false;
+        setScenes(res.reorderedScenes);
+        setLayout(res.reorderedCanvasLayout);
+        setActiveSceneId(res.sceneIdMap[activeSceneId] || activeSceneId);
+        return true;
+      };
+
+      return (
+        <GraphPage
+          {...buildGraphPageProps({
+            projectId: 'proj-0node-bridge',
+            projectName: generateProjectTitleFromScenes(scenes),
+            data: buildCompositeCanvasGraph(scenes, [], layout),
+            scenes,
+            activeSceneId,
+            onSelectScene: setActiveSceneId,
+            onReorderScene: handleReorder,
+            onShowToast,
+          })}
+        />
+      );
+    };
+
+    render(<ZeroNodeHarness />);
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
+    expect(screen.getByTestId('move-scene-left-scene-3')).not.toBeDisabled();
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    expect(screen.getByTestId('move-scene-right-scene-1')).not.toBeDisabled();
+    fireEvent.click(screen.getByTestId('move-scene-right-scene-1'));
+
+    expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Outlaw Country');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridge Scene');
+    expect(screen.getByTestId('scene-pill-scene-3').textContent).toContain('Cool Jazz');
+    expect(onShowToast).toHaveBeenCalledWith('Moved "Cool Jazz" to Scene 2');
+  });
+
+  it('supports bonded-unit jumps on 3-root + 1-bridge boards and disables bridge-splitting moves on 1-bridge and 2-bridge chains', () => {
+    const makeStop = (idx: number, seed: string, canon: string, customName: string): ProjectScene => ({
+      ...createEmptyProjectScene(idx, seed),
+      id: `scene-${idx + 1}`,
+      sceneId: `scene-${idx + 1}`,
+      sceneIndex: idx,
+      title: customName,
+      name: customName,
+      customName,
+      curatedSceneName: customName,
+      curatedSeedArtists: seed,
+      seedIds: [canon],
+      centerOffset: { x: 1000 + idx * SCENE_HORIZONTAL_STRIDE, y: 1000 },
+      status: 'completed',
+      graphData: {
+        nodes: [
+          {
+            id: `scene-${idx + 1}::${canon}`,
+            canonicalId: canon,
+            sceneId: `scene-${idx + 1}`,
+            sceneIndex: idx,
+            label: seed,
+            type: 'artist',
+            group: 0,
+            isSeed: true,
+            isSceneSeed: true,
+            x: 1000 + idx * SCENE_HORIZONTAL_STRIDE,
+            y: 1000,
+            fx: 1000 + idx * SCENE_HORIZONTAL_STRIDE,
+            fy: 1000,
+          },
+        ],
+        links: [],
+      },
+    });
+    const makeBridge = (idx: number, leftSeed: string, rightSeed: string, leftIdx: number, rightIdx: number, canon: string): ProjectScene => ({
+      ...createEmptyProjectScene(idx, `${leftSeed}::${rightSeed}`),
+      id: `scene-${idx + 1}`,
+      sceneId: `scene-${idx + 1}`,
+      sceneIndex: idx,
+      title: 'Bridge Scene',
+      name: 'Bridge Scene',
+      customName: 'Bridge Scene',
+      curatedSeedArtists: `${leftSeed}::${rightSeed}`,
+      isAutoBridge: true,
+      bridgeSourceSceneIds: [`scene-${leftIdx + 1}`, `scene-${rightIdx + 1}`],
+      bridgeOutcome: 'populated',
+      centerOffset: { x: 1000 + idx * SCENE_HORIZONTAL_STRIDE, y: 1000 },
+      status: 'completed',
+      graphData: {
+        nodes: [
+          {
+            id: `scene-${idx + 1}::${canon}`,
+            canonicalId: canon,
+            sceneId: `scene-${idx + 1}`,
+            sceneIndex: idx,
+            label: canon,
+            type: 'artist',
+            group: 1,
+            x: 1000 + idx * SCENE_HORIZONTAL_STRIDE,
+            y: 1000,
+            fx: 1000 + idx * SCENE_HORIZONTAL_STRIDE,
+            fy: 1000,
+          },
+        ],
+        links: [],
+      },
+    });
+
+    // 1. 3-root + 1-bridge: [A, Br(A,B), B, C]
+    const stopA = makeStop(0, 'Korn', 'korn-us', 'Nu Metal');
+    const brAB = makeBridge(1, 'Korn', 'Radiohead', 0, 2, 'deftones-us');
+    const stopB = makeStop(2, 'Radiohead', 'radiohead-gb', 'Art Rock');
+    const stopC = makeStop(3, 'Madball', 'madball-us', 'NYHC');
+    const oneBridgeScenes = [stopA, brAB, stopB, stopC];
+    const oneBridgeLayout: CanvasNodeRef[] = [
+      { nodeId: 'scene-1::korn-us', x: 1000, y: 1000, fx: 1000, fy: 1000 },
+      { nodeId: 'scene-2::deftones-us', x: 2200, y: 1000, fx: 2200, fy: 1000 },
+      { nodeId: 'scene-3::radiohead-gb', x: 3400, y: 1000, fx: 3400, fy: 1000 },
+      { nodeId: 'scene-4::madball-us', x: 4600, y: 1000, fx: 4600, fy: 1000 },
+    ];
+
+    // Swap A <-> B across Br(A,B)
+    const swapPlan = resolveCuratedSceneReorderOrder(oneBridgeScenes, 0, 'right');
+    expect(swapPlan).toEqual({ canReorder: true, orderedOldIndices: [2, 1, 0, 3], movedToIndex: 2 });
+    const swapRes = reorderProjectScenes({
+      scenes: oneBridgeScenes,
+      targetOrder: swapPlan.orderedOldIndices,
+      canvasLayout: oneBridgeLayout,
+    });
+    expect(swapRes.reorderedScenes.map(s => s.customName)).toEqual(['Art Rock', 'Bridge Scene', 'Nu Metal', 'NYHC']);
+    expect(swapRes.reorderedScenes[1].bridgeSourceSceneIds).toEqual(['scene-1', 'scene-3']);
+
+    // Move B down is locked (would split Br(A,B))
+    expect(resolveCuratedSceneReorderOrder(oneBridgeScenes, 2, 'right')).toEqual({
+      canReorder: false,
+      reason: 'bridge_flank_locked',
+      orderedOldIndices: [0, 1, 2, 3],
+      movedToIndex: 2,
+    });
+
+    // Bonded-unit jump: C moves up past [A, Br(A,B), B]
+    const jumpPlan = resolveCuratedSceneReorderOrder(oneBridgeScenes, 3, 'left');
+    expect(jumpPlan).toEqual({ canReorder: true, orderedOldIndices: [3, 0, 1, 2], movedToIndex: 0 });
+    const jumpRes = reorderProjectScenes({
+      scenes: oneBridgeScenes,
+      targetOrder: jumpPlan.orderedOldIndices,
+      canvasLayout: oneBridgeLayout,
+    });
+    expect(jumpRes.reorderedScenes.map(s => s.customName)).toEqual(['NYHC', 'Nu Metal', 'Bridge Scene', 'Art Rock']);
+    expect(jumpRes.reorderedScenes[2].bridgeSourceSceneIds).toEqual(['scene-2', 'scene-4']);
+    expect(jumpRes.reorderedCanvasLayout.find(c => c.nodeId === 'scene-1::madball-us')?.x).toBe(1000);
+    expect(jumpRes.reorderedCanvasLayout.find(c => c.nodeId === 'scene-2::korn-us')?.x).toBe(2200);
+    expect(jumpRes.reorderedCanvasLayout.find(c => c.nodeId === 'scene-3::deftones-us')?.x).toBe(3400);
+    expect(jumpRes.reorderedCanvasLayout.find(c => c.nodeId === 'scene-4::radiohead-gb')?.x).toBe(4600);
+
+    // GraphPage: verify full dimmedSceneIds remap on bonded-unit jump + disabled tooltip on B Move Down
+    const OneBridgeHarness: React.FC = () => {
+      const [scenes, setScenes] = useState<ProjectScene[]>(oneBridgeScenes);
+      const [layout, setLayout] = useState<CanvasNodeRef[]>(oneBridgeLayout);
+      const [activeSceneId, setActiveSceneId] = useState('scene-1');
+
+      const handleReorder = (sceneId: string, dir: 'left' | 'right'): boolean => {
+        const fromIdx = scenes.findIndex(s => s.sceneId === sceneId);
+        const plan = resolveCuratedSceneReorderOrder(scenes, fromIdx, dir);
+        if (!plan.canReorder) return false;
+        const res = reorderProjectScenes({
+          scenes,
+          targetOrder: plan.orderedOldIndices,
+          canvasLayout: layout,
+        });
+        if (!res.didReorder) return false;
+        setScenes(res.reorderedScenes);
+        setLayout(res.reorderedCanvasLayout);
+        setActiveSceneId(res.sceneIdMap[activeSceneId] || activeSceneId);
+        return true;
+      };
+
+      return (
+        <GraphPage
+          {...buildGraphPageProps({
+            projectId: 'proj-3root-1bridge',
+            data: buildCompositeCanvasGraph(scenes, [], layout),
+            scenes,
+            activeSceneId,
+            activeNodes: buildCanonicalDeduplicatedNodesFromScenes(scenes),
+            onReorderScene: handleReorder,
+          })}
+        />
+      );
+    };
+
+    const { unmount } = render(<OneBridgeHarness />);
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
+    const bMoveDown = screen.getByTestId('move-scene-right-scene-3');
+    expect(bMoveDown).toBeDisabled();
+    expect(bMoveDown.getAttribute('title')).toBe('Remove Bridge Scene first to reorder across bridged stops');
+    expect(bMoveDown.textContent).not.toContain('info');
+
+    // Dim stopA (scene-1), then jump stopC (scene-4) up -> stopA shifts to scene-2 and stays dimmed!
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    fireEvent.click(screen.getByTestId('toggle-dim-scene-scene-1'));
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dimmed')).toBe('true');
+
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-4'));
+    fireEvent.click(screen.getByTestId('move-scene-left-scene-4'));
+    expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('NYHC');
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dimmed')).toBe('false');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Nu Metal');
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dimmed')).toBe('true');
+    unmount();
+
+    // 2. 3-root + 2-bridge chain: [A, Br(A,B), B, Br(B,C), C] locks all bridge-splitting directions
+    const brBC = makeBridge(3, 'Radiohead', 'Madball', 2, 4, 'quicksand-us');
+    const stopCEnd = makeStop(4, 'Madball', 'madball-us', 'NYHC');
+    const twoBridgeScenes = [stopA, brAB, stopB, brBC, stopCEnd];
+    expect(resolveCuratedSceneReorderOrder(twoBridgeScenes, 0, 'right').reason).toBe('bridge_flank_locked');
+    expect(resolveCuratedSceneReorderOrder(twoBridgeScenes, 2, 'left').reason).toBe('bridge_flank_locked');
+    expect(resolveCuratedSceneReorderOrder(twoBridgeScenes, 2, 'right').reason).toBe('bridge_flank_locked');
+    expect(resolveCuratedSceneReorderOrder(twoBridgeScenes, 4, 'left').reason).toBe('bridge_flank_locked');
+
+    render(
+      <GraphPage
+        {...buildGraphPageProps({
+          projectId: 'proj-3root-2bridge',
+          data: buildCompositeCanvasGraph(twoBridgeScenes, [], []),
+          scenes: twoBridgeScenes,
+          activeSceneId: 'scene-3',
+          activeNodes: buildCanonicalDeduplicatedNodesFromScenes(twoBridgeScenes),
+          onReorderScene: vi.fn(() => true),
+        })}
+      />
+    );
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
+    expect(screen.getByTestId('move-scene-left-scene-3')).toBeDisabled();
+    expect(screen.getByTestId('move-scene-left-scene-3').getAttribute('title')).toBe(
+      'Remove Bridge Scene first to reorder across bridged stops'
+    );
+    expect(screen.getByTestId('move-scene-right-scene-3')).toBeDisabled();
+    expect(screen.getByTestId('move-scene-right-scene-3').getAttribute('title')).toBe(
+      'Remove Bridge Scene first to reorder across bridged stops'
+    );
+  });
+
+  it('generateProjectTitleFromScenes excludes isAutoBridge scenes when non-bridge roots exist', () => {
+    const strandedBridge: ProjectScene = {
+      ...createEmptyProjectScene(0, 'Korn::Radiohead'),
+      customName: 'Bridge Scene',
+      isAutoBridge: true,
+    };
+    const rootA = createEmptyProjectScene(1, 'Korn');
+    const rootB = createEmptyProjectScene(2, 'Radiohead');
+    expect(generateProjectTitleFromScenes([strandedBridge, rootA, rootB])).toBe('Korn + Radiohead');
+    expect(generateProjectTitleFromScenes([strandedBridge])).toBe('Korn, Radiohead');
   });
 });

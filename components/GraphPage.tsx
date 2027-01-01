@@ -24,7 +24,7 @@ import {
   stripCountrySlug,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName, isSceneCuratedOrCompleted, computeVisualSceneNumberMap, isZeroNodeEditorialBridge } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName, isSceneCuratedOrCompleted, computeVisualSceneNumberMap, isZeroNodeEditorialBridge, resolveCuratedSceneReorderOrder } from '../shared/multiSceneUtils';
 import { countActiveDiscoveryAnchors, findDraftReorderTargetIndex, isDraftUntouchedBridgeAtIndex, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { evaluateOnboardingStatus, buildRestartOnboardingProgress, OnboardingProgress } from '../utils/onboardingStatus';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
@@ -4074,30 +4074,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             setExpandedSceneId(null);
                             onInsertCrossoverScene?.(sceneKey, nextEntry.sceneKey);
                           }}
-                          className={`w-full pl-3 pr-4 py-2.5 rounded-xl border border-dashed flex items-center justify-between gap-2 text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group ${
-                            crossoverSlot.tier === 'elevated'
-                              ? 'border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70'
-                              : 'border-zinc-700/80 bg-zinc-950/60 hover:border-primary/40 hover:bg-primary/[0.04]'
-                          }`}
+                          className="w-full pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-zinc-700/80 bg-zinc-950/60 hover:border-zinc-500/90 hover:bg-zinc-900/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary flex items-center justify-between gap-2 text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group"
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <span
-                              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
-                                crossoverSlot.tier === 'elevated'
-                                  ? 'bg-primary/15 border-primary/35 text-primary'
-                                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 group-hover:text-primary group-hover:border-primary/35'
-                              }`}
-                            >
+                            <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 border bg-zinc-900 border-zinc-800 text-zinc-400 group-hover:text-zinc-200 group-hover:border-zinc-700">
                               <span className="material-symbols-outlined !text-[14px]">join_inner</span>
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div
-                                className={`text-xs font-medium truncate ${
-                                  crossoverSlot.tier === 'elevated'
-                                    ? 'text-primary'
-                                    : 'text-zinc-300 group-hover:text-primary'
-                                }`}
-                              >
+                              <div className="text-xs font-medium truncate text-zinc-300 group-hover:text-white">
                                 Add Bridge Scene
                               </div>
                               <p title={crossoverSlot.subline} className="text-[11px] text-zinc-400 truncate mt-0.5">
@@ -4107,11 +4091,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           </div>
                           <span
                             data-testid={`add-crossover-action-${sceneKey}`}
-                            className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-all leading-none ${
-                              crossoverSlot.tier === 'elevated'
-                                ? 'border-primary/50 bg-primary/15 text-primary group-hover:bg-primary/25 group-hover:border-primary group-hover:scale-105 group-active:scale-95'
-                                : 'border-zinc-700/80 bg-zinc-900 text-zinc-400 group-hover:bg-primary/15 group-hover:border-primary/60 group-hover:text-primary group-hover:scale-105 group-active:scale-95'
-                            }`}
+                            className="w-8 h-8 rounded-xl border border-zinc-700/80 bg-zinc-900 text-zinc-400 group-hover:bg-zinc-800 group-hover:border-zinc-600 group-hover:text-white group-hover:scale-105 group-active:scale-95 flex items-center justify-center shrink-0 transition-all leading-none"
                           >
                             <span className="material-symbols-outlined !text-lg">add</span>
                           </span>
@@ -4499,7 +4479,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 const reorderableDraftCount = scenes.filter(
                   (s, scIdx) => (s.graphData?.nodes?.length ?? 0) === 0 && !isDraftUntouchedBridgeAtIndex(scenes, scIdx)
                 ).length;
-                const canReorderCurated = ctx.isCurrentMapped && ctx.curatedScenesCount >= 2;
+                const reorderableCuratedCount = scenes.filter(
+                  (s) => isSceneCuratedOrCompleted(s) && s.isAutoBridge !== true
+                ).length;
+                const canReorderCurated = ctx.isCurrentMapped && reorderableCuratedCount >= 2;
                 const canReorderDraft =
                   !ctx.isCurrentMapped &&
                   !isCurrentUntouchedDraftBridge &&
@@ -4509,33 +4492,68 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   return null;
                 }
                 const isReorderLocked = Boolean(isLoading || isHydrating || isPreFlightChecking || projectStatus === 'curating');
+                const leftPlan = ctx.isCurrentMapped
+                  ? resolveCuratedSceneReorderOrder(scenes, idx, 'left')
+                  : null;
+                const rightPlan = ctx.isCurrentMapped
+                  ? resolveCuratedSceneReorderOrder(scenes, idx, 'right')
+                  : null;
                 const leftTargetIdx = ctx.isCurrentMapped
-                  ? (idx > 0 && (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) > 0 ? idx - 1 : -1)
+                  ? (leftPlan?.canReorder ? leftPlan.movedToIndex : -1)
                   : findDraftReorderTargetIndex(scenes, idx, 'left');
                 const rightTargetIdx = ctx.isCurrentMapped
-                  ? (idx < scenes.length - 1 && (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) > 0 ? idx + 1 : -1)
+                  ? (rightPlan?.canReorder ? rightPlan.movedToIndex : -1)
                   : findDraftReorderTargetIndex(scenes, idx, 'right');
                 if (!ctx.isCurrentMapped && leftTargetIdx === -1 && rightTargetIdx === -1) {
                   return null;
                 }
                 const isMoveUpDisabled = isReorderLocked || leftTargetIdx === -1;
                 const isMoveDownDisabled = isReorderLocked || rightTargetIdx === -1;
+                const moveUpTitle =
+                  leftPlan?.reason === 'bridge_flank_locked'
+                    ? 'Remove Bridge Scene first to reorder across bridged stops'
+                    : 'Move earlier (left on map)';
+                const moveDownTitle =
+                  rightPlan?.reason === 'bridge_flank_locked'
+                    ? 'Remove Bridge Scene first to reorder across bridged stops'
+                    : 'Move later (right on map)';
 
                 const triggerReorder = (direction: 'left' | 'right') => {
                   const targetIdx = direction === 'left' ? leftTargetIdx : rightTargetIdx;
+                  const activePlan = direction === 'left' ? leftPlan : rightPlan;
                   if (targetIdx === -1) return;
                   setActiveSceneMenuId(null);
                   const didSwap = onReorderScene(ctx.sceneKey, direction);
                   if (didSwap === true) {
                     const swappedKey = scenes[targetIdx]?.sceneId || scenes[targetIdx]?.id || `scene-${targetIdx + 1}`;
-                    const remapSwap = (id: string) => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id);
+                    let remapId = (id: string) => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id);
+                    let toastTargetNum = targetIdx + 1;
+                    let currentDisplayNum = idx + 1;
+                    if (ctx.isCurrentMapped && activePlan?.canReorder) {
+                      const fullMap: Record<string, string> = {};
+                      activePlan.orderedOldIndices.forEach((oldIdx, newIdx) => {
+                        const oldKey = scenes[oldIdx]?.sceneId || scenes[oldIdx]?.id || `scene-${oldIdx + 1}`;
+                        fullMap[oldKey] = `scene-${newIdx + 1}`;
+                      });
+                      remapId = (id: string) => fullMap[id] || id;
+                      const nextOrderedScenes = activePlan.orderedOldIndices.map((oldIdx, newIdx) => ({
+                        ...scenes[oldIdx],
+                        id: `scene-${newIdx + 1}`,
+                        sceneId: `scene-${newIdx + 1}`,
+                        sceneIndex: newIdx,
+                      }));
+                      const nextVisualMap = computeVisualSceneNumberMap(nextOrderedScenes);
+                      const movedToKey = `scene-${targetIdx + 1}`;
+                      toastTargetNum = nextVisualMap.get(movedToKey) ?? (targetIdx + 1);
+                      currentDisplayNum = ctx.visualStopNumber ?? (idx + 1);
+                    }
                     autoInitializedCrossoverKeysRef.current = new Set(
-                      Array.from(autoInitializedCrossoverKeysRef.current).map(remapSwap)
+                      Array.from(autoInitializedCrossoverKeysRef.current).map(remapId)
                     );
-                    setExpandedSceneId(prev => (prev ? remapSwap(prev) : prev));
-                    setCameraFocusedSceneId(prev => (prev ? remapSwap(prev) : prev));
-                    setDimmedSceneIds(prev => prev.map(remapSwap));
-                    setDimmedDuplicateSceneIds(prev => prev.map(remapSwap));
+                    setExpandedSceneId(prev => (prev ? remapId(prev) : prev));
+                    setCameraFocusedSceneId(prev => (prev ? remapId(prev) : prev));
+                    setDimmedSceneIds(prev => prev.map(remapId));
+                    setDimmedDuplicateSceneIds(prev => prev.map(remapId));
                     if (ctx.isCurrentMapped) {
                       reorderCameraNonceRef.current += 1;
                       setReorderCameraSignal({
@@ -4545,8 +4563,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     }
                     const sceneLabel = ctx.scene.customName?.trim() || ctx.scene.curatedSceneName?.trim();
                     const toastMsg = sceneLabel
-                      ? `Moved "${sceneLabel}" to Scene ${targetIdx + 1}`
-                      : `Moved Scene ${idx + 1} to Scene ${targetIdx + 1}`;
+                      ? `Moved "${sceneLabel}" to Scene ${toastTargetNum}`
+                      : `Moved Scene ${currentDisplayNum} to Scene ${toastTargetNum}`;
                     onShowToast?.(toastMsg);
                   }
                 };
@@ -4557,7 +4575,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       type="button"
                       data-testid={`move-scene-left-${ctx.sceneKey}`}
                       disabled={isMoveUpDisabled}
-                      title="Move earlier (left on map)"
+                      title={moveUpTitle}
                       onClick={() => triggerReorder('left')}
                       className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
                         isMoveUpDisabled
@@ -4572,7 +4590,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       type="button"
                       data-testid={`move-scene-right-${ctx.sceneKey}`}
                       disabled={isMoveDownDisabled}
-                      title="Move later (right on map)"
+                      title={moveDownTitle}
                       onClick={() => triggerReorder('right')}
                       className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
                         isMoveDownDisabled
@@ -4598,11 +4616,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 const reorderableDraftCountAbove = scenes.filter(
                   (s, scIdx) => (s.graphData?.nodes?.length ?? 0) === 0 && !isDraftUntouchedBridgeAtIndex(scenes, scIdx)
                 ).length;
+                const reorderableCuratedCountAbove = scenes.filter(
+                  (s) => isSceneCuratedOrCompleted(s) && s.isAutoBridge !== true
+                ).length;
                 const canReorderAbove =
                   !isGuest &&
                   !divCtx.isLockedBridgeConnector &&
                   Boolean(onReorderScene) &&
-                  ((divCtx.isCurrentMapped && divCtx.curatedScenesCount >= 2) ||
+                  ((divCtx.isCurrentMapped && reorderableCuratedCountAbove >= 2) ||
                     (!divCtx.isCurrentMapped &&
                       !isUntouchedDraftBridgeAbove &&
                       reorderableDraftCountAbove >= 2 &&

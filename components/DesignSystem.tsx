@@ -2857,7 +2857,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses a yellow-outlined tinted surface via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> to spotlight active modes and signature discovery actions (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, <strong>Added</strong> tags, and the 32x32 dismissed-gap <strong>Add Bridge Scene</strong> <code className="text-xs text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">+</code> fallback action).
+                                    Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses a yellow-outlined tinted surface via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> to spotlight active modes and signature discovery toggles (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, and <strong>Added</strong> tags). Dismissed-gap <strong>Add Bridge Scene</strong> fallback slots remain calm neutral to preserve yellow accent restraint.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900 p-8 rounded-xl border border-zinc-800 print-preserve-surface">
                                     <div className="space-y-4">
@@ -2880,13 +2880,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
                                     <div className="space-y-4">
-                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Signature Icon Action (32x32)</p>
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Active Icon Toggle (32x32)</p>
                                         <div className="flex items-center gap-3">
                                             <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary flex items-center justify-center shrink-0 leading-none">
-                                                <span className="material-symbols-outlined !text-lg">add</span>
+                                                <span className="material-symbols-outlined !text-lg">tune</span>
                                             </span>
                                             <span className="w-8 h-8 rounded-xl border border-primary bg-primary/25 text-primary flex items-center justify-center shrink-0 leading-none scale-105">
-                                                <span className="material-symbols-outlined !text-lg">add</span>
+                                                <span className="material-symbols-outlined !text-lg">tune</span>
                                             </span>
                                         </div>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
@@ -5193,20 +5193,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     <p className="text-[10px] text-zinc-500 leading-snug">Also supports <code className="text-[10px] bg-zinc-950 text-zinc-400 px-1 rounded font-mono">NO DIRECT BRIDGE · Read in Zine</code> and <code className="text-[10px] bg-zinc-950 text-zinc-400 px-1 rounded font-mono">BRIDGE SKIPPED · Read in Zine</code>. Clicking opens Zine directly at <code className="text-[10px] bg-zinc-950 text-zinc-400 px-1 rounded font-mono">[data-zine-anchor=&quot;section:&#36;&#123;sceneKey&#125;&quot;]</code> without mutating <code className="text-[10px] bg-zinc-950 text-zinc-400 px-1 rounded font-mono">activeSceneId</code>.</p>
                                                 </div>
 
-                                                {/* State 4: Dismissed-Gap Manual "+ Add Bridge Scene" Fallback */}
+                                                {/* State 4: Dismissed-Gap Manual "+ Add Bridge Scene" Fallback (Calm Neutral) */}
                                                 <div className="space-y-1.5">
                                                     <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">Dismissed-Gap Fallback (Inserts Collapsed)</span>
-                                                    <div className="pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70 flex items-center justify-between gap-2 text-left transition-all group">
+                                                    <div className="pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-zinc-700/80 bg-zinc-950/60 hover:border-zinc-500/90 hover:bg-zinc-900/70 flex items-center justify-between gap-2 text-left transition-all group">
                                                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                            <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
+                                                            <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-zinc-900 border border-zinc-800 text-zinc-400 group-hover:text-zinc-200 group-hover:border-zinc-700">
                                                                 <span className="material-symbols-outlined !text-[14px]">join_inner</span>
                                                             </span>
                                                             <div className="min-w-0 flex-1">
-                                                                <div className="text-xs font-medium text-primary truncate">Add Bridge Scene</div>
+                                                                <div className="text-xs font-medium text-zinc-300 group-hover:text-white truncate">Add Bridge Scene</div>
                                                                 <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect NYCHC &amp; Brit Indie</p>
                                                             </div>
                                                         </div>
-                                                        <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary group-hover:bg-primary/25 group-hover:border-primary group-hover:scale-105 flex items-center justify-center shrink-0 transition-all leading-none">
+                                                        <span className="w-8 h-8 rounded-xl border border-zinc-700/80 bg-zinc-900 text-zinc-400 group-hover:bg-zinc-800 group-hover:border-zinc-600 group-hover:text-white group-hover:scale-105 flex items-center justify-center shrink-0 transition-all leading-none">
                                                             <span className="material-symbols-outlined !text-lg">add</span>
                                                         </span>
                                                     </div>

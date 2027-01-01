@@ -215,12 +215,20 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(crossoverBtn).toHaveTextContent('Connect Madball & Radiohead');
     expect(crossoverBtn).toHaveTextContent('join_inner');
     expect(crossoverBtn.getAttribute('data-crossover-tier')).toBe('elevated');
-    expect(crossoverBtn.className).toContain('border-primary/45');
+    expect(crossoverBtn.className).toContain('border-dashed');
+    expect(crossoverBtn.className).toContain('border-zinc-700/80');
+    expect(crossoverBtn.className).toContain('bg-zinc-950/60');
+    expect(crossoverBtn.className).toContain('focus-visible:ring-primary');
+    expect(crossoverBtn.className).not.toContain('border-primary/45');
+    expect(crossoverBtn.className).not.toContain('bg-primary/');
     const crossoverAction = screen.getByTestId('add-crossover-action-scene-1');
     expect(crossoverAction.className).toContain('w-8 h-8');
     expect(crossoverAction.className).toContain('rounded-xl');
-    expect(crossoverAction.className).toContain('border-primary/50');
-    expect(crossoverAction.className).toContain('bg-primary/15');
+    expect(crossoverAction.className).toContain('border-zinc-700/80');
+    expect(crossoverAction.className).toContain('bg-zinc-900');
+    expect(crossoverAction.className).toContain('text-zinc-400');
+    expect(crossoverAction.className).not.toContain('border-primary');
+    expect(crossoverAction.className).not.toContain('bg-primary');
     fireEvent.click(crossoverBtn);
     expect(onInsertCrossoverScene).toHaveBeenCalledWith('scene-1', 'scene-2');
 

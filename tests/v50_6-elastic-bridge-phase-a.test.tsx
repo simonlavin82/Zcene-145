@@ -15,6 +15,7 @@ import {
   isSceneCuratedOrCompleted,
   normalizeProjectScene,
   reorderProjectScenes,
+  resolveCuratedSceneReorderOrder,
 } from '../shared/multiSceneUtils';
 import {
   extractAllowedZineNarrationTextsFromDoc,
@@ -231,10 +232,16 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
       );
       const s3 = makeCuratedScene(2, 'Willie Nelson', 'willie-nelson-us');
 
+      const plan = resolveCuratedSceneReorderOrder([s1, b1, s3], 2, 'left');
+      expect(plan.canReorder).toBe(true);
+      expect(plan.orderedOldIndices).toEqual([2, 1, 0]);
+      expect(plan.movedToIndex).toBe(0);
+
       const result = reorderProjectScenes({
         scenes: [s1, b1, s3],
         fromIndex: 2,
-        toIndex: 0,
+        toIndex: plan.movedToIndex,
+        targetOrder: plan.orderedOldIndices,
         canvasLayout: [
           { nodeId: 'scene-1::miles-davis-us', x: 1000, y: 1000 },
           { nodeId: 'scene-3::willie-nelson-us', x: 2200, y: 1000 },
@@ -242,10 +249,14 @@ describe('V50.6 Elastic Bridge Phase A: 0-Node Safety, Compact Slots & Non-Edita
       });
       expect(result.didReorder).toBe(true);
       expect(result.reorderedScenes[0].seedArtists).toBe('Willie Nelson');
-      expect(result.reorderedScenes[1].seedArtists).toBe('Miles Davis');
-      expect(result.reorderedScenes[2].isAutoBridge).toBe(true);
+      expect(result.reorderedScenes[0].sceneId).toBe('scene-1');
+      expect(result.reorderedCanvasLayout.find((c) => c.nodeId === 'scene-1::willie-nelson-us')?.x).toBe(1000);
+      expect(result.reorderedScenes[1].isAutoBridge).toBe(true);
+      expect(result.reorderedScenes[1].sceneId).toBe('scene-2');
+      expect(result.reorderedScenes[1].bridgeSourceSceneIds).toEqual(['scene-1', 'scene-3']);
+      expect(result.reorderedScenes[2].seedArtists).toBe('Miles Davis');
       expect(result.reorderedScenes[2].sceneId).toBe('scene-3');
-      expect(result.reorderedScenes[2].bridgeSourceSceneIds).toEqual(['scene-2', 'scene-1']);
+      expect(result.reorderedCanvasLayout.find((c) => c.nodeId === 'scene-3::miles-davis-us')?.x).toBe(2200);
     });
   });
 
