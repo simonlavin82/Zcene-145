@@ -529,6 +529,25 @@ export const resolveProjectFailureModalState = (params: {
   };
 };
 
+export const shouldHoldEmptyCompletedProjectLoader = (params: {
+  projectStatus?: string | null;
+  hasGraphNodes: boolean;
+  activeJobId?: string | null;
+  isHydratingSession?: boolean;
+  isPreFlightChecking?: boolean;
+  isProjectLoading?: boolean;
+}): boolean => {
+  if (params.projectStatus !== 'completed' || params.hasGraphNodes) {
+    return false;
+  }
+  return Boolean(
+    params.activeJobId ||
+    params.isHydratingSession ||
+    params.isPreFlightChecking ||
+    params.isProjectLoading
+  );
+};
+
 const clearDismissedFailureSignatures = (signatures: Set<string>, prefix: string): void => {
   for (const entry of Array.from<string>(signatures)) {
     if (entry.startsWith(prefix)) {
@@ -12197,6 +12216,17 @@ const App: React.FC = () => {
         lastSyncedDocRef.current = '';
       }
 
+      if (
+        incomingStatus === 'completed' &&
+        !data.activeJobId &&
+        !(graphDataRef.current?.nodes && graphDataRef.current.nodes.length > 0) &&
+        !isHydratingSessionRef.current &&
+        !isPreFlightCheckingRef.current
+      ) {
+        isLoadingRef.current = false;
+        setIsLoading(false);
+      }
+
       isProjectLoadingRef.current = false;
       return true; // Found
     };
@@ -12576,9 +12606,23 @@ const App: React.FC = () => {
         }
       } else {
         lastRehydratedStatusKeyRef.current = statusKey;
-        console.log(`[Re-hydration Hook] Project status is completed but local graphData state is empty. Falling back to curation loading state.`);
-        isLoadingRef.current = true;
-        setIsLoading(true);
+        const shouldHoldLoader = shouldHoldEmptyCompletedProjectLoader({
+          projectStatus,
+          hasGraphNodes,
+          activeJobId: activeJobId || activeJobIdRef.current,
+          isHydratingSession: isHydratingSessionRef.current,
+          isPreFlightChecking: isPreFlightCheckingRef.current,
+          isProjectLoading: isProjectLoadingRef.current,
+        });
+        if (shouldHoldLoader) {
+          console.log(`[Re-hydration Hook] Project status is completed but local graphData state is empty. Falling back to curation loading state.`);
+          isLoadingRef.current = true;
+          setIsLoading(true);
+        } else if (isLoadingRef.current) {
+          console.log(`[Re-hydration Hook] Project status is completed with empty graph and no active job. Clearing loading state.`);
+          isLoadingRef.current = false;
+          setIsLoading(false);
+        }
       }
     } else if (projectStatus === 'curating') {
       lastRehydratedStatusKeyRef.current = statusKey;
@@ -12603,7 +12647,7 @@ const App: React.FC = () => {
         setIsLoading(false);
       }
     }
-  }, [user, currentProjectId, isFirebaseReady, isGuest, projectStatus, graphData, seedArtists]);
+  }, [user, currentProjectId, isFirebaseReady, isGuest, projectStatus, activeJobId, graphData, seedArtists]);
 
 
   // Save Current Project to Firestore (Silent background task)
@@ -14205,7 +14249,7 @@ const App: React.FC = () => {
   }, [activeNodeIds, activeNodes, detailsCache, graphData, seedArtists, selectedNode, urlOriginHint, humanizeError, user, isLoading, incrementDeepCutsOpenedCount, triggerBackgroundRevalidation, loadingNodeIds, isViewingShare]);
 
   const handleViewChange = useCallback((newView: View) => {
-    if (newView === View.Graph && !user) {
+    if (newView === View.Graph && !(user || auth.currentUser)) {
       handleLogin(() => {
         navigate('/crates');
       });

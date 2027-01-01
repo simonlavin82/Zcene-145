@@ -23,7 +23,7 @@ import {
   shouldTriggerReadyNotification,
   __resetCurationNotifierForTests,
 } from '../utils/curationNotifier';
-import { BRAND_DOCUMENT_TITLE, resolveDocumentTitle, Toast, resolveProjectFailureModalState } from '../App';
+import { BRAND_DOCUMENT_TITLE, resolveDocumentTitle, Toast, resolveProjectFailureModalState, shouldHoldEmptyCompletedProjectLoader } from '../App';
 import { View } from '../types';
 import Header from '../components/Header';
 import { AccountModal } from '../components/AccountModal';
@@ -875,5 +875,59 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
     expect(appSrc).toContain('installAudioContextGestureUnlocker');
     expect(appSrc).toContain('unlockAudioContext()');
+  });
+
+  it('16. prevents empty completed projects with no activeJobId from locking into an infinite loader and uses US English Synchronizing nodes', () => {
+    expect(
+      shouldHoldEmptyCompletedProjectLoader({
+        projectStatus: 'completed',
+        hasGraphNodes: false,
+        activeJobId: null,
+        isHydratingSession: false,
+        isPreFlightChecking: false,
+        isProjectLoading: false,
+      })
+    ).toBe(false);
+
+    expect(
+      shouldHoldEmptyCompletedProjectLoader({
+        projectStatus: 'completed',
+        hasGraphNodes: false,
+        activeJobId: 'job-123',
+        isHydratingSession: false,
+        isPreFlightChecking: false,
+        isProjectLoading: false,
+      })
+    ).toBe(true);
+
+    expect(
+      shouldHoldEmptyCompletedProjectLoader({
+        projectStatus: 'completed',
+        hasGraphNodes: false,
+        activeJobId: null,
+        isHydratingSession: false,
+        isPreFlightChecking: false,
+        isProjectLoading: true,
+      })
+    ).toBe(true);
+
+    expect(
+      shouldHoldEmptyCompletedProjectLoader({
+        projectStatus: 'completed',
+        hasGraphNodes: true,
+        activeJobId: 'job-123',
+        isHydratingSession: true,
+        isPreFlightChecking: true,
+        isProjectLoading: true,
+      })
+    ).toBe(false);
+
+    const detailsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DetailsPanel.tsx'), 'utf-8');
+    expect(detailsSrc).toContain('Synchronizing nodes...');
+    expect(detailsSrc).not.toContain('Synchronising');
+
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('shouldHoldEmptyCompletedProjectLoader({');
+    expect(appSrc).toContain('Project status is completed with empty graph and no active job. Clearing loading state.');
   });
 });

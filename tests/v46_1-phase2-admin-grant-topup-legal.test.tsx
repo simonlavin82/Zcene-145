@@ -452,7 +452,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(appSrc).toContain("} else if (pathname === '/help') {");
     expect(appSrc).not.toContain("isProjectPath || pathname === '/help'");
     expect(appSrc).toContain('[View.Terms]: \'/terms\'');
-    expect(appSrc).toContain("if (newView === View.Graph && !user)");
+    expect(appSrc).toContain("if (newView === View.Graph && !(user || auth.currentUser))");
     expect(appSrc).toContain("if (hash && hash.startsWith('#/'))");
     expect((appSrc.match(/onLogin=\{\(\) => handleLogin\(\)\}/g) || []).length).toBeGreaterThanOrEqual(2);
     expect(wallSrc).toContain("pathname === '/terms'");

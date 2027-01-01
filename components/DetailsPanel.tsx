@@ -2627,7 +2627,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         ) : isGlobalLoading ? (
                             <div className="flex flex-col items-center justify-center text-center py-12 space-y-8 h-full bg-zinc-900">
                                 <LoadingSpinner
-                                    steps={["Waiting for Connections to settle...", "Mapping relationships first...", "Synchronising nodes..."]}
+                                    steps={["Waiting for Connections to settle...", "Mapping relationships first...", "Synchronizing nodes..."]}
                                     subtext="Graph mapping takes priority. Details will follow."
                                 />
                             </div>
@@ -9798,7 +9798,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 <div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none">
                                     <div className="flex flex-col items-center justify-center gap-6">
                                         <LoadingSpinner
-                                            steps={["Waiting for Connections to settle...", "Mapping relationships first...", "Synchronising nodes..."]}
+                                            steps={["Waiting for Connections to settle...", "Mapping relationships first...", "Synchronizing nodes..."]}
                                             subtext="Graph mapping takes priority. Details will follow."
                                         />
                                     </div>

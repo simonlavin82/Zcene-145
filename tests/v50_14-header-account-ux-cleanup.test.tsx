@@ -401,5 +401,28 @@ describe('V50.14: Header, Sign-In CTAs, AccountMenu & AccountModal UX Cleanup', 
         expect(src).not.toContain('—');
       }
     });
+
+    it('guards handleViewChange with user || auth.currentUser so HomePage post-login navigation never triggers a duplicate signInWithPopup', () => {
+      const appSrc = readRepoFile('App.tsx');
+      expect(appSrc).toContain('if (newView === View.Graph && !(user || auth.currentUser))');
+
+      // Simulate stale pre-login closure where React `user` is still null after signInWithGoogle() resolved
+      const reactUser = null;
+      const authCurrentUser = { uid: 'uid-after-popup' };
+      const triggerLoginPopup = vi.fn();
+      const navigateTo = vi.fn();
+
+      const handleViewChangeSim = (newView: string) => {
+        if (newView === 'graph' && !(reactUser || authCurrentUser)) {
+          triggerLoginPopup();
+          return;
+        }
+        navigateTo(newView === 'graph' ? '/app' : '/crates');
+      };
+
+      handleViewChangeSim('graph');
+      expect(triggerLoginPopup).not.toHaveBeenCalled();
+      expect(navigateTo).toHaveBeenCalledWith('/app');
+    });
   });
 });

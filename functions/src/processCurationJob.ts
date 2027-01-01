@@ -119,6 +119,9 @@ import {
   isSceneCuratedOrCompleted,
   mergeCrossSceneLinks,
   normalizeCrossSceneLink,
+  canonicalizeProjectScenes,
+  canonicalizeCrossSceneLinks,
+  parseCrossSceneLinks,
 } from "./shared/multiSceneUtils";
 import { sanitizeSonicDna } from "./shared/gravity";
 import {
@@ -1298,6 +1301,220 @@ export function resolvePartialHopFailureProjectTitle(params: {
   }
   const nextTitle = generateProjectTitleFromScenes(completedScenes, detailsCache);
   return nextTitle && nextTitle !== 'Untitled Zcene' ? nextTitle : null;
+}
+
+/**
+ * Builds the complete surviving Firestore project update after a partial multi-scene
+ * hop failure (including Step 0 Direct Hit scenes that were hydrated in memory before
+ * an earlier hop failed). Drops the failed scene and any uncurated or orphaned Bridge
+ * Scenes, canonically re-indexes surviving scenes starting at `scene-1`, and persists
+ * graphData, compacted detailsCache, seedImageUrls, entity lists, activeSceneId, and
+ * recomputed auto-title so no empty zombie project is ever marked `completed`.
+ */
+export function buildPartialHopFailureSurvivingPayload(params: {
+  allScenes: ProjectScene[];
+  failedSceneId?: string | null;
+  detailsMap?: Map<string, any> | null;
+  liveDetailsCache?: Map<string, any> | Record<string, any> | string | null;
+  canvasLayout?: any[] | string | null;
+  existingCrossSceneLinks?: CrossSceneLink[] | string | null;
+  existingOverarchingRationale?: string | null;
+  currentName?: string | null;
+  fallbackArtistsStr?: string;
+}): {
+  canonicalScenes: ProjectScene[];
+  projectUpdate: Record<string, any>;
+} | null {
+  const {
+    allScenes,
+    failedSceneId,
+    detailsMap,
+    liveDetailsCache,
+    canvasLayout,
+    existingCrossSceneLinks,
+    existingOverarchingRationale,
+    currentName,
+    fallbackArtistsStr,
+  } = params;
+
+  if (!Array.isArray(allScenes) || allScenes.length === 0) {
+    return null;
+  }
+
+  const getSceneKey = (scene: ProjectScene, idx: number): string =>
+    String(scene?.sceneId || scene?.id || `scene-${idx + 1}`).trim();
+
+  const isBridge = (scene: ProjectScene): boolean =>
+    scene.isAutoBridge === true || isStructuralBridgeSceneOnBoard(scene, allScenes);
+
+  const hasPopulatedNodes = (scene: ProjectScene): boolean =>
+    Boolean(scene?.graphData && Array.isArray(scene.graphData.nodes) && scene.graphData.nodes.length > 0);
+
+  const survivingCoreSceneKeys = new Set<string>();
+  for (let idx = 0; idx < allScenes.length; idx++) {
+    const scene = allScenes[idx];
+    const sceneKey = getSceneKey(scene, idx);
+    if (failedSceneId && sceneKey === failedSceneId) continue;
+    if (!isSceneCuratedOrCompleted(scene)) continue;
+    if (isBridge(scene)) continue;
+    if (!hasPopulatedNodes(scene)) continue;
+    survivingCoreSceneKeys.add(sceneKey);
+  }
+
+  if (survivingCoreSceneKeys.size === 0) {
+    return null;
+  }
+
+  const survivingScenes: ProjectScene[] = [];
+  for (let idx = 0; idx < allScenes.length; idx++) {
+    const scene = allScenes[idx];
+    const sceneKey = getSceneKey(scene, idx);
+    if (failedSceneId && sceneKey === failedSceneId) continue;
+
+    if (survivingCoreSceneKeys.has(sceneKey)) {
+      survivingScenes.push(scene);
+      continue;
+    }
+
+    // Keep a completed Bridge Scene strictly when both immediate original neighbors survived.
+    if (isBridge(scene) && isSceneCuratedOrCompleted(scene)) {
+      const prevScene = idx > 0 ? allScenes[idx - 1] : null;
+      const nextScene = idx + 1 < allScenes.length ? allScenes[idx + 1] : null;
+      const prevKey = prevScene ? getSceneKey(prevScene, idx - 1) : '';
+      const nextKey = nextScene ? getSceneKey(nextScene, idx + 1) : '';
+      if (
+        prevKey &&
+        nextKey &&
+        survivingCoreSceneKeys.has(prevKey) &&
+        survivingCoreSceneKeys.has(nextKey)
+      ) {
+        survivingScenes.push(scene);
+      }
+    }
+  }
+
+  if (survivingScenes.length === 0) {
+    return null;
+  }
+
+  const { canonicalScenes, canonicalLayout } = canonicalizeProjectScenes(survivingScenes, canvasLayout);
+
+  const nextCrossSceneLinks: CrossSceneLink[] =
+    canonicalScenes.length >= 2
+      ? canonicalizeCrossSceneLinks(parseCrossSceneLinks(existingCrossSceneLinks), canonicalScenes)
+      : [];
+  const nextOverarchingRationale =
+    canonicalScenes.length >= 2 ? (existingOverarchingRationale || '') : '';
+
+  const projectGraphToPersist = buildCompositeCanvasGraph(
+    canonicalScenes,
+    nextCrossSceneLinks,
+    canonicalLayout
+  );
+
+  // Merge live project detailsCache first, then overlay in-memory Step 0 detailsMap so fresh peer profiles win.
+  const unifiedDetailsMap = new Map<string, any>();
+  const ingestIntoUnifiedMap = (source: any) => {
+    if (!source) return;
+    if (source instanceof Map) {
+      source.forEach((value, key) => {
+        if (typeof key === 'string' && key && value && typeof value === 'object') {
+          unifiedDetailsMap.set(key, value);
+        }
+      });
+      return;
+    }
+    let parsed: any = source;
+    if (typeof source === 'string') {
+      try {
+        parsed = JSON.parse(source);
+      } catch {
+        return;
+      }
+    }
+    if (Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0] && entry[1] && typeof entry[1] === 'object') {
+          unifiedDetailsMap.set(entry[0], entry[1]);
+        }
+      }
+    } else if (parsed && typeof parsed === 'object') {
+      for (const [key, value] of Object.entries(parsed)) {
+        if (key && value && typeof value === 'object') {
+          unifiedDetailsMap.set(key, value);
+        }
+      }
+    }
+  };
+
+  ingestIntoUnifiedMap(liveDetailsCache);
+  ingestIntoUnifiedMap(detailsMap);
+
+  const compactedCacheEntries = compactDetailsCacheToCanonical(
+    unifiedDetailsMap,
+    projectGraphToPersist.nodes
+  );
+
+  const nextSeedArtists = getAllProjectSeedArtistsString(canonicalScenes, fallbackArtistsStr || '');
+  const nextSeedArtistIds = getAllProjectSeedIds(canonicalScenes);
+  const {
+    artistEntityIds,
+    labelEntityIds,
+    hoistedActiveNodes,
+  } = derivePersistedProjectEntityLists(canonicalScenes, projectGraphToPersist, nextSeedArtists);
+
+  const extractedSeedImageUrls: (string | null)[] = [];
+  for (const seed of nextSeedArtistIds) {
+    const seedNorm = normalizeArtistId(seed);
+    const match = compactedCacheEntries.find((item: any) => {
+      const key = normalizeArtistId(item[0]);
+      return isEntitySeedMatch(seedNorm, key) || key === seedNorm || key.startsWith(seedNorm + '-') || seedNorm.startsWith(key + '-');
+    });
+    let url: string | null = null;
+    if (match && match[1]) {
+      const candidate = match[1].imageUrl || match[1].details?.imageUrl || null;
+      if (
+        candidate &&
+        candidate !== 'not-found' &&
+        typeof candidate === 'string' &&
+        candidate.trim().length > 0 &&
+        !isUnverifiedWikimediaUrl(candidate)
+      ) {
+        url = candidate.trim();
+      }
+    }
+    extractedSeedImageUrls.push(url);
+  }
+  const extractedSeedImageUrl = extractedSeedImageUrls.find((u) => Boolean(u)) || null;
+
+  const recomputedTitle = resolvePartialHopFailureProjectTitle({
+    currentName,
+    allScenes,
+    completedScenes: canonicalScenes,
+    detailsCache: compactedCacheEntries,
+  });
+
+  const projectUpdate: Record<string, any> = {
+    schemaVersion: 43,
+    scenes: JSON.stringify(canonicalScenes),
+    sceneCount: canonicalScenes.length,
+    activeSceneId: canonicalScenes[0]?.sceneId || 'scene-1',
+    graphData: JSON.stringify(projectGraphToPersist),
+    detailsCache: JSON.stringify(compactedCacheEntries),
+    overarchingRationale: nextOverarchingRationale,
+    crossSceneLinks: JSON.stringify(nextCrossSceneLinks),
+    ...(canonicalLayout.length > 0 ? { canvasLayout: JSON.stringify(canonicalLayout) } : {}),
+    seedArtists: nextSeedArtists,
+    seedArtistIds: nextSeedArtistIds,
+    artistIds: artistEntityIds,
+    labelIds: labelEntityIds,
+    activeNodes: hoistedActiveNodes,
+    seedImageUrls: extractedSeedImageUrls,
+    seedImageUrl: extractedSeedImageUrl,
+    ...(recomputedTitle ? { name: recomputedTitle } : {}),
+  };
+
+  return { canonicalScenes, projectUpdate };
 }
 
 /**
@@ -7477,28 +7694,37 @@ export const processCurationJob = onDocumentCreated({
           liveProjData?.name ??
           initialProjectDocData?.name ??
           jobData?.inputPayload?.projectName;
-        const liveDetailsCache =
-          liveProjData?.detailsCache ??
-          initialProjectDocData?.detailsCache ??
-          existingProjectDetailsMap;
-        const recomputedTitle = resolvePartialHopFailureProjectTitle({
-          currentName: liveName,
+        const survivingPayload = buildPartialHopFailureSurvivingPayload({
           allScenes: existingProjectScenes,
-          completedScenes,
-          detailsCache: liveDetailsCache,
+          failedSceneId: targetSceneId,
+          detailsMap: existingProjectDetailsMap,
+          liveDetailsCache: liveProjData?.detailsCache ?? initialProjectDocData?.detailsCache,
+          canvasLayout: liveProjData?.canvasLayout ?? existingProjectCanvasLayout,
+          existingCrossSceneLinks: liveProjData?.crossSceneLinks ?? initialProjectDocData?.crossSceneLinks,
+          existingOverarchingRationale: liveProjData?.overarchingRationale ?? initialProjectDocData?.overarchingRationale,
+          currentName: liveName,
+          fallbackArtistsStr: artistList.join('::'),
         });
-        await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
-          status: "completed",
-          activeJobId: null,
-          partialError: translatedError.userFriendlyMessage,
-          partialErrorRefundedTokens:
-            uncompletedScenesRefundCost === 0
-              ? 0
-              : refundOutcome.refundedTokens > 0
-                ? refundOutcome.refundedTokens
-                : null,
-          ...(recomputedTitle ? { name: recomputedTitle } : {}),
-        });
+        if (survivingPayload) {
+          await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
+            ...survivingPayload.projectUpdate,
+            status: "completed",
+            activeJobId: null,
+            partialError: translatedError.userFriendlyMessage,
+            partialErrorRefundedTokens:
+              uncompletedScenesRefundCost === 0
+                ? 0
+                : refundOutcome.refundedTokens > 0
+                  ? refundOutcome.refundedTokens
+                  : null,
+          });
+        } else {
+          await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
+            status: "failed",
+            errorMessage: translatedError.userFriendlyMessage,
+            activeJobId: null
+          });
+        }
       } else {
         await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
           status: "failed",

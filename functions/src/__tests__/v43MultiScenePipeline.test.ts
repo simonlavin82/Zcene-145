@@ -94,6 +94,7 @@ import {
   hoistPrimarySeedsFirst,
   findFailedPrimarySeedInBatch,
   resolvePartialHopFailureProjectTitle,
+  buildPartialHopFailureSurvivingPayload,
   stripTier3ArtworkCustomizationForTier1Write,
   normalizeDetailsForWrite,
 } from '../processCurationJob';
@@ -3019,6 +3020,228 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
           completedScenes: [scene1Completed],
         })
       ).toBeNull();
+    });
+
+    it('buildPartialHopFailureSurvivingPayload persists complete re-indexed Step 0 surviving scene payload and drops failed/orphaned bridges', () => {
+      const radioheadArt = 'https://is1-ssl.mzstatic.com/image/thumb/radiohead/600x600bb.jpg';
+      const peerArt = 'https://is1-ssl.mzstatic.com/image/thumb/thom-yorke/600x600bb.jpg';
+
+      const scene1Failed = {
+        ...createEmptyProjectScene(0, 'Angine de Poitrine'),
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        seedArtists: 'Angine de Poitrine',
+        seedIds: ['angine-de-poitrine-fr'],
+        status: 'unmapped' as const,
+        graphData: { nodes: [], links: [] },
+      };
+      const scene2OrphanBridge = {
+        ...createEmptyProjectScene(1, 'Angine de Poitrine::Radiohead'),
+        id: 'scene-2',
+        sceneId: 'scene-2',
+        seedArtists: 'Angine de Poitrine::Radiohead',
+        seedIds: ['angine-de-poitrine-fr', 'radiohead-gb'],
+        isAutoBridge: true,
+        status: 'unmapped' as const,
+        graphData: { nodes: [], links: [] },
+      };
+      const scene3DirectHit = {
+        ...createEmptyProjectScene(2, 'Radiohead'),
+        id: 'scene-3',
+        sceneId: 'scene-3',
+        seedArtists: 'Radiohead',
+        curatedSeedArtists: 'Radiohead',
+        seedIds: ['radiohead-gb'],
+        seedArtistIds: ['radiohead-gb'],
+        status: 'ready' as const,
+        pathway: 'direct_hit' as const,
+        graphData: {
+          nodes: [
+            { id: 'scene-3::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-3', label: 'Radiohead', type: 'artist' as const, group: 1 },
+            { id: 'scene-3::the-smile-gb', canonicalId: 'the-smile-gb', sceneId: 'scene-3', label: 'The Smile', type: 'artist' as const, group: 2 },
+          ],
+          links: [
+            { source: 'scene-3::radiohead-gb', target: 'scene-3::the-smile-gb', value: 0.9 },
+          ],
+        },
+      };
+
+      const step0DetailsMap = new Map<string, any>([
+        [
+          'radiohead-gb',
+          {
+            summary: 'British art rock band from Abingdon, Oxfordshire.',
+            imageUrl: radioheadArt,
+            details: { artist: 'Radiohead', genre: 'Alternative Rock', origin: 'Abingdon, United Kingdom', founded: '1985', notableArtists: [] },
+            discography: [{ albumName: 'OK Computer', releaseYear: '1997' }],
+          },
+        ],
+        [
+          'the-smile-gb',
+          {
+            summary: 'English rock band featuring Thom Yorke and Jonny Greenwood.',
+            imageUrl: peerArt,
+            details: { artist: 'The Smile', genre: 'Art Rock', origin: 'London, United Kingdom', founded: '2021', notableArtists: [] },
+            discography: [{ albumName: 'A Light for Attracting Attention', releaseYear: '2022' }],
+          },
+        ],
+      ]);
+
+      const res = buildPartialHopFailureSurvivingPayload({
+        allScenes: [scene1Failed, scene2OrphanBridge, scene3DirectHit],
+        failedSceneId: 'scene-1',
+        detailsMap: step0DetailsMap,
+        liveDetailsCache: [],
+        existingCrossSceneLinks: [
+          {
+            sourceNodeId: 'scene-1::angine-de-poitrine-fr',
+            targetNodeId: 'scene-3::radiohead-gb',
+            sourceSceneId: 'scene-1',
+            targetSceneId: 'scene-3',
+            sourceCanonicalId: 'angine-de-poitrine-fr',
+            targetCanonicalId: 'radiohead-gb',
+            rationale: 'Should be dropped',
+          } as any,
+        ],
+        existingOverarchingRationale: 'Old overarching zine',
+        currentName: 'Angine de Poitrine + Radiohead',
+        fallbackArtistsStr: 'Angine de Poitrine',
+      });
+
+      expect(res).not.toBeNull();
+      expect(res!.canonicalScenes).toHaveLength(1);
+      expect(res!.canonicalScenes[0].sceneId).toBe('scene-1');
+      expect(res!.canonicalScenes[0].sceneIndex).toBe(0);
+
+      const u = res!.projectUpdate;
+      expect(u.schemaVersion).toBe(43);
+      expect(u.sceneCount).toBe(1);
+      expect(u.activeSceneId).toBe('scene-1');
+      expect(u.name).toBe('Radiohead');
+      expect(u.seedArtists).toBe('Radiohead');
+      expect(u.seedArtistIds).toEqual(['radiohead-gb']);
+      expect(u.artistIds).toEqual(expect.arrayContaining(['radiohead-gb', 'the-smile-gb']));
+      expect(u.activeNodes[0]).toBe('radiohead-gb');
+      expect(u.seedImageUrls).toEqual([radioheadArt]);
+      expect(u.seedImageUrl).toBe(radioheadArt);
+      expect(u.overarchingRationale).toBe('');
+      expect(JSON.parse(u.crossSceneLinks)).toEqual([]);
+
+      const persistedGraph = JSON.parse(u.graphData);
+      expect(persistedGraph.nodes.length).toBe(2);
+      expect(persistedGraph.nodes.some((n: any) => n.id === 'scene-1::radiohead-gb')).toBe(true);
+      expect(persistedGraph.nodes.some((n: any) => n.id === 'scene-1::the-smile-gb')).toBe(true);
+
+      const persistedCache = JSON.parse(u.detailsCache);
+      const cacheKeys = persistedCache.map((e: any) => e[0]);
+      expect(cacheKeys).toEqual(expect.arrayContaining(['radiohead-gb', 'the-smile-gb']));
+
+      // Bespoke user title is preserved under Rule 16
+      const bespokeRes = buildPartialHopFailureSurvivingPayload({
+        allScenes: [scene1Failed, scene2OrphanBridge, scene3DirectHit],
+        failedSceneId: 'scene-1',
+        detailsMap: step0DetailsMap,
+        currentName: 'Late Night Crate Dig',
+      });
+      expect(bespokeRes?.projectUpdate.name).toBeUndefined();
+
+      // Returns null when no core scene survived
+      const noneRes = buildPartialHopFailureSurvivingPayload({
+        allScenes: [scene1Failed, scene2OrphanBridge],
+        failedSceneId: 'scene-1',
+        detailsMap: new Map(),
+      });
+      expect(noneRes).toBeNull();
+    });
+
+    it('buildPartialHopFailureSurvivingPayload preserves crossSceneLinks, overarchingRationale, and bookend seedImageUrls when 2 core scenes survive', () => {
+      const radioheadArt = 'https://is1-ssl.mzstatic.com/image/thumb/radiohead/600x600bb.jpg';
+      const blurArt = 'https://is1-ssl.mzstatic.com/image/thumb/blur/600x600bb.jpg';
+
+      const scene1Surviving = {
+        ...createEmptyProjectScene(0, 'Radiohead'),
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        seedArtists: 'Radiohead',
+        curatedSeedArtists: 'Radiohead',
+        seedIds: ['radiohead-gb'],
+        status: 'ready' as const,
+        graphData: {
+          nodes: [
+            { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', label: 'Radiohead', type: 'artist' as const, group: 1 },
+            { id: 'scene-1::portishead-gb', canonicalId: 'portishead-gb', sceneId: 'scene-1', label: 'Portishead', type: 'artist' as const, group: 2 },
+          ],
+          links: [{ source: 'scene-1::radiohead-gb', target: 'scene-1::portishead-gb', value: 0.7 }],
+        },
+      };
+      const scene2Failed = {
+        ...createEmptyProjectScene(1, 'Angine de Poitrine'),
+        id: 'scene-2',
+        sceneId: 'scene-2',
+        seedArtists: 'Angine de Poitrine',
+        seedIds: ['angine-de-poitrine-fr'],
+        status: 'failed' as const,
+        graphData: { nodes: [], links: [] },
+      };
+      const scene3Surviving = {
+        ...createEmptyProjectScene(2, 'Blur'),
+        id: 'scene-3',
+        sceneId: 'scene-3',
+        seedArtists: 'Blur',
+        curatedSeedArtists: 'Blur',
+        seedIds: ['blur-gb'],
+        status: 'ready' as const,
+        graphData: {
+          nodes: [
+            { id: 'scene-3::blur-gb', canonicalId: 'blur-gb', sceneId: 'scene-3', label: 'Blur', type: 'artist' as const, group: 1 },
+            { id: 'scene-3::pulp-gb', canonicalId: 'pulp-gb', sceneId: 'scene-3', label: 'Pulp', type: 'artist' as const, group: 2 },
+          ],
+          links: [{ source: 'scene-3::blur-gb', target: 'scene-3::pulp-gb', value: 0.8 }],
+        },
+      };
+
+      const detailsMap = new Map<string, any>([
+        ['radiohead-gb', { summary: 'Art rock', imageUrl: radioheadArt, details: { artist: 'Radiohead', genre: 'Alt Rock', origin: 'United Kingdom', founded: '1985', notableArtists: [] } }],
+        ['portishead-gb', { summary: 'Trip hop', imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/portishead/600x600bb.jpg', details: { artist: 'Portishead', genre: 'Trip Hop', origin: 'United Kingdom', founded: '1991', notableArtists: [] } }],
+        ['blur-gb', { summary: 'Britpop', imageUrl: blurArt, details: { artist: 'Blur', genre: 'Britpop', origin: 'United Kingdom', founded: '1988', notableArtists: [] } }],
+        ['pulp-gb', { summary: 'Britpop', imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/pulp/600x600bb.jpg', details: { artist: 'Pulp', genre: 'Britpop', origin: 'United Kingdom', founded: '1978', notableArtists: [] } }],
+      ]);
+
+      const res = buildPartialHopFailureSurvivingPayload({
+        allScenes: [scene1Surviving, scene2Failed, scene3Surviving],
+        failedSceneId: 'scene-2',
+        detailsMap,
+        existingCrossSceneLinks: [
+          {
+            sourceNodeId: 'scene-1::radiohead-gb',
+            targetNodeId: 'scene-3::blur-gb',
+            sourceSceneId: 'scene-1',
+            targetSceneId: 'scene-3',
+            sourceCanonicalId: 'radiohead-gb',
+            targetCanonicalId: 'blur-gb',
+            bridgeType: 'sonic_lineage',
+            forwardContext: '90s UK alt contemporaries',
+            inverseContext: '90s UK alt contemporaries',
+          } as any,
+        ],
+        existingOverarchingRationale: '90s UK scene overview',
+        currentName: 'Radiohead + Angine de Poitrine + Blur',
+      });
+
+      expect(res).not.toBeNull();
+      expect(res!.canonicalScenes.map((s) => s.sceneId)).toEqual(['scene-1', 'scene-2']);
+      const u = res!.projectUpdate;
+      expect(u.sceneCount).toBe(2);
+      expect(u.activeSceneId).toBe('scene-1');
+      expect(u.name).toBe('Radiohead + Blur');
+      expect(u.seedArtistIds).toEqual(['radiohead-gb', 'blur-gb']);
+      expect(u.seedImageUrls).toEqual([radioheadArt, blurArt]);
+      expect(u.seedImageUrl).toBe(radioheadArt);
+      expect(u.overarchingRationale).toBe('90s UK scene overview');
+      const remappedLinks = JSON.parse(u.crossSceneLinks);
+      expect(remappedLinks).toHaveLength(1);
+      expect(remappedLinks[0].sourceSceneId).toBe('scene-1');
+      expect(remappedLinks[0].targetSceneId).toBe('scene-2');
     });
   });
 });
