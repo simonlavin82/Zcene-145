@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { User } from 'firebase/auth';
 import { TokenIcon } from './Icons';
-import { Button } from './ui/Primitives';
+import { Button, SurfaceBorderTokens } from './ui/Primitives';
 
 export const OPEN_ACCOUNT_MODAL_EVENT = 'zcene:open-account-modal';
 
@@ -175,10 +175,10 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           }
           setIsOpen(!isOpen);
         }}
-        className={`group relative w-9 h-9 flex flex-shrink-0 items-center justify-center rounded-full border text-xs font-medium tracking-tight transition-[color,background-color,border-color,transform] active:scale-95 cursor-pointer pointer-events-auto select-none before:absolute before:inset-[-4px] before:content-[''] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
+        className={`group relative w-9 h-9 flex flex-shrink-0 items-center justify-center rounded-full text-xs font-medium tracking-tight transition-[color,background-color,border-color,transform] active:scale-95 cursor-pointer pointer-events-auto select-none before:absolute before:inset-[-4px] before:content-[''] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
           isOpen
-            ? 'bg-zinc-800 border-zinc-500 text-white'
-            : 'bg-zinc-900 border-zinc-700/80 text-zinc-100 hover:bg-zinc-800 hover:border-zinc-500 hover:text-white'
+            ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+            : `${SurfaceBorderTokens.interactiveChrome} text-zinc-100 hover:text-white`
         }`}
         aria-label={triggerAriaLabel}
         aria-haspopup="menu"
@@ -256,7 +256,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 </button>
               </div>
 
-              <div className="border-t border-zinc-800/80 my-1" />
+              <div className={`${SurfaceBorderTokens.menuDivider} my-1`} />
 
               {/* Group 2: Account & Resources */}
               <div className="p-0.5 space-y-0.5">
@@ -339,7 +339,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 )}
               </div>
 
-              <div className="border-t border-zinc-800/80 my-1" />
+              <div className={`${SurfaceBorderTokens.menuDivider} my-1`} />
 
               {/* Group 3: Session */}
               <div className="p-0.5 space-y-0.5">

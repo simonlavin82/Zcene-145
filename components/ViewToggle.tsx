@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
+import { SurfaceBorderTokens } from './ui/Primitives';
 
 type FocusMode = 'organic' | 'cluster';
 
@@ -36,7 +37,7 @@ const ViewToggle = <T extends string>({
   const isFirst = value === options[0].id;
   
   return (
-    <div className={`flex items-center bg-zinc-950 border border-zinc-700/80 rounded-xl overflow-hidden relative w-[70px] h-9 shrink-0 ${className}`}>
+    <div className={`flex items-center ${SurfaceBorderTokens.recessedWell} rounded-xl overflow-hidden relative w-[70px] h-9 shrink-0 ${className}`}>
       {/* Square Sliding Active Badge */}
       <motion.div
         className="absolute top-0 left-0 w-1/2 h-full bg-zinc-800"

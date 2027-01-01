@@ -69,7 +69,8 @@ describe('/crates two-band header consolidation, sort dropdown & Zcene terminolo
     expect(tools.querySelector('[data-hairline="true"]')).toBeNull();
 
     const tokenBtn = within(headerEl).getByTestId('header-token-pill');
-    expect(tokenBtn.className).toContain('border-zinc-700/50');
+    expect(tokenBtn.className).toContain('border-zinc-700');
+    expect(tokenBtn.className).not.toContain('border-zinc-700/50');
     expect(tokenBtn.className).not.toContain('border-primary/40');
     expect(tokenBtn.className).not.toContain('hover:border-primary');
     const tokenSvg = tokenBtn.querySelector('svg[data-icon="zcene-token"]');

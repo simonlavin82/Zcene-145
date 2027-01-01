@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import * as d3 from 'd3';
 import { motion } from 'motion/react';
+import { SurfaceBorderTokens } from './ui/surfaceTokens';
 
 export const ZceneLogo: React.FC<{ className?: string }> = ({ className }) => (
   <svg className={className} width="255" height="90" viewBox="0 0 255 90" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -209,7 +210,7 @@ export const SortControls: React.FC<SortControlsProps> = ({ sortConfig, onSortCh
   const activeIndex = sortButtons.findIndex(btn => btn.key === sortConfig.key);
 
   return (
-    <div className="flex items-center bg-zinc-950 border border-zinc-700/80 rounded-xl relative w-[104px] h-9 shrink-0 overflow-hidden">
+    <div className={`flex items-center ${SurfaceBorderTokens.recessedWell} rounded-xl relative w-[104px] h-9 shrink-0 overflow-hidden`}>
         {/* Square Sliding Active Badge */}
         <motion.div
             className="absolute top-0 left-0 w-1/3 h-full bg-zinc-800"

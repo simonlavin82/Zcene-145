@@ -8,6 +8,7 @@ import { collection, getDocs, doc, getDoc, setDoc, serverTimestamp, query, order
 import { motion } from 'motion/react';
 import { InfoTooltip } from './ui/InfoTooltip';
 import { AdminViewToggle } from './ui/AdminViewToggle';
+import { SurfaceBorderTokens } from './ui/Primitives';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
@@ -4327,7 +4328,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     role="tablist"
                                     aria-label="Discovery Ledger sections"
                                     data-testid="ledger-section-tabs"
-                                    className={`flex-1 sm:flex-none sm:w-auto grid grid-cols-2 sm:inline-grid items-center bg-zinc-950 border border-zinc-700/80 p-0.5 h-9 select-none ${RADIUS_TOKENS.toggle}`}
+                                    className={`flex-1 sm:flex-none sm:w-auto grid grid-cols-2 sm:inline-grid items-center ${SurfaceBorderTokens.recessedWell} p-0.5 h-9 select-none ${RADIUS_TOKENS.toggle}`}
                                 >
                                     <button
                                         type="button"

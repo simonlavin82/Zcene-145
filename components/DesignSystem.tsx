@@ -50,6 +50,7 @@ import {
   type PersonalNoteComposerProps,
   type PersonalNoteComposerHandle,
   LayoutSizes,
+  SurfaceBorderTokens,
   CanvasControlBaseStyles,
   CanvasControlStyles,
   CanvasControlActiveStyles,
@@ -121,6 +122,7 @@ export {
   type ZineSceneOption,
   type ZineOverlapOption,
   LayoutSizes,
+  SurfaceBorderTokens,
   CanvasControlBaseStyles,
   CanvasControlStyles,
   CanvasControlActiveStyles,
@@ -1705,7 +1707,65 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-1.5">
                                         <p className="text-zinc-200 font-semibold">Calm Neutral Containers</p>
-                                        <p><strong>ROOTS</strong> scene cards never wear full-card <code className="text-zinc-300 font-mono">border-primary</code> outlines in either creation or post-curation modes. Crates <code className="text-zinc-300 font-mono">&lt;DashboardProjectCard /&gt;</code>, idle <code className="text-zinc-300 font-mono">&lt;CreateProjectCard /&gt;</code> tiles, and the header Token Balance button (<code className="text-zinc-300 font-mono">bg-zinc-900 border-zinc-700/50</code> matching <code className="text-zinc-300 font-mono">My Stack</code> and <code className="text-zinc-300 font-mono">Markers</code>) likewise stay calm neutral, reserving yellow strictly for <code className="text-primary font-mono">&lt;ZceneTokenIcon /&gt;</code> inside, keyboard <code className="text-primary font-mono">focus-visible</code> indicators, and active curation lock status.</p>
+                                        <p><strong>ROOTS</strong> scene cards never wear full-card <code className="text-zinc-300 font-mono">border-primary</code> outlines in either creation or post-curation modes. Crates <code className="text-zinc-300 font-mono">&lt;DashboardProjectCard /&gt;</code>, idle <code className="text-zinc-300 font-mono">&lt;CreateProjectCard /&gt;</code> tiles, and the header Token Balance button (<code className="text-zinc-300 font-mono">bg-zinc-900 border-zinc-700</code> matching <code className="text-zinc-300 font-mono">My Stack</code> and <code className="text-zinc-300 font-mono">Markers</code> via <code className="text-zinc-300 font-mono">SurfaceBorderTokens.interactiveChrome</code>) likewise stay calm neutral, reserving yellow strictly for <code className="text-primary font-mono">&lt;ZceneTokenIcon /&gt;</code> inside, keyboard <code className="text-primary font-mono">focus-visible</code> indicators, and active curation lock status.</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div
+                                data-testid="design-system-surface-border-contract"
+                                className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 space-y-5 print-preserve-surface zcene-print-keep"
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-sm font-semibold text-white uppercase tracking-widest">3-Tier Surface &amp; Border Contract</h3>
+                                    <code className="text-[11px] font-mono text-primary bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">SurfaceBorderTokens</code>
+                                </div>
+                                <p className="text-xs text-zinc-400 leading-relaxed max-w-3xl">
+                                    Single source of truth exported from <code className="text-zinc-300 font-mono">components/ui/surfaceTokens.ts</code> and re-exported by <code className="text-zinc-300 font-mono">Primitives.tsx</code> and <code className="text-zinc-300 font-mono">DesignSystem.tsx</code>. Opaque borders stop background grain bleed over textured shells.
+                                </p>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800 space-y-3">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Tier 1: Interactive Chrome</p>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className={`h-9 inline-flex items-center justify-center rounded-xl text-zinc-200 px-2.5 gap-1.5 text-xs font-mono font-semibold ${SurfaceBorderTokens.interactiveChrome}`}>
+                                                <ZceneTokenIcon className="w-[18px] h-[18px] text-primary shrink-0" />
+                                                149
+                                            </span>
+                                            <span className={`h-9 inline-flex items-center justify-center rounded-xl text-zinc-400 pl-2.5 pr-3.5 gap-2 text-xs font-medium ${SurfaceBorderTokens.interactiveChrome}`}>
+                                                <StackIcon className="!text-[18px]" />
+                                                My Stack
+                                            </span>
+                                            <span className={`w-9 h-9 inline-flex items-center justify-center rounded-full text-xs font-medium text-zinc-100 ${SurfaceBorderTokens.interactiveChrome}`}>
+                                                SL
+                                            </span>
+                                        </div>
+                                        <p className="text-[11px] font-mono text-zinc-500 break-words">bg-zinc-900 border-zinc-700 hover:bg-zinc-800 hover:border-zinc-600</p>
+                                    </div>
+                                    <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800 space-y-3">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Tier 2: Recessed Input &amp; Well</p>
+                                        <div className="flex items-center gap-2">
+                                            <span className={`h-9 flex-1 min-w-0 inline-flex items-center rounded-xl px-3 text-xs text-zinc-500 ${SurfaceBorderTokens.recessedInput}`}>
+                                                Search Zcenes...
+                                            </span>
+                                            <span className={`h-9 w-[54px] shrink-0 inline-flex items-center justify-center rounded-xl p-0.5 ${SurfaceBorderTokens.recessedWell}`}>
+                                                <span className="h-full w-1/2 rounded-[9px] bg-zinc-800" />
+                                                <span className="h-full w-1/2" />
+                                            </span>
+                                        </div>
+                                        <p className="text-[11px] font-mono text-zinc-500 break-words">bg-zinc-950 border-zinc-700 (inputs add focus:ring-primary)</p>
+                                    </div>
+                                    <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800 space-y-3">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Tier 3: Dividers &amp; Hairlines</p>
+                                        <div className="space-y-3 py-1">
+                                            <div className={`border-t ${SurfaceBorderTokens.structuralDivider} pt-2 text-[11px] font-mono text-zinc-400`}>
+                                                Structural &amp; Menu Divider
+                                            </div>
+                                            <HairlineRow
+                                                className="text-[11px] font-mono text-zinc-400"
+                                                items={[<span key="a">SCENE</span>, <span key="b">ZINE</span>, <span key="c">ZCENE</span>]}
+                                            />
+                                        </div>
+                                        <p className="text-[11px] font-mono text-zinc-500 break-words">border-zinc-800 structural | border-zinc-700/80 inline hairline</p>
                                     </div>
                                 </div>
                             </div>
@@ -3858,19 +3918,19 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-2">
                                         <p className="text-sm text-primary font-semibold">Neutral Header Token Balance Button (&lt;ZceneTokenIcon /&gt;)</p>
                                         <p className="text-xs text-zinc-400 leading-relaxed">
-                                            Wallet balance buttons inside navigation headers use the exact same calm neutral <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">h-9 rounded-xl bg-zinc-900 border border-zinc-700/50</code> chrome as <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">My Stack</code> and <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">Markers</code>, reserving Brand Yellow strictly for the bespoke <code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">&lt;ZceneTokenIcon /&gt;</code> inside so 3 to 4 digit balances (<code className="text-xs text-zinc-300 font-mono">149</code> to <code className="text-xs text-zinc-300 font-mono">9999</code>) lock cleanly onto one line.
+                                            Wallet balance buttons inside navigation headers consume <code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.interactiveChrome</code> (<code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">h-9 rounded-xl bg-zinc-900 border border-zinc-700</code>), matching <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">My Stack</code> and <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">Markers</code> 1:1 while reserving Brand Yellow strictly for the bespoke <code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">&lt;ZceneTokenIcon /&gt;</code> inside so 3 to 4 digit balances (<code className="text-xs text-zinc-300 font-mono">149</code> to <code className="text-xs text-zinc-300 font-mono">9999</code>) lock cleanly onto one line.
                                         </p>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2 p-4 bg-zinc-900/60 border border-zinc-800 rounded-xl print-preserve-surface zcene-print-keep">
-                                        <span className="h-9 inline-flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 shadow-lg border border-zinc-700/50 px-2.5 gap-1.5 leading-none">
+                                        <span className={`h-9 inline-flex items-center justify-center rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-200 shadow-lg px-2.5 gap-1.5 leading-none`}>
                                             <ZceneTokenIcon className="w-[18px] h-[18px] text-primary shrink-0" />
                                             <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">149</span>
                                         </span>
-                                        <span className="h-9 inline-flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 shadow-lg border border-zinc-700/50 pl-2.5 pr-3.5 gap-2 leading-none">
+                                        <span className={`h-9 inline-flex items-center justify-center rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-400 shadow-lg pl-2.5 pr-3.5 gap-2 leading-none`}>
                                             <StackIcon className="!text-[18px]" />
                                             <span className="text-xs font-medium">My Stack</span>
                                         </span>
-                                        <span className="h-9 inline-flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 shadow-lg border border-zinc-700/50 pl-2.5 pr-3.5 gap-2 leading-none">
+                                        <span className={`h-9 inline-flex items-center justify-center rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-400 shadow-lg pl-2.5 pr-3.5 gap-2 leading-none`}>
                                             <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
                                             <span className="text-xs font-medium">Markers</span>
                                         </span>

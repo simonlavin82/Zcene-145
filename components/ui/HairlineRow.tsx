@@ -1,4 +1,5 @@
 import React from 'react';
+import { SurfaceBorderTokens } from './surfaceTokens';
 
 export interface HairlineDividerProps {
   className?: string;
@@ -9,7 +10,7 @@ export interface HairlineDividerProps {
  * background fill) so `print-color-adjust: economy` preserves it in PDF output.
  */
 export const HairlineDivider: React.FC<HairlineDividerProps> = ({
-  className = 'border-zinc-700/80',
+  className = SurfaceBorderTokens.inlineHairline,
 }) => (
   <span
     aria-hidden="true"
@@ -37,7 +38,7 @@ export interface HairlineRowProps {
 export const HairlineRow: React.FC<HairlineRowProps> = ({
   items,
   wrap = false,
-  dividerClassName = 'border-zinc-700/80',
+  dividerClassName = SurfaceBorderTokens.inlineHairline,
   gapClassName = 'gap-2',
   className = '',
   'data-testid': testId,

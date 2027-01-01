@@ -1,6 +1,6 @@
 import React from 'react';
 import { ZceneLogo, StackIcon, TokenIcon } from './Icons';
-import { LayoutSizes, BackButton, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
+import { LayoutSizes, BackButton, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles, SurfaceBorderTokens } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
@@ -280,7 +280,7 @@ const Header: React.FC<HeaderProps> = ({
   }, [projectName]);
   return (
     <>
-      <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-opacity duration-200 print:hidden ${LayoutSizes.topHeader} ${isSmallScreen && !isMagazineViewOpen ? 'border-b border-zinc-700/50' : ''} ${LayoutSizes.shellRailX} ${isMagazineViewOpen ? 'hidden md:flex opacity-0 pointer-events-none' : 'opacity-100'}`}>
+      <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-opacity duration-200 print:hidden ${LayoutSizes.topHeader} ${isSmallScreen && !isMagazineViewOpen ? `border-b ${SurfaceBorderTokens.structuralDivider}` : ''} ${LayoutSizes.shellRailX} ${isMagazineViewOpen ? 'hidden md:flex opacity-0 pointer-events-none' : 'opacity-100'}`}>
         <div className="flex items-center w-full h-full">
             <div
               className={`flex items-center flex-grow min-w-0 transition-all ${isDashboard ? 'gap-2' : 'gap-0.5 md:gap-2'} ${maskHeaderForSearch ? 'opacity-0 pointer-events-none' : ''}`}
@@ -362,7 +362,7 @@ const Header: React.FC<HeaderProps> = ({
                 type="button"
                 data-testid="header-token-pill"
                 onClick={triggerTopUpModal}
-                className="relative h-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-800 text-zinc-200 hover:text-white transition-colors leading-none shadow-lg border border-zinc-700/50 px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer before:absolute before:inset-[-4px] before:content-['']"
+                className={`relative h-9 flex flex-shrink-0 items-center justify-center rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-200 hover:text-white transition-colors leading-none shadow-lg px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer before:absolute before:inset-[-4px] before:content-['']`}
                 title="Top Up Tokens"
                 aria-label={`Token balance: ${tokenBalance} tokens. Click to top up.`}
               >
@@ -375,7 +375,7 @@ const Header: React.FC<HeaderProps> = ({
               <>
                 <button 
                     onClick={onOpenStack}
-                    className={`h-9 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2.5 pr-3.5 gap-2`} 
+                    className={`h-9 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white active:text-white transition-colors leading-none shadow-lg relative pl-2.5 pr-3.5 gap-2`} 
                     title="My Stack"
                 >
                     <StackIcon className="!text-[18px]" />
@@ -384,7 +384,7 @@ const Header: React.FC<HeaderProps> = ({
 
                 <button 
                     onClick={() => setIsTasteDialogOpen(true)}
-                    className={`h-9 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2.5 pr-3.5 gap-2`} 
+                    className={`h-9 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white active:text-white transition-colors leading-none shadow-lg relative pl-2.5 pr-3.5 gap-2`} 
                     title="Markers"
                 >
                     <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
@@ -397,7 +397,7 @@ const Header: React.FC<HeaderProps> = ({
               <button 
                   onClick={onShare} 
                   disabled={isSharing}
-                  className={`h-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative disabled:opacity-50 disabled:cursor-not-allowed pl-2.5 pr-3.5 gap-2`} 
+                  className={`h-9 flex flex-shrink-0 items-center justify-center rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white active:text-white transition-colors leading-none shadow-lg relative disabled:opacity-50 disabled:cursor-not-allowed pl-2.5 pr-3.5 gap-2`} 
                   title="Share Zcene"
               >
                   <span className="material-symbols-outlined !text-[18px]">{isCopied ? 'check' : 'share'}</span>
@@ -471,7 +471,7 @@ const Header: React.FC<HeaderProps> = ({
                                 </button>
                                 {isDashboard && dashboardViewMode && onToggleDashboardViewMode && (
                                   <>
-                                    <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                    <div className={`${SurfaceBorderTokens.menuDivider} my-1.5 w-full`} />
                                     <button
                                       type="button"
                                       role="menuitem"
@@ -491,7 +491,7 @@ const Header: React.FC<HeaderProps> = ({
                                 )}
                                 {onShare && (
                                   <>
-                                    <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                    <div className={`${SurfaceBorderTokens.menuDivider} my-1.5 w-full`} />
                                     <button
                                       type="button"
                                       role="menuitem"
@@ -525,7 +525,7 @@ const Header: React.FC<HeaderProps> = ({
                                       <span className="material-symbols-outlined !text-[18px] text-zinc-500">share</span>
                                       Share
                                     </button>
-                                    <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                    <div className={`${SurfaceBorderTokens.menuDivider} my-1.5 w-full`} />
                                   </>
                                 )}
                                 <button

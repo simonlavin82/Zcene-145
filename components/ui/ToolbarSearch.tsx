@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { INPUT_LIMITS } from '../../shared/inputLimits';
+import { SurfaceBorderTokens } from './surfaceTokens';
 
 export interface ToolbarSearchProps {
   value: string;
@@ -79,7 +80,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
   const hasActiveQuery = value.trim().length > 0;
   const resolvedAriaLabel = ariaLabel || placeholder;
 
-  const baseInputClassName = `w-full ${heightClass} appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all py-1.5 pl-10 text-sm`;
+  const baseInputClassName = `w-full ${heightClass} appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} text-white placeholder:text-zinc-500 transition-all py-1.5 pl-10 text-sm`;
   const desktopInputClassName = `${baseInputClassName} ${value ? 'pr-10' : 'pr-3'}`;
   const mobileInputClassName = `${baseInputClassName} pr-10`;
 
@@ -148,7 +149,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
         className={`relative flex flex-shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 cursor-pointer ${triggerSizeClass} before:absolute before:inset-[-4px] before:content-[''] ${
           hasActiveQuery
             ? 'border-primary/70 text-primary bg-primary/10 hover:bg-primary/15'
-            : 'border-zinc-700 text-zinc-400 bg-zinc-900 hover:text-white hover:border-zinc-600 hover:bg-zinc-800'
+            : `${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white`
         }`}
         title={placeholder}
         aria-label={resolvedAriaLabel}

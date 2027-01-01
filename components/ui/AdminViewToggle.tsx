@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { RADIUS_TOKENS } from '../../types';
+import { SurfaceBorderTokens } from './Primitives';
 
 interface AdminViewToggleProps {
     value: boolean;
@@ -10,7 +11,7 @@ interface AdminViewToggleProps {
 export const AdminViewToggle = ({ value, onChange }: AdminViewToggleProps) => {
     const isFirst = !value; // Admin View active (simulateNormalUser = false)
     return (
-        <div className={`flex items-center bg-zinc-950 border border-zinc-700/80 overflow-hidden relative w-[176px] h-9 select-none ${RADIUS_TOKENS.toggle}`}>
+        <div className={`flex items-center ${SurfaceBorderTokens.recessedWell} overflow-hidden relative w-[176px] h-9 select-none ${RADIUS_TOKENS.toggle}`}>
             {/* Sliding Active Badge */}
             <motion.div
                 className="absolute top-0 left-0 w-1/2 h-full bg-zinc-800"

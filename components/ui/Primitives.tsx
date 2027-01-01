@@ -1,6 +1,9 @@
 import React from 'react';
 import { View } from '../../types';
 import { Check, ArrowLeft } from 'lucide-react';
+import { SurfaceBorderTokens } from './surfaceTokens';
+
+export { SurfaceBorderTokens } from './surfaceTokens';
 
 export { ToolbarSearch } from './ToolbarSearch';
 export type { ToolbarSearchProps } from './ToolbarSearch';
@@ -112,7 +115,7 @@ export const LegendPillTokens = {
   entityPillDimmed: 'bg-zinc-900/40 border-zinc-800/70 text-zinc-400 opacity-40 hover:opacity-60',
   drawerToggleBase: 'relative w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer shrink-0',
   drawerToggleExpanded: 'bg-zinc-800 border-zinc-600 text-white',
-  drawerToggleIdle: 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
+  drawerToggleIdle: `${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white`,
   compactDrawer: `w-[304px] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-2 shadow-2xl rounded-[20px]`,
   compactEntityGrid: 'grid grid-cols-2 gap-2',
   compactEntityItemBase: 'h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all cursor-pointer',
@@ -261,7 +264,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         data-1p-ignore="true"
         data-lpignore="true"
         ref={ref}
-        className={`w-full appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none ${size.base} px-4 ${className}`}
+        className={`w-full appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} text-white placeholder:text-zinc-500 ${size.base} px-4 ${className}`}
         {...props}
       />
     );
@@ -347,7 +350,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
       primary: 'bg-white text-brand-black hover:opacity-90',
       accent: 'border border-primary/70 text-primary bg-primary/10 hover:bg-primary/20 hover:border-primary',
-      secondary: 'border border-zinc-700 text-zinc-400 bg-zinc-900 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
+      secondary: `${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white`,
       outline: 'border border-white bg-transparent text-white hover:bg-white/10',
       ghost: 'bg-transparent hover:bg-zinc-800/50 text-zinc-400 hover:text-white',
       destructive: 'bg-red-500 hover:bg-red-600 text-white',
@@ -647,7 +650,7 @@ export const Select: React.FC<SelectProps> = ({ variant = 'md', className = '', 
   return (
     <div className="relative">
       <select
-        className={`w-full appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 focus:ring-1 focus:ring-primary focus:outline-none cursor-pointer ${size.select} ${className}`}
+        className={`w-full appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} text-zinc-300 cursor-pointer ${size.select} ${className}`}
         {...props}
       >
         {children}
