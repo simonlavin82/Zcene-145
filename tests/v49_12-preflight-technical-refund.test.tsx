@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import { ConsolidatedValidationModal, PreFlightSeed } from '../components/SharedModals';
-import { recomputePreFlightDraftAfterSeedRemoval } from '../utils/sceneUiUtils';
+import { recomputePreFlightDraftAfterSeedRemoval, resolvePostRemovalRoutingState } from '../utils/sceneUiUtils';
 import { createEmptyProjectScene, normalizeProjectScene } from '../shared/multiSceneUtils';
 import { ProjectScene } from '../types';
 
@@ -546,6 +546,276 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
         expect(dialogsSection).toContain(tab);
       }
       expect(dialogsSection).not.toContain('\u2014');
+    });
+  });
+
+  describe('5. Phase 1B: Remove Recovery Idempotency, Direct Hit Routing & ETA Recomputation', () => {
+    it('keeps surviving seeds intact across double-remap and preserves Escape Hatch edits on surviving scenes', () => {
+      const allTargetScenes = [
+        makeDraftScene(0, ['Angine de Poitrine']),
+        makeDraftScene(1, ['Angine de Poitrine', 'Radiohead'], { customName: 'Bridge Scene' }),
+        makeDraftScene(2, ['Radiohead']),
+      ];
+      const initialSeeds: PreFlightSeed[] = [
+        {
+          id: 'angine-de-poitrine',
+          query: 'Angine de Poitrine',
+          sceneId: 'scene-1',
+          sceneLabel: 'Scene 1',
+          predictedOrigin: '',
+          isKnownCacheHit: false,
+          verificationError: "Couldn't verify \"Angine de Poitrine\".",
+        },
+        {
+          id: 'angine-de-poitrine',
+          query: 'Angine de Poitrine',
+          sceneId: 'scene-2',
+          sceneLabel: 'Scene 2 • Bridge Scene',
+          predictedOrigin: '',
+          isKnownCacheHit: false,
+          verificationError: "Couldn't verify \"Angine de Poitrine\".",
+        },
+        {
+          id: 'radiohead',
+          query: 'Radiohead',
+          sceneId: 'scene-2',
+          sceneLabel: 'Scene 2 • Bridge Scene',
+          predictedOrigin: 'Abingdon, United Kingdom',
+          genre: 'Alternative Rock',
+          isKnownCacheHit: true,
+          isTopologyHit: true,
+          candidateId: 'radiohead-gb',
+        },
+        {
+          id: 'radiohead',
+          query: 'Radiohead',
+          sceneId: 'scene-3',
+          sceneLabel: 'Scene 3',
+          predictedOrigin: 'Oxfordshire, United Kingdom',
+          genre: 'Art Rock',
+          isKnownCacheHit: true,
+          isTopologyHit: true,
+          isCorrected: true,
+          correctedQuery: 'Radiohead',
+          candidateId: 'radiohead-gb',
+        },
+      ];
+
+      // Pass 1 (inside ConsolidatedValidationModal)
+      const pass1 = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes,
+        uncuratedSceneIds: ['scene-1', 'scene-2', 'scene-3'],
+        removedSeedKeys: ['angine-de-poitrine'],
+        autoManagedBridgeIds: ['scene-2'],
+        preFlightSeeds: initialSeeds,
+      });
+      expect(pass1.survivingSeeds).toHaveLength(1);
+      expect(pass1.survivingSeeds[0].sceneId).toBe('scene-1');
+      expect(pass1.survivingSeeds[0].originalSceneId).toBe('scene-3');
+      expect(pass1.survivingSeeds[0].predictedOrigin).toBe('Oxfordshire, United Kingdom');
+      expect(pass1.survivingSeeds[0].isTopologyHit).toBe(true);
+
+      // Pass 2 (inside App.tsx using already-remapped seeds against original un-pruned scenes)
+      const pass2 = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes,
+        uncuratedSceneIds: ['scene-1', 'scene-2', 'scene-3'],
+        removedSeedKeys: ['angine-de-poitrine'],
+        autoManagedBridgeIds: ['scene-2'],
+        preFlightSeeds: pass1.survivingSeeds,
+      });
+      expect(pass2.survivingSeeds).toHaveLength(1);
+      expect(pass2.survivingSeeds[0].id).toBe('radiohead');
+      expect(pass2.survivingSeeds[0].sceneId).toBe('scene-1');
+      expect(pass2.survivingSeeds[0].originalSceneId).toBe('scene-3');
+      expect(pass2.survivingSeeds[0].candidateId).toBe('radiohead-gb');
+      expect(pass2.survivingSeeds[0].predictedOrigin).toBe('Oxfordshire, United Kingdom');
+      expect(pass2.survivingSeeds[0].correctedQuery).toBe('Radiohead');
+      expect(pass2.survivingSeeds[0].isTopologyHit).toBe(true);
+
+      // Safety net even if caller omits originalSceneId
+      const withoutOrig = pass1.survivingSeeds.map(({ originalSceneId: _drop, ...rest }) => rest);
+      const pass2Fallback = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes,
+        uncuratedSceneIds: ['scene-1', 'scene-2', 'scene-3'],
+        removedSeedKeys: ['angine-de-poitrine'],
+        autoManagedBridgeIds: ['scene-2'],
+        preFlightSeeds: withoutOrig,
+      });
+      expect(pass2Fallback.survivingSeeds).toHaveLength(1);
+      expect(pass2Fallback.survivingSeeds[0].id).toBe('radiohead');
+      expect(pass2Fallback.survivingSeeds[0].sceneId).toBe('scene-1');
+    });
+
+    it('recomputes routing flags after Remove collapses to 1 cached Direct Hit vs 1 uncached vs >=2 scenes', () => {
+      // 1 surviving cached scene -> Direct Hit TOPOLOGY_HIT (routes to authorizeDirectHitCallable, NOT HARD GUARD)
+      const cachedCollapse = resolvePostRemovalRoutingState({
+        survivingUncuratedScenes: [makeDraftScene(0, ['Radiohead'])],
+        targetSceneId: 'scene-1',
+        survivingSeeds: [
+          {
+            id: 'radiohead',
+            sceneId: 'scene-1',
+            candidateId: 'radiohead-gb',
+            isKnownCacheHit: true,
+            isTopologyHit: true,
+          },
+        ],
+        activeDiscoveryFilters: {},
+      });
+      expect(cachedCollapse.isBatchMultiScene).toBe(false);
+      expect(cachedCollapse.isLiveSynthesis).toBe(false);
+      expect(cachedCollapse.routingDecision).toBe('TOPOLOGY_HIT');
+
+      // 1 surviving uncached scene -> MISS (routes to executeCurationPipeline -4T remainder)
+      const uncachedCollapse = resolvePostRemovalRoutingState({
+        survivingUncuratedScenes: [makeDraftScene(0, ['Banjax'])],
+        targetSceneId: 'scene-1',
+        survivingSeeds: [
+          {
+            id: 'banjax',
+            sceneId: 'scene-1',
+            isKnownCacheHit: false,
+            isTopologyHit: false,
+          },
+        ],
+        activeDiscoveryFilters: {},
+      });
+      expect(uncachedCollapse.isBatchMultiScene).toBe(false);
+      expect(uncachedCollapse.isLiveSynthesis).toBe(false);
+      expect(uncachedCollapse.routingDecision).toBe('MISS');
+
+      // >= 2 surviving scenes -> batch multi-scene LIVE_SYNTHESIS
+      const multiSurviving = resolvePostRemovalRoutingState({
+        survivingUncuratedScenes: [makeDraftScene(0, ['Radiohead']), makeDraftScene(1, ['Blur'])],
+        targetSceneId: 'scene-1',
+        survivingSeeds: [
+          { id: 'radiohead', sceneId: 'scene-1', isKnownCacheHit: true, isTopologyHit: true },
+          { id: 'blur', sceneId: 'scene-2', isKnownCacheHit: true, isTopologyHit: true },
+        ],
+        activeDiscoveryFilters: {},
+      });
+      expect(multiSurviving.isBatchMultiScene).toBe(true);
+      expect(multiSurviving.isLiveSynthesis).toBe(true);
+      expect(multiSurviving.routingDecision).toBe('LIVE_SYNTHESIS');
+
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+      expect(appSrc).toContain('resolvePostRemovalRoutingState({');
+      expect(appSrc).toContain('silentCacheDocsBySearchId');
+      expect(appSrc).toContain('let isLiveSynthesis =');
+      expect(appSrc).toContain('let routingDecision =');
+    });
+
+    it('flips ConsolidatedValidationModal ETA from deep (~6-10 minutes) to instant (Ready in a few seconds) or partial (~1-2 minutes) immediately after Remove', () => {
+      const onConfirm = vi.fn();
+      const draftScenes = [
+        makeDraftScene(0, ['Angine de Poitrine']),
+        makeDraftScene(1, ['Angine de Poitrine', 'Radiohead'], { customName: 'Bridge Scene' }),
+        makeDraftScene(2, ['Radiohead']),
+      ];
+      const seeds: PreFlightSeed[] = [
+        {
+          id: 'angine-de-poitrine',
+          query: 'Angine de Poitrine',
+          sceneId: 'scene-1',
+          sceneLabel: 'Scene 1',
+          predictedOrigin: '',
+          isKnownCacheHit: false,
+          verificationError: "Couldn't verify \"Angine de Poitrine\".",
+        },
+        {
+          id: 'angine-de-poitrine',
+          query: 'Angine de Poitrine',
+          sceneId: 'scene-2',
+          sceneLabel: 'Scene 2 • Bridge Scene',
+          predictedOrigin: '',
+          isKnownCacheHit: false,
+          verificationError: "Couldn't verify \"Angine de Poitrine\".",
+        },
+        {
+          id: 'radiohead',
+          query: 'Radiohead',
+          sceneId: 'scene-2',
+          sceneLabel: 'Scene 2 • Bridge Scene',
+          predictedOrigin: 'Abingdon, United Kingdom',
+          genre: 'Alternative Rock',
+          isKnownCacheHit: true,
+          isTopologyHit: true,
+        },
+        {
+          id: 'radiohead',
+          query: 'Radiohead',
+          sceneId: 'scene-3',
+          sceneLabel: 'Scene 3',
+          predictedOrigin: 'Abingdon, United Kingdom',
+          genre: 'Alternative Rock',
+          isKnownCacheHit: true,
+          isTopologyHit: true,
+        },
+      ];
+
+      const { unmount } = render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          draftScenes={draftScenes}
+          uncuratedSceneIds={['scene-1', 'scene-2', 'scene-3']}
+          autoManagedBridgeIds={['scene-2']}
+          creditedPreFlightTokens={1}
+          expectedSpeed="deep"
+          uncachedScenesCount={2}
+          onConfirm={onConfirm}
+          onCancel={vi.fn()}
+        />
+      );
+
+      expect(screen.getByTestId('curation-time-estimate').textContent).toContain(
+        '~6–10 minutes (2 scenes queued, safe to leave tab)'
+      );
+
+      fireEvent.click(screen.getByTestId('validation-remove-artist-btn'));
+      expect(screen.getByTestId('curation-time-estimate').textContent).toContain('Ready in a few seconds');
+      expect(screen.getByTestId('curation-time-estimate').textContent).not.toContain('~3–5 minutes');
+
+      fireEvent.click(screen.getByTestId('validation-confirm-button'));
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+      const [submittedSeeds, submittedRemoved] = onConfirm.mock.calls[0];
+      expect(submittedSeeds).toHaveLength(1);
+      expect(submittedSeeds[0]).toMatchObject({
+        id: 'radiohead',
+        sceneId: 'scene-1',
+        originalSceneId: 'scene-3',
+        isTopologyHit: true,
+      });
+      expect(submittedRemoved).toEqual(['angine-de-poitrine']);
+      unmount();
+
+      // 2 surviving all-cached scenes -> flips to partial (~1–2 minutes)
+      const allCachedThreeScenes = [
+        makeDraftScene(0, ['Angine de Poitrine']),
+        makeDraftScene(1, ['Radiohead']),
+        makeDraftScene(2, ['Blur']),
+      ];
+      const allCachedSeeds: PreFlightSeed[] = [
+        { id: 'angine-de-poitrine', query: 'Angine de Poitrine', sceneId: 'scene-1', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+        { id: 'radiohead', query: 'Radiohead', sceneId: 'scene-2', predictedOrigin: 'UK', isKnownCacheHit: true, isTopologyHit: true },
+        { id: 'blur', query: 'Blur', sceneId: 'scene-3', predictedOrigin: 'UK', isKnownCacheHit: true, isTopologyHit: true },
+      ];
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={allCachedSeeds}
+          draftScenes={allCachedThreeScenes}
+          uncuratedSceneIds={['scene-1', 'scene-2', 'scene-3']}
+          creditedPreFlightTokens={1}
+          expectedSpeed="deep"
+          uncachedScenesCount={1}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(screen.getByTestId('curation-time-estimate').textContent).toContain('~3–5 minutes');
+      fireEvent.click(screen.getByTestId('validation-remove-artist-btn'));
+      expect(screen.getByTestId('curation-time-estimate').textContent).toContain('~1–2 minutes');
     });
   });
 });

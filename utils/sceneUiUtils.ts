@@ -1,5 +1,5 @@
 import { DiscoveryFilters, ERA_MAX_BOUND, ERA_MIN_BOUND, GraphData, Node, ProjectScene } from '../types';
-import { hasActiveDiscoveryFilters } from '../services/cacheQualification';
+import { CacheVerdict, RoutingDecision, deriveRoutingDecision, hasActiveDiscoveryFilters } from '../services/cacheQualification';
 import {
   MAX_SCENES_PER_PROJECT,
   ProjectCardMetrics,
@@ -1576,6 +1576,7 @@ export function extractDisambiguationCandidateMetadata(
 
 export interface UncachedSceneSeedSlot {
   sceneId?: string;
+  originalSceneId?: string;
   id: string;
   candidateId?: string;
   originalQuery?: string;
@@ -1898,9 +1899,35 @@ export function recomputePreFlightDraftAfterSeedRemoval<TSeed extends PreFlightR
   const survivingSeeds: TSeed[] = [];
   for (const seed of safeSeeds) {
     if (removedKeySet.has(getSeedKey(seed))) continue;
-    const origSeedSceneId = (seed.sceneId || '').trim();
-    if (origSeedSceneId) {
-      const mappedSceneId = sceneIdMap[origSeedSceneId];
+    const lookupSceneId = (seed.originalSceneId || seed.sceneId || '').trim();
+    if (lookupSceneId) {
+      let mappedSceneId = sceneIdMap[lookupSceneId];
+      // Idempotency safety net: if a caller passes already-remapped seeds without originalSceneId,
+      // preserve the seed when lookupSceneId already points to a surviving final scene containing it.
+      if (!mappedSceneId) {
+        const finalEntry = sceneByFinalId.get(lookupSceneId);
+        if (finalEntry) {
+          const finalSceneSeedIds = toSeedArtistsArray(finalEntry.scene?.seedArtists)
+            .map((name) => normalizeArtistId(name))
+            .filter(Boolean);
+          const seedCandidates = [
+            seed.id,
+            seed.query,
+            seed.correctedQuery,
+            seed.originalQuery,
+            seed.candidateId,
+          ]
+            .filter(Boolean)
+            .map((val) => normalizeArtistId(String(val)));
+          if (
+            seedCandidates.some(
+              (cand) => cand && finalSceneSeedIds.length > 0 && isCanonicalSeedMatch(cand, finalSceneSeedIds)
+            )
+          ) {
+            mappedSceneId = lookupSceneId;
+          }
+        }
+      }
       if (!mappedSceneId) continue;
       const meta = sceneByFinalId.get(mappedSceneId);
       const customOrCurated =
@@ -1912,6 +1939,7 @@ export function recomputePreFlightDraftAfterSeedRemoval<TSeed extends PreFlightR
         : seed.sceneLabel;
       survivingSeeds.push({
         ...seed,
+        originalSceneId: lookupSceneId,
         sceneId: mappedSceneId,
         sceneLabel: nextSceneLabel,
       });
@@ -1941,6 +1969,57 @@ export function recomputePreFlightDraftAfterSeedRemoval<TSeed extends PreFlightR
     droppedSceneCount,
     initialUncuratedSceneCount,
     didChange: true,
+  };
+}
+
+/**
+ * Recomputes batch/routing flags after Box 4 `Remove` reconciles the draft so
+ * collapsing a multi-scene live batch to 1 cached Direct Hit routes through
+ * `authorizeDirectHitCallable` settlement instead of falling into `[HARD GUARD]`.
+ */
+export function resolvePostRemovalRoutingState<
+  TSeed extends UncachedSceneSeedSlot & { isKnownCacheHit?: boolean }
+>(params: {
+  survivingUncuratedScenes: ProjectScene[];
+  targetSceneId: string;
+  survivingSeeds: TSeed[];
+  activeDiscoveryFilters?: DiscoveryFilters;
+}): {
+  isBatchMultiScene: boolean;
+  isLiveSynthesis: boolean;
+  routingDecision: RoutingDecision;
+  targetSceneSeeds: TSeed[];
+} {
+  const {
+    survivingUncuratedScenes,
+    targetSceneId,
+    survivingSeeds,
+    activeDiscoveryFilters,
+  } = params;
+  const isBatchMultiScene = survivingUncuratedScenes.length > 1;
+  const targetScene =
+    survivingUncuratedScenes.find((sc) => (sc.sceneId || sc.id) === targetSceneId) ||
+    survivingUncuratedScenes[0];
+  const resolvedTargetId = targetScene?.sceneId || targetScene?.id || targetSceneId;
+  const targetSeedNames = toSeedArtistsArray(targetScene?.seedArtists);
+  const targetSceneSeeds = survivingSeeds.filter(
+    (s) => !s.sceneId || s.sceneId === resolvedTargetId
+  );
+  const hasActiveFilters = hasActiveDiscoveryFilters(activeDiscoveryFilters);
+  const isLiveSynthesis = hasActiveFilters || targetSeedNames.length > 1 || isBatchMultiScene;
+  const verdicts: CacheVerdict[] =
+    targetSceneSeeds.length > 0
+      ? targetSceneSeeds.map((s) =>
+          s.isTopologyHit ? 'TOPOLOGY_HIT' : s.isKnownCacheHit ? 'STUB' : 'MISS'
+        )
+      : ['MISS'];
+  const routingDecision = deriveRoutingDecision(verdicts, isLiveSynthesis);
+
+  return {
+    isBatchMultiScene,
+    isLiveSynthesis,
+    routingDecision,
+    targetSceneSeeds,
   };
 }
 

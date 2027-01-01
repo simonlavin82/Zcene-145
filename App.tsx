@@ -60,6 +60,7 @@ import {
   resolveActiveNodesFromGraph,
   resolveClientDirectHitCuratedSceneName,
   resolveConfirmedBatchScenesForJob,
+  resolvePostRemovalRoutingState,
   shouldBypassStaleProjectSnapshotDuringSetup,
   syncBridgeScenesForFlankingEdits,
 } from './utils/sceneUiUtils';
@@ -7465,13 +7466,14 @@ const App: React.FC = () => {
       const hasActiveFilters = hasActiveDiscoveryFilters(activeDiscoveryFilters);
 
       let isBatchMultiScene = uncuratedOrDirtyScenes.length > 1;
-      const isLiveSynthesis = hasActiveFilters || artistList.length > 1 || isBatchMultiScene;
+      let isLiveSynthesis = hasActiveFilters || artistList.length > 1 || isBatchMultiScene;
 
       // 1. Silent Phase: Build PreFlightSeeds for all artists across all queued scenes
       let cacheCandidatesPerSeed: any[] = [];
       const verdicts: CacheVerdict[] = [];
       let singleCacheDocData = null;
       let singleCacheResolvedSearchId = "";
+      const silentCacheDocsBySearchId = new Map<string, { data: any; resolvedId: string }>();
 
       if (!skipCacheLookup) {
         // Deduplicate silent cache + disambiguation lookups strictly once per unique searchId across queued scenes
@@ -7585,9 +7587,17 @@ const App: React.FC = () => {
                   }
                 }
 
+                const resolvedDocId = (canonicalId && canonicalId.toLowerCase() !== searchIdLower) ? canonicalId : searchId;
+                if (isTopologyHit) {
+                  silentCacheDocsBySearchId.set(searchId, { data, resolvedId: resolvedDocId });
+                  silentCacheDocsBySearchId.set(searchIdLower, { data, resolvedId: resolvedDocId });
+                  if (canonicalId) {
+                    silentCacheDocsBySearchId.set(normalizeArtistId(canonicalId), { data, resolvedId: resolvedDocId });
+                  }
+                }
                 if (uncuratedOrDirtyScenes.length === 1 && batchSeedEntries.length === 1 && !hasActiveFilters) {
                   singleCacheData = data;
-                  singleCacheResolvedId = (canonicalId && canonicalId.toLowerCase() !== searchIdLower) ? canonicalId : searchId;
+                  singleCacheResolvedId = resolvedDocId;
                 }
               }
             } else {
@@ -7667,7 +7677,7 @@ const App: React.FC = () => {
       }
 
       // Determine routing & V38 Token Spend Cost (5T Single-Seed / Direct Hit, 10T Complex)
-      const routingDecision = deriveRoutingDecision(verdicts, isLiveSynthesis);
+      let routingDecision = deriveRoutingDecision(verdicts, isLiveSynthesis);
       const requiresLiveSynthesis = isLiveSynthesis || isLiveSynthesisTemp;
       const needsCacheUpgrade = routingDecision === 'PARTIAL';
       
@@ -8105,6 +8115,61 @@ const App: React.FC = () => {
           activeDiscoveryFilters = overrideFilters
             ? sanitizeDiscoveryFilters(overrideFilters)
             : sanitizeDiscoveryFilters(survivingTargetScene?.discoveryFilters || {});
+
+          const postRemovalRouting = resolvePostRemovalRoutingState({
+            survivingUncuratedScenes: uncuratedOrDirtyScenes,
+            targetSceneId: lockedTargetSceneId,
+            survivingSeeds: cacheCandidatesPerSeed,
+            activeDiscoveryFilters,
+          });
+          isBatchMultiScene = postRemovalRouting.isBatchMultiScene;
+          isLiveSynthesis = postRemovalRouting.isLiveSynthesis;
+          routingDecision = postRemovalRouting.routingDecision;
+
+          if (!isBatchMultiScene && routingDecision === 'TOPOLOGY_HIT' && artistList.length === 1) {
+            const firstTargetSeed = postRemovalRouting.targetSceneSeeds[0];
+            const lookupCandidates = [
+              artistList[0],
+              artistList[0]?.toLowerCase(),
+              firstTargetSeed?.id,
+              firstTargetSeed?.candidateId ? normalizeArtistId(firstTargetSeed.candidateId) : undefined,
+            ].filter(Boolean) as string[];
+            let cachedHit: { data: any; resolvedId: string } | undefined;
+            for (const key of lookupCandidates) {
+              cachedHit = silentCacheDocsBySearchId.get(key);
+              if (cachedHit) break;
+            }
+            if (!cachedHit) {
+              const fallbackId = normalizeArtistId(firstTargetSeed?.candidateId || artistList[0]);
+              if (fallbackId) {
+                try {
+                  const snap = await getArtistDocWithRedirect(fallbackId);
+                  if (snap.exists()) {
+                    const docData = snap.data();
+                    const qual = qualifyCacheEntry(docData, fallbackId);
+                    if (isLocallyRenderable(qual.verdict)) {
+                      const canonId = docData?.cacheKey || docData?.artistId || snap.id;
+                      cachedHit = {
+                        data: docData,
+                        resolvedId: (canonId && canonId.toLowerCase() !== artistList[0].toLowerCase()) ? canonId : artistList[0],
+                      };
+                    }
+                  }
+                } catch {}
+              }
+            }
+            if (cachedHit) {
+              singleCacheDocData = cachedHit.data;
+              singleCacheResolvedSearchId = cachedHit.resolvedId;
+            } else {
+              singleCacheDocData = null;
+              singleCacheResolvedSearchId = '';
+              routingDecision = 'MISS';
+            }
+          } else {
+            singleCacheDocData = null;
+            singleCacheResolvedSearchId = '';
+          }
         } else if (modalResult.updatedSeeds) {
           for (let idx = 0; idx < modalResult.updatedSeeds.length; idx++) {
             cacheCandidatesPerSeed[idx] = modalResult.updatedSeeds[idx];

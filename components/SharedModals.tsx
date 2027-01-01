@@ -2628,6 +2628,7 @@ export interface PreFlightSeed {
   id: string;
   query: string;
   sceneId?: string;
+  originalSceneId?: string;
   sceneLabel?: string;
   predictedOrigin: string;
   genre?: string;
@@ -3306,10 +3307,22 @@ export function ConsolidatedValidationModal({
   };
 
   const canRemoveErroredArtists = initialUniqueArtistCount > 1;
+  const hasUncachedReplacement = visibleSeeds.some(s => s.isCorrected && !s.isTopologyHit);
+  const reconciledBaseSpeed: ExpectedCurationSpeed | undefined = reconciledDraft
+    ? (
+        reconciledDraft.uncachedScenesCount >= 1 || hasUncachedReplacement
+          ? 'deep'
+          : reconciledDraft.scenes.length >= 2
+            ? 'partial'
+            : visibleSeeds.length > 0 && visibleSeeds.every(s => s.isTopologyHit)
+              ? 'instant'
+              : 'deep'
+      )
+    : undefined;
   const baseSpeed: ExpectedCurationSpeed =
+    reconciledBaseSpeed ||
     expectedSpeed ||
     (visibleSeeds.length >= 2 ? 'deep' : visibleSeeds.every(s => s.isTopologyHit) ? 'instant' : 'deep');
-  const hasUncachedReplacement = visibleSeeds.some(s => s.isCorrected && !s.isTopologyHit);
 
   // Track single-root scenes flipped from cached Topology Hit to uncached via Escape Hatch
   let escapeHatchUncachedDelta = 0;
