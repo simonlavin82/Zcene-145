@@ -266,6 +266,7 @@ export function computeNodesVisualBounds(nodes: Node[]): NodesVisualBounds {
 
 export const ATLAS_LABEL_WORLD_CLEARANCE = 28;
 export const ATLAS_LABEL_SCREEN_LIFT = 10;
+export const ATLAS_LABEL_FIT_TOP_PADDING = 36;
 export const ATLAS_LABEL_FULL_VISIBLE_RATIO = 0.56;
 export const ATLAS_LABEL_FADE_OUT_RATIO = 0.78;
 export const ATLAS_LABEL_BADGE_ONLY_THRESHOLD_PX = 64;
@@ -339,7 +340,7 @@ export function shouldSuppressAtlasLabels(params: {
     isSmallScreen?: boolean;
     hasMobileBannerOpen?: boolean;
 }): boolean {
-    if (params.curatedScenesCount < 2) return true;
+    if (params.curatedScenesCount < 1) return true;
     if (params.isMagazineViewOpen) return true;
     if (params.hoveredNodeId) return true;
     if (params.hasHoveredLink) return true;
@@ -373,6 +374,7 @@ export function computeAtlasSceneAnchors(
             if (n.sceneId && n.sceneId === item.sceneKey) return true;
             if (n.id && n.id.startsWith(`${item.sceneKey}::`)) return true;
             if (logicalIdx >= 0 && n.sceneIndex === logicalIdx) return true;
+            if (logicalIdx === 0 && !n.sceneId && n.sceneIndex === undefined && !String(n.id || '').includes('::')) return true;
             return false;
         });
         const bounds = computeNodesVisualBounds(clusterNodes);
@@ -502,6 +504,7 @@ export interface CameraFramingParams {
     focusCenterX?: number;
     focusCenterY?: number;
     topObstructionHeight?: number;
+    extraTopScreenPadding?: number;
 }
 
 export interface CameraFramingResult {
@@ -532,6 +535,7 @@ export function computeCameraFraming({
     focusCenterX,
     focusCenterY,
     topObstructionHeight,
+    extraTopScreenPadding,
 }: CameraFramingParams): CameraFramingResult {
     const rawWidth = maxX - minX;
     const rawHeight = maxY - minY;
@@ -551,9 +555,15 @@ export function computeCameraFraming({
         topObstructionHeight > 0;
     const paddingLeft = isSmallScreen ? (hasLeftMobileRail ? 56 : 28) : (isCompactMode ? 44 : 52);
     const paddingRight = isSmallScreen ? 60 : (isCompactMode ? 68 : 76);
-    const paddingTop = hasDesktopTopObstruction
+    const basePaddingTop = hasDesktopTopObstruction
         ? Math.min(Math.round(viewportHeight * 0.45), Math.max(92, Math.round(topObstructionHeight + DESKTOP_LEGEND_CLEARANCE_GAP)))
         : (isSmallScreen ? 28 : (isCompactMode ? 44 : 92));
+    const paddingTop =
+        typeof extraTopScreenPadding === 'number' &&
+        Number.isFinite(extraTopScreenPadding) &&
+        extraTopScreenPadding > 0
+            ? Math.min(Math.round(viewportHeight * 0.48), basePaddingTop + Math.round(extraTopScreenPadding))
+            : basePaddingTop;
     const paddingBottom = isSmallScreen ? 84 : (isCompactMode ? 44 : 32);
 
     const availableWidth = Math.max(50, viewportWidth - paddingLeft - paddingRight);
@@ -2251,6 +2261,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .filter((item) => item.isMapped);
     }, [scenes]);
     const curatedScenesCount = curatedSceneItems.length;
+    const hasCuratedScenes = curatedScenesCount >= 1;
+    const hasCuratedScenesRef = useRef(hasCuratedScenes);
+    hasCuratedScenesRef.current = hasCuratedScenes;
     const hasMultiSceneControls = curatedScenesCount >= 2;
     const hasMultiSceneControlsRef = useRef(hasMultiSceneControls);
     hasMultiSceneControlsRef.current = hasMultiSceneControls;
@@ -2284,7 +2297,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const recomputeAtlasAnchorsAndFocusK = useCallback(() => {
         const items = curatedSceneItemsRef.current;
-        if (items.length < 2) {
+        if (items.length < 1) {
             atlasAnchorsRef.current = new Map();
             return;
         }
@@ -2706,18 +2719,20 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         if (validNodesCount === 0) return false;
 
+        const includeAtlasHeadroom = hasCuratedScenesRef.current;
         const { k, tx, ty } = computeCameraFraming({
             viewportWidth: width,
             viewportHeight: height,
             minX,
             maxX,
-            minY,
+            minY: includeAtlasHeadroom ? minY - ATLAS_LABEL_WORLD_CLEARANCE : minY,
             maxY,
             isSmallScreen: isSmallScreenRef.current,
             isCompactMode: isCompactModeRef.current,
             hasLeftMobileRail: isSmallScreenRef.current && hasMultiSceneControlsRef.current,
             mode: 'fit',
             topObstructionHeight: (!isSmallScreenRef.current && !isCompactModeRef.current) ? getLiveDesktopLegendBottom() : undefined,
+            extraTopScreenPadding: includeAtlasHeadroom ? ATLAS_LABEL_FIT_TOP_PADDING : undefined,
         });
 
         lastCenteredViewportRef.current = {
@@ -3891,7 +3906,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             return `translate(${x},${y})`;
                         });
 
-                    if (!wasAllPinnedAtStartRef.current && hasMultiSceneControlsRef.current) {
+                    if (!wasAllPinnedAtStartRef.current && hasCuratedScenesRef.current) {
                         recomputeAtlasAnchorsAndFocusKRef.current();
                         syncAtlasSceneLabelsRef.current();
                     }
@@ -5614,7 +5629,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         >
             <svg ref={svgRef} className="w-full h-full touch-none" />
 
-            {hasMultiSceneControls && (
+            {hasCuratedScenes && (
                 <div
                     ref={atlasOverlayRef}
                     data-testid="atlas-scene-labels-overlay"

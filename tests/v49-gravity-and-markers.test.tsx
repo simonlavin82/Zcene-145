@@ -60,6 +60,8 @@ import MusicGraph, {
   SCENE_FOCUS_MAX_SCALE_DESKTOP,
   SCENE_FOCUS_MAX_SCALE_MOBILE,
   ATLAS_LABEL_WORLD_CLEARANCE,
+  ATLAS_LABEL_SCREEN_LIFT,
+  ATLAS_LABEL_FIT_TOP_PADDING,
   resolveAtlasSceneLabel,
   computeAtlasLabelOpacity,
   computeAtlasLabelLayout,
@@ -5375,8 +5377,13 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       },
     ];
 
-    it('1. gates Atlas overlay strictly to >= 2 mapped scenes, skips 0-node editorial bridges, and sets pointer-events-none + print:hidden', () => {
+    it('1. gates Atlas overlay to >= 1 mapped scene (keeping empty drafts clean), skips 0-node editorial bridges, and sets pointer-events-none + print:hidden', () => {
       const scenes = makeAtlasScenes();
+      const emptyDraftScene: ProjectScene = {
+        ...scenes[0],
+        graphData: { nodes: [], links: [] },
+        status: 'idle',
+      };
       const singleSceneNodes = scenes[0].graphData.nodes;
       const { rerender } = render(
         <MusicGraph
@@ -5392,11 +5399,46 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
           toggleFilter={vi.fn()}
           legendConfig={baseLegendConfig}
           legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
-          scenes={[scenes[0]]}
+          scenes={[emptyDraftScene]}
           activeSceneId="scene-1"
         />
       );
       expect(screen.queryByTestId('atlas-scene-labels-overlay')).not.toBeInTheDocument();
+
+      // Re-render with single curated scene: floating atlas header renders with neutral badge 1 and Title Case label
+      rerender(
+        <MusicGraph
+          data={{ nodes: singleSceneNodes, links: [] }}
+          libraryArtists={[]}
+          seedArtists={['Radiohead']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={baseGraphFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={[scenes[0]]}
+          activeSceneId="scene-1"
+          sceneStopNumbers={{ 'scene-1': 1 }}
+        />
+      );
+      const singleOverlay = screen.getByTestId('atlas-scene-labels-overlay');
+      expect(singleOverlay.className).toContain('pointer-events-none');
+      expect(singleOverlay.className).toContain('print:hidden');
+      expect(singleOverlay.getAttribute('data-suppressed')).toBe('false');
+      expect(screen.getByTestId('atlas-scene-label-scene-1')).toBeInTheDocument();
+      const singleBadge = screen.getByTestId('atlas-scene-badge-scene-1');
+      expect(singleBadge.textContent).toBe('1');
+      expect(singleBadge.className).toContain('bg-zinc-900/90');
+      expect(singleBadge.className).toContain('border-zinc-700/80');
+      expect(singleBadge.className).toContain('text-zinc-400');
+      expect(singleBadge.className).not.toContain('primary');
+      expect(singleBadge.className).not.toContain('#F6E468');
+      expect(screen.getByTestId('atlas-scene-title-scene-1').textContent).toBe('Modern Art Rock');
+      expect(screen.getByTestId('atlas-scene-title-scene-1').className).not.toContain('uppercase');
 
       // Re-render with 2 mapped scenes + 1 zero-node completed editorial Bridge Scene
       rerender(
@@ -5543,8 +5585,10 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
     it('4. suppresses Atlas labels on hover/snippet/lens/search/Zine and mobile top card while keeping desktop selectedNode visible', () => {
       // Zoomed-out neutral or desktop with Deep Cuts artist open (selectedNode is intentionally not a suppressor)
       expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, isSmallScreen: false, searchQuery: '' })).toBe(false);
-      // Single scene
-      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 1 })).toBe(true);
+      // Uncurated empty draft board (0 mapped scenes)
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 0 })).toBe(true);
+      // Single curated scene renders the floating atlas header
+      expect(shouldSuppressAtlasLabels({ curatedScenesCount: 1 })).toBe(false);
       // Zine open
       expect(shouldSuppressAtlasLabels({ curatedScenesCount: 3, isMagazineViewOpen: true })).toBe(true);
       // Hover or pinned snippet
@@ -5587,6 +5631,65 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(computeAtlasLabelLayout(1200, 0.08)).toEqual({ maxWidth: 82, compact: true, badgeOnly: false });
       // Desktop 2-scene panorama (k ~ 0.36): capped cleanly at 210px
       expect(computeAtlasLabelLayout(1200, 0.36)).toEqual({ maxWidth: 210, compact: false, badgeOnly: false });
+
+      // Legacy un-namespaced single-scene nodes (no sceneId/sceneIndex/::) still anchor cleanly above visual bounds
+      const legacyNodes: ZceneNode[] = [
+        { id: 'massive-attack-gb', type: 'artist', label: 'Massive Attack', group: 1, isSeed: true, x: 1000, y: 1000 },
+        { id: 'portishead-gb', type: 'artist', label: 'Portishead', group: 2, x: 1000, y: 760 },
+        { id: 'tricky-gb', type: 'artist', label: 'Tricky', group: 2, x: 1000, y: 1240 },
+      ];
+      const legacyBounds = computeNodesVisualBounds(legacyNodes);
+      const legacyAnchors = computeAtlasSceneAnchors(
+        [{ scene: { sceneIndex: 0 }, sceneKey: 'scene-1' }],
+        legacyNodes
+      );
+      const legacyAnchor = legacyAnchors.get('scene-1')!;
+      expect(legacyAnchor.anchorWorldX).toBe((legacyBounds.minX + legacyBounds.maxX) / 2);
+      expect(legacyAnchor.anchorWorldY).toBe(legacyBounds.minY - ATLAS_LABEL_WORLD_CLEARANCE);
+
+      // Auto-fit framing with atlas headroom keeps the single-scene header clear of desktop Legend bar and mobile top edge
+      const desktopBand = computeDesktopSafeCameraBand({
+        viewportWidth: 920,
+        viewportHeight: 760,
+        isSmallScreen: false,
+        isCompactMode: false,
+        liveLegendBottomInCanvas: 74,
+      });
+      const desktopFit = computeCameraFraming({
+        viewportWidth: 920,
+        viewportHeight: 760,
+        minX: legacyBounds.minX,
+        maxX: legacyBounds.maxX,
+        minY: legacyBounds.minY - ATLAS_LABEL_WORLD_CLEARANCE,
+        maxY: legacyBounds.maxY,
+        isSmallScreen: false,
+        isCompactMode: false,
+        mode: 'fit',
+        topObstructionHeight: 74,
+        extraTopScreenPadding: ATLAS_LABEL_FIT_TOP_PADDING,
+      });
+      const desktopLabelBottomY = desktopFit.ty + legacyAnchor.anchorWorldY * desktopFit.k - ATLAS_LABEL_SCREEN_LIFT;
+      const desktopTopNodeY = desktopFit.ty + legacyBounds.minY * desktopFit.k;
+      expect(desktopLabelBottomY - 22).toBeGreaterThanOrEqual(90);
+      expect(desktopLabelBottomY).toBeGreaterThanOrEqual(desktopBand.safeTop);
+      expect(desktopLabelBottomY).toBeLessThan(desktopTopNodeY);
+
+      const mobileFit = computeCameraFraming({
+        viewportWidth: 390,
+        viewportHeight: 780,
+        minX: legacyBounds.minX,
+        maxX: legacyBounds.maxX,
+        minY: legacyBounds.minY - ATLAS_LABEL_WORLD_CLEARANCE,
+        maxY: legacyBounds.maxY,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'fit',
+        extraTopScreenPadding: ATLAS_LABEL_FIT_TOP_PADDING,
+      });
+      const mobileLabelBottomY = mobileFit.ty + legacyAnchor.anchorWorldY * mobileFit.k - ATLAS_LABEL_SCREEN_LIFT;
+      const mobileTopNodeY = mobileFit.ty + legacyBounds.minY * mobileFit.k;
+      expect(mobileLabelBottomY - 22).toBeGreaterThanOrEqual(20);
+      expect(mobileLabelBottomY).toBeLessThan(mobileTopNodeY);
     });
   });
 });

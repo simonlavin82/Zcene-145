@@ -9,6 +9,7 @@ import HomePage from '../components/HomePage';
 import { AccountMenu, getAccountMonogram, OPEN_ACCOUNT_MODAL_EVENT } from '../components/AccountMenu';
 import { AccountModal } from '../components/AccountModal';
 import { OPEN_COOKIE_SETTINGS_EVENT } from '../components/CookieConsent';
+import { MyStackDialog } from '../components/SharedModals';
 import { ADMIN_EMAIL, ADMIN_UID } from '../shared/tokenEconomy';
 import { __resetCurationNotifierForTests, getReadyChimeEnabled } from '../utils/curationNotifier';
 
@@ -423,6 +424,81 @@ describe('V50.14: Header, Sign-In CTAs, AccountMenu & AccountModal UX Cleanup', 
       handleViewChangeSim('graph');
       expect(triggerLoginPopup).not.toHaveBeenCalled();
       expect(navigateTo).toHaveBeenCalledWith('/app');
+    });
+
+    it('renders My Stack header trigger without a ContextualIndicator badge on desktop and mobile when stackCount > 0 while preserving modal title count', () => {
+      const { rerender, unmount } = render(
+        <Header
+          user={{ uid: 'u-stack', email: 'fan@zcene.online', displayName: 'Fan User' } as any}
+          view="graph"
+          projectName="Massive Attack"
+          isSmallScreen={false}
+          isMagazineViewOpen={false}
+          stackCount={3}
+          isStackNew={true}
+          onOpenStack={vi.fn()}
+          onShare={vi.fn()}
+          onNavigate={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+
+      const desktopStackBtn = screen.getByTitle('My Stack');
+      expect(desktopStackBtn).toHaveTextContent(/My Stack$/);
+      expect(desktopStackBtn.textContent).not.toContain('3');
+
+      rerender(
+        <Header
+          user={{ uid: 'u-stack', email: 'fan@zcene.online', displayName: 'Fan User' } as any}
+          view="graph"
+          projectName="Massive Attack"
+          isSmallScreen={true}
+          isMagazineViewOpen={false}
+          stackCount={3}
+          isStackNew={true}
+          onOpenStack={vi.fn()}
+          onShare={vi.fn()}
+          onNavigate={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('header-mobile-menu-button'));
+      const mobileStackItem = screen.getByRole('menuitem', { name: /My Stack/i });
+      expect(mobileStackItem.textContent).toContain('My Stack');
+      expect(mobileStackItem.textContent).not.toContain('3');
+      unmount();
+
+      render(
+        <MyStackDialog
+          isOpen={true}
+          onClose={vi.fn()}
+          stack={[
+            { docId: 's1', id: 'my-darkest-days', name: 'My Darkest Days', type: 'artist', timestamp: 3 },
+            { docId: 's2', id: 'evans-blue', name: 'Evans Blue', type: 'artist', timestamp: 2 },
+            { docId: 's3', id: 'art-of-dying', name: 'Art of Dying', type: 'artist', timestamp: 1 },
+          ]}
+          onRemove={vi.fn()}
+          onView={vi.fn()}
+          onAddArtist={vi.fn()}
+          seedArtists={[]}
+        />
+      );
+      expect(screen.getByText('My Stack (3)')).toBeInTheDocument();
     });
   });
 });

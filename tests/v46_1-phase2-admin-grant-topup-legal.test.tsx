@@ -392,6 +392,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const graphMenuButtons = Array.from(signedInGraphOverflowMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
     expect(graphMenuButtons).toHaveLength(3);
     expect(graphMenuButtons[0]).toContain('My Stack');
+    expect(graphMenuButtons[0]).not.toContain('3');
     expect(graphMenuButtons[1]).toContain('Markers');
     expect(graphMenuButtons[2]).toContain('Share');
     const graphMenuDividers = signedInGraphOverflowMenu.querySelectorAll('.border-t');
@@ -428,6 +429,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const subpageMenuButtons = Array.from(signedInSubpageMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
     expect(subpageMenuButtons).toHaveLength(2);
     expect(subpageMenuButtons[0]).toContain('My Stack');
+    expect(subpageMenuButtons[0]).not.toContain('3');
     expect(subpageMenuButtons[1]).toContain('Markers');
     expect(within(signedInSubpageMenu as HTMLElement).queryByRole('menuitem', { name: /Share/i })).not.toBeInTheDocument();
     expect(signedInSubpageMenu.querySelectorAll('.border-t').length).toBe(0);

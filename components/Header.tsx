@@ -1,6 +1,6 @@
 import React from 'react';
 import { FaviconLogo, StackIcon, TokenIcon } from './Icons';
-import { LayoutSizes, ContextualIndicator, BackButton, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
+import { LayoutSizes, BackButton, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
@@ -351,15 +351,6 @@ const Header: React.FC<HeaderProps> = ({
                 >
                     <StackIcon className="!text-[18px]" />
                     <span className="text-xs font-medium">My Stack</span>
-                    {stackCount > 0 && (
-                        <ContextualIndicator
-                            size="sm"
-                            state={isStackNew ? 'action' : 'passive'}
-                            className="absolute -top-1.5 -right-1.5 shadow-sm"
-                        >
-                            {stackCount}
-                        </ContextualIndicator>
-                    )}
                 </button>
 
                 <button 
@@ -432,17 +423,10 @@ const Header: React.FC<HeaderProps> = ({
                                     closeOverflowMenu(false);
                                     onOpenStack();
                                   }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center justify-between cursor-pointer"
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 cursor-pointer"
                                 >
-                                  <div className="flex items-center gap-3">
-                                    <StackIcon className="!text-[18px] text-zinc-500" />
-                                    My Stack
-                                  </div>
-                                  {stackCount > 0 && (
-                                    <ContextualIndicator size="sm" state={isStackNew ? 'action' : 'passive'}>
-                                      {stackCount}
-                                    </ContextualIndicator>
-                                  )}
+                                  <StackIcon className="!text-[18px] text-zinc-500" />
+                                  My Stack
                                 </button>
                                 <button
                                   type="button"
