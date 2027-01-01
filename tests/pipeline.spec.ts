@@ -7,7 +7,7 @@ test.describe('V14 Curation Pipeline State Machine', () => {
     await page.goto('/');
     
     // Wait for the app to initialize, then click the create button to reach the GraphPage
-    const createButton = page.locator('button', { hasText: /^Create New Zcene$|^Create$/ }).first();
+    const createButton = page.locator('button', { hasText: /^New Zcene$|^Create New Zcene$|^Create$/ }).first();
     await createButton.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
     if (await createButton.isVisible()) {
       await createButton.click();

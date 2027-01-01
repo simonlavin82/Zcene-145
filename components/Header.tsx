@@ -46,6 +46,8 @@ interface HeaderProps {
   onOpenTopUp?: () => void;
   onOpenAccount?: () => void;
   isActive?: boolean;
+  dashboardControls?: React.ReactNode;
+  isDashboardSearchOpen?: boolean;
 }
 
 export interface BrandHeaderLogoProps {
@@ -106,13 +108,16 @@ const Header: React.FC<HeaderProps> = ({
   tokenBalance = 0,
   onOpenTopUp,
   onOpenAccount,
-  isActive = true
+  isActive = true,
+  dashboardControls,
+  isDashboardSearchOpen = false,
 }) => {
   const isDashboard = view === 'dashboard';
   const isSubpage = view === 'subpage';
   const isGraph = view === 'graph';
   const isSignedOutSharedBoard = !user && isGraph && isGuest;
   const showOverflowMenu = (isSmallScreen && Boolean(user)) || isSignedOutSharedBoard;
+  const maskHeaderForSearch = isDashboard && isSmallScreen && isDashboardSearchOpen;
   const handleBackAction = onBack || onLogoClick;
 
   const triggerTopUpModal = React.useCallback(() => {
@@ -273,7 +278,11 @@ const Header: React.FC<HeaderProps> = ({
     <>
       <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-opacity duration-200 print:hidden ${LayoutSizes.topHeader} ${isSmallScreen && !isMagazineViewOpen ? 'border-b border-zinc-700/50' : ''} ${LayoutSizes.shellRailX} ${isMagazineViewOpen ? 'hidden md:flex opacity-0 pointer-events-none' : 'opacity-100'}`}>
         <div className="flex items-center w-full h-full">
-            <div className={`flex items-center flex-grow min-w-0 transition-all ${isDashboard ? 'gap-2' : 'gap-0.5 md:gap-2'}`}>
+            <div
+              className={`flex items-center flex-grow min-w-0 transition-all ${isDashboard ? 'gap-2' : 'gap-0.5 md:gap-2'} ${maskHeaderForSearch ? 'opacity-0 pointer-events-none' : ''}`}
+              aria-hidden={maskHeaderForSearch ? true : undefined}
+              inert={maskHeaderForSearch ? true : undefined}
+            >
                 {isDashboard ? (
                   <BrandHeaderLogo onClick={onLogoClick} title="Back to landing" />
                 ) : (
@@ -338,6 +347,12 @@ const Header: React.FC<HeaderProps> = ({
             </div>
             
             <div className="flex-shrink-0 flex items-center pointer-events-auto transition-all duration-300 justify-end gap-2 lg:gap-3 pr-0">
+            {isDashboard && dashboardControls}
+            <div
+              className={`flex items-center gap-2 lg:gap-3 transition-opacity duration-150 ${maskHeaderForSearch ? 'opacity-0 pointer-events-none' : ''}`}
+              aria-hidden={maskHeaderForSearch ? true : undefined}
+              inert={maskHeaderForSearch ? true : undefined}
+            >
             {user && !isGuest && !isAdmin && (
               <button
                 type="button"
@@ -552,6 +567,7 @@ const Header: React.FC<HeaderProps> = ({
               onOpenAccount={onOpenAccount}
               tokenBalance={tokenBalance}
             />
+            </div>
             </div>
         </div>
       </header>

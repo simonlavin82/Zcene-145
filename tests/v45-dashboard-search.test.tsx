@@ -87,7 +87,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
 
     renderDashboard([singleSceneProject]);
 
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     fireEvent.change(searchInput, { target: { value: 'equal vision' } });
 
     expect(screen.getByText('Hardcore Project')).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
 
     renderDashboard([hopeConspiracyProject]);
 
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     fireEvent.change(searchInput, { target: { value: 'trust' } });
 
     expect(screen.getByText('The Hope Conspiracy')).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
 
     renderDashboard([hopeConspiracyProject]);
 
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     fireEvent.change(searchInput, { target: { value: 'converge' } });
 
     expect(screen.getByText('The Hope Conspiracy')).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
 
     renderDashboard([multiSceneProject]);
 
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     // Querying customName substring
     fireEvent.change(searchInput, { target: { value: 'straight edge' } });
     expect(screen.getByText('New England Hardcore')).toBeInTheDocument();
@@ -220,7 +220,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
 
     renderDashboard([decoupledProject]);
 
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     fireEvent.change(searchInput, { target: { value: 'deathwish' } });
 
     expect(screen.getByText('Decoupled Archive')).toBeInTheDocument();
@@ -243,7 +243,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
 
     renderDashboard([genreOnlyProject]);
 
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     fireEvent.change(searchInput, { target: { value: 'metalcore' } });
 
     // Should NOT match as a node name because genre is not an entity node
@@ -267,7 +267,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
 
     renderDashboard([project]);
 
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
 
     // Uppercase with surrounding whitespace
     fireEvent.change(searchInput, { target: { value: '   NEW MORALITY   ' } });
@@ -288,15 +288,15 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     renderDashboard([project], false);
 
     expect(screen.queryByTestId('dashboard-search-trigger')).not.toBeInTheDocument();
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     expect(searchInput).toBeInTheDocument();
     expect(searchInput.className).toContain('bg-zinc-950');
     expect(searchInput.className).toContain('h-9');
     expect(searchInput.className).toContain('pr-3');
-    // Desktop inline container inherits ToolbarSearch optimum 256px cap (max-w-64) with flex shrink guardrails
-    expect(searchInput.parentElement?.className).toContain('max-w-64');
-    expect(searchInput.parentElement?.className).toContain('flex-1');
-    expect(searchInput.parentElement?.className).toContain('min-w-0');
+    // Desktop inline header search uses responsive width tokens inside sticky header
+    expect(searchInput.parentElement?.className).toContain('w-44');
+    expect(searchInput.parentElement?.className).toContain('lg:w-56');
+    expect(searchInput.parentElement?.className).toContain('xl:w-64');
     expect(searchInput.parentElement?.className).not.toContain('max-w-md');
     expect(searchInput.parentElement?.className).not.toContain('max-w-sm');
 
@@ -340,11 +340,12 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     const project = createMockProject({ id: 'proj-mobile', name: 'Mouthpiece', seedArtists: 'Mouthpiece' });
     renderDashboard([project], true);
 
-    // Mobile (< 768px) keeps Grid/List ViewToggle parity: List View renders Option A single solid-dark framed list (zero pink crate wrap, zero folder icon, zero desktop <table> DOM)
-    const mobileListBtn = screen.getByRole('button', { name: 'List View' });
-    const mobileGridBtn = screen.getByRole('button', { name: 'Grid View' });
-    expect(mobileListBtn).toBeInTheDocument();
-    fireEvent.click(mobileListBtn);
+    // Mobile (< 768px) uses Option M1 single ghost Grid/List toggle in sticky header
+    const mobileToggleBtn = screen.getByTestId('dashboard-mobile-view-toggle');
+    expect(mobileToggleBtn).toBeInTheDocument();
+    expect(mobileToggleBtn.getAttribute('aria-label')).toBe('Switch to List View');
+    fireEvent.click(mobileToggleBtn);
+    expect(mobileToggleBtn.getAttribute('aria-label')).toBe('Switch to Grid View');
     const mobileList = screen.getByTestId('dashboard-mobile-list');
     expect(mobileList).toBeInTheDocument();
     expect(mobileList.className).toContain('bg-zinc-900');
@@ -356,7 +357,8 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     expect(mobileRow.className).toContain('rounded-b-[15px]');
     expect(screen.queryByTestId('dashboard-desktop-table')).not.toBeInTheDocument();
     expect(document.querySelector('table')).toBeNull();
-    fireEvent.click(mobileGridBtn);
+    fireEvent.click(mobileToggleBtn);
+    expect(mobileToggleBtn.getAttribute('aria-label')).toBe('Switch to List View');
     expect(screen.queryByTestId('dashboard-mobile-list')).not.toBeInTheDocument();
 
     // Collapsed by default: single trigger, zero search inputs mounted
@@ -364,30 +366,30 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     expect(trigger).toBeInTheDocument();
     expect(trigger.className).toContain('w-9');
     expect(trigger.className).toContain('h-9');
-    expect(screen.queryByPlaceholderText('Find in zcenes...')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Search Zcenes...')).not.toBeInTheDocument();
 
     // Tap opens takeover synchronously and focuses input inside user gesture
     fireEvent.click(trigger);
     const overlay = screen.getByTestId('dashboard-search-overlay');
     expect(overlay.className).toContain('absolute');
     expect(overlay.className).toContain('inset-0');
-    const searchInput = screen.getByPlaceholderText('Find in zcenes...');
+    const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     expect(document.activeElement).toBe(searchInput);
 
-    // Sibling controls (ViewToggle group & toolbar + Create button) are marked inert while takeover is open
-    const sortToggleWrapper = screen.getByRole('button', { name: 'Sort by Recent', hidden: true }).closest('[inert]');
-    expect(sortToggleWrapper).not.toBeNull();
-    const toolbarCreateBtn = screen.getByRole('button', { name: /^add\s*create$/i, hidden: true });
-    expect(toolbarCreateBtn.parentElement?.hasAttribute('inert')).toBe(true);
+    // Sibling sticky-header controls (BrandHeaderLogo & mobile Grid/List toggle) are marked inert while takeover is open
+    const logoWrapper = screen.getByLabelText('Logo').closest('[inert]');
+    expect(logoWrapper).not.toBeNull();
+    const viewToggleWrapper = screen.getByTestId('dashboard-mobile-view-toggle').closest('[inert]');
+    expect(viewToggleWrapper).not.toBeNull();
 
     // Blur while empty collapses back to trigger
     fireEvent.blur(searchInput);
-    expect(screen.queryByPlaceholderText('Find in zcenes...')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Search Zcenes...')).not.toBeInTheDocument();
     expect(screen.getByTestId('dashboard-search-trigger')).toBeInTheDocument();
 
     // Re-open, type query, blur -> MUST stay open so active filter is never invisible
     fireEvent.click(screen.getByTestId('dashboard-search-trigger'));
-    const activeInput = screen.getByPlaceholderText('Find in zcenes...');
+    const activeInput = screen.getByPlaceholderText('Search Zcenes...');
     fireEvent.change(activeInput, { target: { value: 'no-match-xyz' } });
     fireEvent.blur(activeInput);
     expect(screen.getByTestId('dashboard-search-overlay')).toBeInTheDocument();
@@ -405,7 +407,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     const { unmount } = renderDashboard([project], true);
 
     fireEvent.click(screen.getByTestId('dashboard-search-trigger'));
-    const input = screen.getByPlaceholderText('Find in zcenes...');
+    const input = screen.getByPlaceholderText('Search Zcenes...');
     fireEvent.change(input, { target: { value: 'Spaced' } });
 
     // First X click clears text and keeps input open + focused
@@ -424,7 +426,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
       <ToolbarSearch
         value="Fugazi"
         onChange={vi.fn()}
-        placeholder="Find in zcenes..."
+        placeholder="Search Zcenes..."
         isMobile={true}
         isMobileOpen={false}
         onMobileOpenChange={vi.fn()}

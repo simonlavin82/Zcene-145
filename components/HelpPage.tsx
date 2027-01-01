@@ -1274,7 +1274,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     One Curation at a Time &amp; Automatic Recovery
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Zcene curates one project per account at a time to protect your token balance and keep every board clean. If a curation ever stalls, Zcene automatically clears it after <strong>10 minutes</strong> (checked every <strong>5 minutes</strong>) and returns 100% of the tokens from that session to your balance.
+                                    Zcene curates one Zcene per account at a time to protect your token balance and keep every board clean. If a curation ever stalls, Zcene automatically clears it after <strong>10 minutes</strong> (checked every <strong>5 minutes</strong>) and returns 100% of the tokens from that session to your balance.
                                 </p>
                             </div>
                             <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
@@ -1391,7 +1391,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                         </div>
 
                         <div className="p-6 bg-zinc-900/30 border border-zinc-800 rounded-xl text-xs text-zinc-400 leading-relaxed">
-                            <strong className="text-zinc-200">Billing & Refund Reviews:</strong> If you believe a system error was not automatically refunded to your token ledger, please send your authenticated account email and project name to <a href={ZCENE_SUPPORT_MAILTO} className="text-primary hover:underline">{ZCENE_SUPPORT_EMAIL}</a> for an immediate review.
+                            <strong className="text-zinc-200">Billing & Refund Reviews:</strong> If you believe a system error was not automatically refunded to your token ledger, please send your authenticated account email and Zcene name to <a href={ZCENE_SUPPORT_MAILTO} className="text-primary hover:underline">{ZCENE_SUPPORT_EMAIL}</a> for an immediate review.
                         </div>
                     </HelpSection>
         </DocsPageShell>

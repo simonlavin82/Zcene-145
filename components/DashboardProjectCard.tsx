@@ -161,7 +161,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
                   <ProjectTimestampDisplay
                     timestamp={project.updatedAt}
                     prefix={project.updatedAt ? 'Edited' : undefined}
-                    formattedDate="New Project"
+                    formattedDate="New Zcene"
                     dividerClassName="border-white/35"
                   />
                 </p>

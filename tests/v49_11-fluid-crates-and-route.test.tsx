@@ -256,8 +256,8 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
     it('packs Recent Grid, keeps List chronological, keeps A-Z alphabetical, and preserves IDM color', () => {
       const { container } = renderCrates(sampleProjects);
 
-      // Keeps elevated Destination Page Title heading (Your Zcenes)
-      const cratesHeading = screen.getByRole('heading', { level: 1, name: 'Your Zcenes' });
+      // Keeps elevated Destination Page Title heading (Your Crates) in consolidated heading row
+      const cratesHeading = screen.getByRole('heading', { level: 1, name: 'Your Crates' });
       expect(cratesHeading).toBeInTheDocument();
       expect(cratesHeading.className).toContain('text-2xl');
       expect(cratesHeading.className).toContain('sm:text-3xl');
@@ -266,11 +266,10 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
       expect(cratesHeading.className).toContain('tracking-tight');
       expect(cratesHeading.className).not.toContain('uppercase');
 
-      // Enforces 2:1 vertical proximity rhythm above/below Your Zcenes while keeping Grid View pt-6
-      const headingGroup = cratesHeading.parentElement!.parentElement!;
-      expect(headingGroup.className).toContain('gap-8');
-      expect(headingGroup.className).toContain('sm:gap-10');
-      const outerWrapper = headingGroup.parentElement!;
+      // Consolidated heading row sits above space-y-4 sm:space-y-5 while keeping Grid View pt-6
+      const headingRow = screen.getByTestId('crates-heading-row');
+      expect(headingRow.contains(cratesHeading)).toBe(true);
+      const outerWrapper = headingRow.parentElement!;
       expect(outerWrapper.className).toContain('space-y-4');
       expect(outerWrapper.className).toContain('sm:space-y-5');
       expect(outerWrapper.children[1].className).toContain('pt-6');
@@ -301,8 +300,9 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
       ]);
       expect(getTabBgHex(container, 'IDM')).toBe(expectedIdmHex);
 
-      // Switch to A-Z in List View -> strictly alphabetical by earliest title (Alpha, Charlie, Delta, Middle)
-      fireEvent.click(screen.getByRole('button', { name: 'Sort Alphabetically' }));
+      // Switch to A-Z in List View via sort dropdown -> strictly alphabetical by earliest title (Alpha, Charlie, Delta, Middle)
+      fireEvent.click(screen.getByTestId('crates-sort-trigger'));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'A-Z' }));
       expect(getRenderedTabOrder(container)).toEqual([
         'AMBIENT',
         'SHOEGAZE',
@@ -324,7 +324,7 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
 
     it('packs matching crates cleanly during search on Recent Grid', () => {
       const { container } = renderCrates(sampleProjects);
-      const input = screen.getByPlaceholderText('Find in zcenes...');
+      const input = screen.getByPlaceholderText('Search Zcenes...');
       fireEvent.change(input, { target: { value: 'Band' } });
 
       expect(getRenderedTabOrder(container)).toEqual(['POST HARDCORE']);
@@ -453,7 +453,7 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
       );
       expect(dsSrc).toContain('HeaderGhostIconButtonStyles');
       expect(dsSrc).toContain('Destination Page Title');
-      expect(dsSrc).toContain('Your Zcenes');
+      expect(dsSrc).toContain('Your Crates');
       expect(dsSrc).toContain('group-hover:scale-[1.09]');
       expect(dsSrc).not.toContain('"YOUR ZCENES"');
     });

@@ -1000,8 +1000,8 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     await flushMicrotasks(4);
     expect(window.location.pathname).toBe('/crates');
 
-    // 3. Click + Create for Project B
-    const createBtn = await waitForSync(() => getButtonByText(/Create/i, true));
+    // 3. Click + New Zcene for Project B
+    const createBtn = await waitForSync(() => getButtonByText(/New Zcene|Create New Zcene/i, true));
     fireEvent.click(createBtn);
     await flushMicrotasks(8);
 

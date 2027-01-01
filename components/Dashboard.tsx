@@ -16,7 +16,8 @@ import { PROFILE_COLORS } from './SharedModals';
 import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
-import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
+import { Button, ToolbarSearch, LayoutSizes, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
+import { HairlineDivider } from './ui/HairlineRow';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 import { getDefaultCrateColorForBucket, packCratesForRecentGrid } from '../utils/cratePacking';
@@ -128,6 +129,62 @@ const Dashboard: React.FC<DashboardProps> = ({
   const [sortBy, setSortBy] = React.useState<'recent' | 'alphabetical'>('recent');
   const [searchQuery, setSearchQuery] = React.useState('');
   const [isSearchExpanded, setIsSearchExpanded] = React.useState(false);
+  const [isSortMenuOpen, setIsSortMenuOpen] = React.useState(false);
+  const sortTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const sortMenuRef = React.useRef<HTMLDivElement>(null);
+  const sortMenuId = React.useId();
+  const restoreSortFocusRef = React.useRef(false);
+
+  const closeSortMenu = React.useCallback((restoreFocus = false) => {
+    restoreSortFocusRef.current = restoreFocus;
+    setIsSortMenuOpen(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (!isSortMenuOpen && restoreSortFocusRef.current) {
+      restoreSortFocusRef.current = false;
+      sortTriggerRef.current?.focus();
+    }
+  }, [isSortMenuOpen]);
+
+  React.useEffect(() => {
+    if (!isSortMenuOpen) return;
+    const handleSortKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSortMenu(true);
+        return;
+      }
+
+      if (!sortMenuRef.current) return;
+      const items = Array.from(
+        sortMenuRef.current.querySelectorAll('[role="menuitemradio"]')
+      ) as HTMLButtonElement[];
+      if (items.length === 0) return;
+
+      const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const nextIdx = activeIdx >= 0 ? (activeIdx + 1) % items.length : 0;
+        items[nextIdx]?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const nextIdx =
+          activeIdx >= 0 ? (activeIdx - 1 + items.length) % items.length : items.length - 1;
+        items[nextIdx]?.focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0]?.focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleSortKeyDown);
+    return () => document.removeEventListener('keydown', handleSortKeyDown);
+  }, [isSortMenuOpen, closeSortMenu]);
   const gridContainerRef = React.useRef<HTMLDivElement | null>(null);
   const [gridMeasure, setGridMeasure] = React.useState<{ containerWidth: number; viewportWidth: number }>(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
@@ -565,6 +622,68 @@ const Dashboard: React.FC<DashboardProps> = ({
     </div>
   );
 
+  const dashboardHeaderControls = activeProjects.length > 0 ? (
+    isSmallScreen ? (
+      <>
+        <ToolbarSearch
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search Zcenes..."
+          isMobile={true}
+          isMobileOpen={isSearchExpanded}
+          onMobileOpenChange={setIsSearchExpanded}
+          size="control"
+          overlayClassName="z-30 px-4 bg-background-dark/95 backdrop-blur-md pointer-events-auto"
+          triggerTestId="dashboard-search-trigger"
+          inputTestId="dashboard-search-input"
+          overlayTestId="dashboard-search-overlay"
+        />
+        <div
+          className={`flex items-center transition-opacity duration-150 ${isSearchExpanded ? 'opacity-0 pointer-events-none' : ''}`}
+          aria-hidden={isSearchExpanded ? true : undefined}
+          inert={isSearchExpanded ? true : undefined}
+        >
+          <button
+            type="button"
+            data-testid="dashboard-mobile-view-toggle"
+            onClick={() => setView((prev) => (prev === 'grid' ? 'list' : 'grid'))}
+            className={HeaderGhostIconButtonStyles}
+            title={view === 'grid' ? 'Switch to List View' : 'Switch to Grid View'}
+            aria-label={view === 'grid' ? 'Switch to List View' : 'Switch to Grid View'}
+          >
+            <span className="material-symbols-outlined !text-[18px]">
+              {view === 'grid' ? 'view_list' : 'grid_view'}
+            </span>
+          </button>
+        </div>
+      </>
+    ) : (
+      <div data-testid="dashboard-header-tools" className="flex items-center gap-2 lg:gap-3">
+        <ToolbarSearch
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search Zcenes..."
+          isMobile={false}
+          width="custom"
+          className="w-44 lg:w-56 xl:w-64"
+          size="control"
+          triggerTestId="dashboard-search-trigger"
+          inputTestId="dashboard-search-input"
+          overlayTestId="dashboard-search-overlay"
+        />
+        <ViewToggle
+          value={view}
+          onChange={(v) => setView(v as 'grid' | 'list')}
+          options={[
+            { id: 'grid', icon: 'grid_view', label: 'Grid View' },
+            { id: 'list', icon: 'list', label: 'List View' },
+          ]}
+        />
+        <HairlineDivider className="border-zinc-700/80 h-5" />
+      </div>
+    )
+  ) : null;
+
   return (
     <div 
       className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-display flex flex-col relative"
@@ -599,103 +718,119 @@ const Dashboard: React.FC<DashboardProps> = ({
         onSaveTaste={onSaveTaste}
         tokenBalance={tokenBalance}
         isActive={isActive}
+        dashboardControls={dashboardHeaderControls}
+        isDashboardSearchOpen={isSmallScreen && isSearchExpanded}
       />
 
       
       <div className="flex-grow w-full overflow-y-auto relative">
         <main className={`w-full ${LayoutSizes.shellRailX} pt-4 sm:pt-6 pb-24 sm:pb-32`}>
           <div className="w-full space-y-4 sm:space-y-5">
-          <div className="flex flex-col gap-8 sm:gap-10 w-full">
-            <div className="relative flex flex-row items-center justify-between w-full gap-2 md:gap-4 h-9">
-              <div className="flex flex-row items-center gap-2 flex-1 min-w-0">
-                <div
-                  className={`flex flex-row items-center gap-2 shrink-0 transition-opacity duration-150 ${isSmallScreen && isSearchExpanded ? 'opacity-0 pointer-events-none' : ''}`}
-                  aria-hidden={isSmallScreen && isSearchExpanded ? true : undefined}
-                  inert={isSmallScreen && isSearchExpanded}
-                >
-                  {/* Sort Selector Toggle */}
-                  <ViewToggle 
-                    value={sortBy}
-                    onChange={(s) => setSortBy(s as 'recent' | 'alphabetical')}
-                    options={[
-                      { id: 'recent', icon: 'schedule', label: 'Sort by Recent' },
-                      { id: 'alphabetical', icon: 'sort_by_alpha', label: 'Sort Alphabetically' }
-                    ]}
-                  />
+          <div data-testid="crates-heading-row" className="flex items-center justify-between gap-2 w-full">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-medium text-white tracking-tight truncate">
+                Your Crates
+              </h1>
+              {activeProjects.length > 0 && (
+                <div className="relative flex-shrink-0">
+                  <button
+                    ref={sortTriggerRef}
+                    type="button"
+                    data-testid="crates-sort-trigger"
+                    onClick={() => setIsSortMenuOpen((open) => !open)}
+                    className={isSortMenuOpen ? HeaderGhostIconButtonOpenStyles : HeaderGhostIconButtonStyles}
+                    title="Sort crates"
+                    aria-label={`Sort crates (${sortBy === 'recent' ? 'Most recent' : 'A-Z'})`}
+                    aria-haspopup="menu"
+                    aria-expanded={isSortMenuOpen}
+                    aria-controls={sortMenuId}
+                  >
+                    <span className="material-symbols-outlined !text-[20px]">sort</span>
+                  </button>
 
-                  {/* Grid/List View Toggle (full desktop/mobile parity: desktop renders 9-col table, mobile renders compact list cards) */}
-                  <ViewToggle 
-                    value={view}
-                    onChange={(v) => setView(v as 'grid' | 'list')}
-                    options={[
-                      { id: 'grid', icon: 'grid_view', label: 'Grid View' },
-                      { id: 'list', icon: 'list', label: 'List View' }
-                    ]}
-                  />
-                </div>
-
-                {/* Unified Toolbar Search */}
-                <ToolbarSearch
-                  value={searchQuery}
-                  onChange={setSearchQuery}
-                  placeholder="Find in zcenes..."
-                  isMobile={isSmallScreen}
-                  isMobileOpen={isSearchExpanded}
-                  onMobileOpenChange={setIsSearchExpanded}
-                  size="control"
-                  overlayClassName="z-30"
-                  triggerTestId="dashboard-search-trigger"
-                  inputTestId="dashboard-search-input"
-                  overlayTestId="dashboard-search-overlay"
-                />
-              </div>
-
-              {/* New Zcene Button */}
-              <div
-                className={`flex items-center flex-shrink-0 transition-opacity duration-150 ${isSmallScreen && isSearchExpanded ? 'opacity-0 pointer-events-none' : ''}`}
-                aria-hidden={isSmallScreen && isSearchExpanded ? true : undefined}
-                inert={isSmallScreen && isSearchExpanded}
-              >
-                <button 
-                  onClick={() => {
-                    if (resolvedActiveCuratingProject) {
-                      onSelectProject(resolvedActiveCuratingProject.id);
-                    } else {
-                      onCreateProject();
-                    }
-                  }}
-                  disabled={isCreatingProject}
-                  className={`h-9 rounded-xl text-sm px-4 font-medium flex items-center gap-2 whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-50 ${
-                    resolvedActiveCuratingProject
-                      ? 'bg-zinc-900 border border-primary/50 text-primary'
-                      : 'bg-white text-brand-black'
-                  }`}
-                >
-                  {resolvedActiveCuratingProject ? (
+                  {isSortMenuOpen && (
                     <>
-                      <span className="material-symbols-outlined animate-spin !text-lg">progress_activity</span>
-                      <span className="sm:hidden">Curating...</span>
-                      <span className="hidden sm:inline">View Active Curation</span>
-                    </>
-                  ) : isCreatingProject ? (
-                    <>
-                      <span className="material-symbols-outlined animate-spin !text-lg">progress_activity</span>
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <span className="material-symbols-outlined !text-lg font-bold">add</span>
-                      Create
+                      <div className="fixed inset-0 z-40" onClick={() => closeSortMenu(false)} />
+                      <div
+                        ref={sortMenuRef}
+                        id={sortMenuId}
+                        role="menu"
+                        aria-label="Sort crates"
+                        data-testid="crates-sort-menu"
+                        className="absolute left-0 top-full mt-2 w-48 z-[70] overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left animate-fade-in-down antialiased space-y-0.5"
+                      >
+                        {([
+                          { id: 'recent', label: 'Most recent' },
+                          { id: 'alphabetical', label: 'A-Z' },
+                        ] as const).map((option) => {
+                          const isSelected = sortBy === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={isSelected}
+                              onClick={() => {
+                                setSortBy(option.id);
+                                closeSortMenu(true);
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 text-sm font-medium transition-all rounded-lg flex items-center justify-between gap-2 focus:outline-none cursor-pointer ${
+                                isSelected
+                                  ? 'text-white bg-zinc-800/70 focus:bg-zinc-800'
+                                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200'
+                              }`}
+                            >
+                              <span>{option.label}</span>
+                              {isSelected && (
+                                <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                                  check
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </>
                   )}
-                </button>
-              </div>
+                </div>
+              )}
             </div>
 
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-medium text-white tracking-tight">
-                Your Zcenes
-              </h1>
+            <div className="flex items-center shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (resolvedActiveCuratingProject) {
+                    onSelectProject(resolvedActiveCuratingProject.id);
+                  } else {
+                    onCreateProject();
+                  }
+                }}
+                disabled={isCreatingProject}
+                className={`h-9 rounded-xl text-sm px-3.5 sm:px-4 font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-50 ${
+                  resolvedActiveCuratingProject
+                    ? 'bg-zinc-900 border border-primary/50 text-primary'
+                    : 'bg-white text-brand-black'
+                }`}
+              >
+                {resolvedActiveCuratingProject ? (
+                  <>
+                    <span className="material-symbols-outlined animate-spin !text-lg">progress_activity</span>
+                    <span className="sm:hidden">Curating...</span>
+                    <span className="hidden sm:inline">View Active Curation</span>
+                  </>
+                ) : isCreatingProject ? (
+                  <>
+                    <span className="material-symbols-outlined animate-spin !text-lg">progress_activity</span>
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined !text-lg font-bold">add</span>
+                    New Zcene
+                  </>
+                )}
+              </button>
             </div>
           </div>
 
@@ -715,7 +850,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 No Zcenes found matching &ldquo;{searchQuery}&rdquo;
               </h3>
               <p className="text-sm text-zinc-400 max-w-md mb-6">
-                Try searching for a different project title, root artist, or node name.
+                Try searching for a different Zcene title, root artist, or node name.
               </p>
               <Button
                 type="button"
@@ -960,7 +1095,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                           key={project.id}
                           data-testid={`dashboard-mobile-list-card-${project.id}`}
                           title={getProjectDisplayTitle(project)}
-                          formattedDate={project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Project'}
+                          formattedDate={project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Zcene'}
                           updatedAt={project.updatedAt}
                           sceneCount={sceneCount || 1}
                           rootArtistsCount={rootArtistsCount}
@@ -1085,7 +1220,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                           deepCutsCount,
                         } = computeDisplayProjectCardMetrics(project);
                         const displayTitle = getProjectDisplayTitle(project);
-                        const formattedDate = project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Project';
+                        const formattedDate = project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Zcene';
                         const isMapped = project.status === 'completed';
                         
                         const rowBg = DATA_TABLE_TOKENS.zebraBg(index);
@@ -1244,7 +1379,14 @@ const Dashboard: React.FC<DashboardProps> = ({
 
             <ModalBody className="space-y-4">
               <p className="leading-relaxed text-zinc-300 break-words">
-                Move <span className="font-semibold text-white">{projects.find(p => p.id === projectToDelete)?.name || 'this Zcene'}</span> to Trash? You can restore it free (0T) anytime within 30 days. After that, it&apos;s permanently deleted.
+                {(() => {
+                  const targetName = projects.find(p => p.id === projectToDelete)?.name?.trim();
+                  return targetName ? (
+                    <>Move the Zcene <span className="font-semibold text-white">{targetName}</span> to Trash?</>
+                  ) : (
+                    <>Move this Zcene to Trash?</>
+                  );
+                })()} You can restore it free (0T) anytime within 30 days. After that, it&apos;s permanently deleted.
               </p>
             </ModalBody>
 

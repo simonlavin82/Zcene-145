@@ -265,7 +265,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       );
 
       // Clean static heading without underline tabs
-      expect(screen.getByRole('heading', { level: 1, name: 'Your Zcenes' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Your Crates' })).toBeInTheDocument();
 
       // Active view shows Turnstile, strictly hides Trashed Spaced
       expect(screen.getByText('Turnstile')).toBeInTheDocument();
@@ -312,7 +312,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(screen.getByRole('heading', { name: 'Move to 30-Day Trash' })).toBeInTheDocument();
       const modalBody = screen.getByText(/You can restore it free \(0T\) anytime within 30 days/i);
       expect(modalBody).toHaveTextContent(
-        "Move Turnstile to Trash? You can restore it free (0T) anytime within 30 days. After that, it's permanently deleted."
+        "Move the Zcene Turnstile to Trash? You can restore it free (0T) anytime within 30 days. After that, it's permanently deleted."
       );
       expect(modalBody.textContent).not.toContain('conserve storage');
       expect(modalBody.textContent).not.toContain('\u2014');
