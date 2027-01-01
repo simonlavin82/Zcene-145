@@ -1217,7 +1217,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                         {/* Top-Up Bundles & Instant Delivery */}
                         <div className="p-6 bg-zinc-900/30 border border-zinc-800 rounded-xl space-y-4 mb-8">
                             <h4 className="text-base font-medium text-white flex items-center gap-2">
-                                <TokenIcon className="text-primary !text-[20px]" />
+                                <TokenIcon className="w-5 h-5 text-primary shrink-0" />
                                 Prepaid Token Packs &amp; Instant Digital Delivery
                             </h4>
                             <p className="text-sm text-zinc-400 leading-relaxed">
@@ -1270,7 +1270,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                             </div>
                             <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <h4 className="text-primary font-medium text-lg flex items-center gap-3">
-                                    <span className="material-symbols-outlined !text-xl">bolt</span>
+                                    <TokenIcon className="w-5 h-5 text-primary shrink-0" />
                                     One Curation at a Time &amp; Automatic Recovery
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">

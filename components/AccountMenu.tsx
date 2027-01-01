@@ -220,7 +220,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                     onClick={handleTopUpClick}
                     className={MENU_ROW_CLASS}
                   >
-                    <TokenIcon className="!text-[18px] text-zinc-500 shrink-0" />
+                    <TokenIcon className="w-[18px] h-[18px] text-zinc-500 shrink-0" />
                     Top Up Tokens
                   </button>
                 )}

@@ -1282,7 +1282,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(tokenError.className).toContain('border-red-500/30');
     expect(tokenError.className).toContain('text-zinc-200');
     expect(tokenShell.textContent).not.toContain('\u2014');
-    expect(tokenShell.querySelector('.material-symbols-outlined')?.textContent).toBe('bolt');
+    expect(tokenShell.querySelector('svg[data-icon="zcene-token"]')).not.toBeNull();
     tokenRender.unmount();
 
     const stripeRender = render(
@@ -1315,7 +1315,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(selectedPreset.className).toContain('rgba(246,228,104,0.15)');
     expect(selectedPreset.className).not.toContain('rgba(255,95,31,0.15)');
     expect(stripeShell.textContent).not.toContain('\u2014');
-    expect(stripeShell.querySelector('.material-symbols-outlined')?.textContent).toBe('bolt');
+    expect(stripeShell.querySelector('svg[data-icon="zcene-token"]')).not.toBeNull();
     stripeRender.unmount();
 
     const shareRender = render(

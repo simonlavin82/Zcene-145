@@ -340,12 +340,13 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     const project = createMockProject({ id: 'proj-mobile', name: 'Mouthpiece', seedArtists: 'Mouthpiece' });
     renderDashboard([project], true);
 
-    // Mobile (< 768px) uses Option M1 single ghost Grid/List toggle in sticky header
-    const mobileToggleBtn = screen.getByTestId('dashboard-mobile-view-toggle');
+    // Mobile (< 768px) houses Grid/List switch inside the overflow menu
+    const overflowBtn = screen.getByTestId('header-mobile-menu-button');
+    fireEvent.click(overflowBtn);
+    const mobileToggleBtn = screen.getByTestId('header-mobile-view-toggle');
     expect(mobileToggleBtn).toBeInTheDocument();
-    expect(mobileToggleBtn.getAttribute('aria-label')).toBe('Switch to List View');
+    expect(mobileToggleBtn).toHaveTextContent('Switch to List View');
     fireEvent.click(mobileToggleBtn);
-    expect(mobileToggleBtn.getAttribute('aria-label')).toBe('Switch to Grid View');
     const mobileList = screen.getByTestId('dashboard-mobile-list');
     expect(mobileList).toBeInTheDocument();
     expect(mobileList.className).toContain('bg-zinc-900');
@@ -357,8 +358,10 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     expect(mobileRow.className).toContain('rounded-b-[15px]');
     expect(screen.queryByTestId('dashboard-desktop-table')).not.toBeInTheDocument();
     expect(document.querySelector('table')).toBeNull();
-    fireEvent.click(mobileToggleBtn);
-    expect(mobileToggleBtn.getAttribute('aria-label')).toBe('Switch to List View');
+    fireEvent.click(overflowBtn);
+    const switchToGridBtn = screen.getByTestId('header-mobile-view-toggle');
+    expect(switchToGridBtn).toHaveTextContent('Switch to Grid View');
+    fireEvent.click(switchToGridBtn);
     expect(screen.queryByTestId('dashboard-mobile-list')).not.toBeInTheDocument();
 
     // Collapsed by default: single trigger, zero search inputs mounted
@@ -376,11 +379,13 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     const searchInput = screen.getByPlaceholderText('Search Zcenes...');
     expect(document.activeElement).toBe(searchInput);
 
-    // Sibling sticky-header controls (BrandHeaderLogo & mobile Grid/List toggle) are marked inert while takeover is open
+    // Sibling sticky-header controls (BrandHeaderLogo, overflow trigger & token button) are marked inert while takeover is open
     const logoWrapper = screen.getByLabelText('Logo').closest('[inert]');
     expect(logoWrapper).not.toBeNull();
-    const viewToggleWrapper = screen.getByTestId('dashboard-mobile-view-toggle').closest('[inert]');
-    expect(viewToggleWrapper).not.toBeNull();
+    const overflowWrapper = screen.getByTestId('header-mobile-menu-button').closest('[inert]');
+    expect(overflowWrapper).not.toBeNull();
+    const tokenWrapper = screen.getByTestId('header-token-pill').closest('[inert]');
+    expect(tokenWrapper).not.toBeNull();
 
     // Blur while empty collapses back to trigger
     fireEvent.blur(searchInput);

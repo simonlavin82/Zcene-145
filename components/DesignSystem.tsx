@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { View, Project } from '../types';
 import { computeLiveSceneDuplicateState } from '../shared/multiSceneUtils';
 import * as d3 from 'd3';
-import { ZceneLogo, InstagramIcon, ZceneAbbreviatedLogo, FaviconLogo, LegendSymbol, SortControls, Spinner, HelpIcon, MicIcon, StackIcon, LibraryIcon, VisibilityIcon, VisibilityOffIcon, LoadingSpinner, DETAIL_THINKING_STEPS, GRAPH_THINKING_STEPS, BandcampIcon, TokenIcon } from './Icons';
+import { ZceneLogo, InstagramIcon, ZceneAbbreviatedLogo, FaviconLogo, LegendSymbol, SortControls, Spinner, HelpIcon, MicIcon, StackIcon, LibraryIcon, VisibilityIcon, VisibilityOffIcon, LoadingSpinner, DETAIL_THINKING_STEPS, GRAPH_THINKING_STEPS, BandcampIcon, TokenIcon, ZceneTokenIcon } from './Icons';
 import { ZceneSplashLockup, SPLASH_SURFACE_STYLE } from './SplashScreen';
 import ViewToggle from './ViewToggle';
 import Header from './Header';
@@ -1705,7 +1705,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-1.5">
                                         <p className="text-zinc-200 font-semibold">Calm Neutral Containers</p>
-                                        <p><strong>ROOTS</strong> scene cards never wear full-card <code className="text-zinc-300 font-mono">border-primary</code> outlines in either creation or post-curation modes. Crates <code className="text-zinc-300 font-mono">&lt;DashboardProjectCard /&gt;</code> and idle <code className="text-zinc-300 font-mono">&lt;CreateProjectCard /&gt;</code> tiles likewise stay calm neutral on hover (no yellow hover borders), reserving yellow strictly for keyboard <code className="text-primary font-mono">focus-visible</code> focus indicators and active curation lock status.</p>
+                                        <p><strong>ROOTS</strong> scene cards never wear full-card <code className="text-zinc-300 font-mono">border-primary</code> outlines in either creation or post-curation modes. Crates <code className="text-zinc-300 font-mono">&lt;DashboardProjectCard /&gt;</code>, idle <code className="text-zinc-300 font-mono">&lt;CreateProjectCard /&gt;</code> tiles, and the header Token Balance button (<code className="text-zinc-300 font-mono">bg-zinc-900 border-zinc-700/50</code> matching <code className="text-zinc-300 font-mono">My Stack</code> and <code className="text-zinc-300 font-mono">Markers</code>) likewise stay calm neutral, reserving yellow strictly for <code className="text-primary font-mono">&lt;ZceneTokenIcon /&gt;</code> inside, keyboard <code className="text-primary font-mono">focus-visible</code> indicators, and active curation lock status.</p>
                                     </div>
                                 </div>
                             </div>
@@ -1795,7 +1795,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div>
                                 <h3 className="text-xl font-medium text-zinc-200 mb-6">Token Economy, Verification &amp; Auth</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                                    <IconDisplay icon={<TokenIcon className="text-zinc-300" />} name="Tokens / Direct Hit" pxSize="18px" description="Centralized <TokenIcon /> marking wallet balance, Top-Up actions, token gates, and instant cache hits." implementation="&lt;TokenIcon /&gt;" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<ZceneTokenIcon className="w-5 h-5 text-primary" />} name="Zcene Token (Z-Coin)" pxSize="18px" description="Bespoke 24x24 inline SVG Z-coin (<ZceneTokenIcon /> / <TokenIcon />) marking header wallet balance, Top-Up actions, token gates, and prepaid token docs." implementation="&lt;ZceneTokenIcon /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">account_balance_wallet</span>} name="Low-Balance Gate" pxSize="18px" description="Displayed in TokenConfirmationDialog when wallet balance is insufficient." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">checklist</span>} name="Confirm Your Artists" pxSize="18px" description="Header icon for ConsolidatedValidationModal pre-flight verification." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">monitoring</span>} name="Discovery Ledger" pxSize="18px" description="Navigates to Token Activity, Stack Archive, and Admin Control Room." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -1857,7 +1857,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <ul className="text-xs text-zinc-400 space-y-1.5 list-disc list-outside pl-4">
                                             <li><strong className="text-zinc-200">Equal Bento Frame:</strong> Left, right, bottom, and internal gutters between <code className="text-zinc-300">Roots</code>, <code className="text-zinc-300">Connections</code>, and <code className="text-zinc-300">Deep Cuts</code> are all 16px (<code className="text-zinc-300">px-4 pb-4 gap-4</code>), matching <code className="text-zinc-300">rounded-2xl</code> corners.</li>
-                                            <li><strong className="text-zinc-200">Crates Two-Band Rhythm:</strong> Sticky <code className="text-zinc-300">&lt;Header view=&quot;dashboard&quot; /&gt;</code> hosts <code className="text-zinc-300">Search Zcenes...</code> and Grid/List separated from global nav by a <code className="text-zinc-300">border-zinc-700/80</code> hairline on desktop (collapsing to search icon takeover + borderless ghost Grid/List toggle on mobile). Below, one consolidated heading row pairs <code className="text-zinc-300">Your Crates</code> + borderless Material <code className="text-zinc-300">sort</code> dropdown with <code className="text-zinc-300">+ New Zcene</code> above <code className="text-zinc-300">space-y-4 sm:space-y-5</code> and Grid View <code className="text-zinc-300">pt-6</code> preserving folder tab clearance.</li>
+                                            <li><strong className="text-zinc-200">Crates Two-Band Rhythm:</strong> Sticky <code className="text-zinc-300">&lt;Header view=&quot;dashboard&quot; /&gt;</code> hosts desktop <code className="text-zinc-300">Search Zcenes...</code> and Grid/List beside global nav with calm neutral chrome (on mobile, compact Search takeover sits beside Z-coin, the <code className="text-zinc-300">&#8942;</code> overflow menu holding <code className="text-zinc-300">Switch to List View / Grid View</code>, and Avatar). Below, one consolidated heading row pairs <code className="text-zinc-300">Your Crates</code> + borderless Material <code className="text-zinc-300">sort</code> dropdown with <code className="text-zinc-300">+ New Zcene</code> above <code className="text-zinc-300">space-y-4 sm:space-y-5</code> and Grid View <code className="text-zinc-300">pt-6</code> preserving folder tab clearance.</li>
                                             <li><strong className="text-zinc-200">Zine Sticky Toolbar:</strong> Decoupled <code className="text-zinc-300">h-16 px-4</code> bar sits full-bleed above the centered editorial spread.</li>
                                         </ul>
                                     </div>
@@ -3854,11 +3854,27 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         Inside the 64px collapsed desktop rails, <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">&lt;ContextualIndicator size=&quot;lg&quot; /&gt;</code> retains its crisp <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">border-2</code> passive count silhouette at the bottom so it reads unmistakably distinct from the borderless ghost navigation controls (<code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">RailGhostButtonStyles</code>) centered above it. See <a href="#viewports" onClick={(e) => handleNavClick(e, 'viewports')} className="text-primary hover:underline">Viewports → Desktop Collapsed Rail Anatomy</a>.
                                     </p>
                                 </div>
-                                <div className="mt-6 pt-5 border-t border-zinc-800/80 space-y-2">
-                                    <p className="text-sm text-primary font-semibold">Brand-Accent Token Value Pills</p>
-                                    <p className="text-xs text-zinc-400 leading-relaxed">
-                                        Distinct from monochrome count indicators, wallet balance pills inside navigation headers (compact <code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">h-9 md:h-8</code> button with <code className="text-xs text-zinc-300 font-mono">bolt</code> icon and numeric balance) and profile dropdowns (<code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">font-mono text-[10px] bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded whitespace-nowrap shrink-0</code>) lock to a single line so 3 to 4 digit balances (<code className="text-xs text-zinc-300 font-mono">149</code> to <code className="text-xs text-zinc-300 font-mono">9999</code>) never compress or wrap sibling menu labels.
-                                    </p>
+                                <div className="mt-6 pt-5 border-t border-zinc-800/80 space-y-4">
+                                    <div className="space-y-2">
+                                        <p className="text-sm text-primary font-semibold">Neutral Header Token Balance Button (&lt;ZceneTokenIcon /&gt;)</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">
+                                            Wallet balance buttons inside navigation headers use the exact same calm neutral <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">h-9 rounded-xl bg-zinc-900 border border-zinc-700/50</code> chrome as <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">My Stack</code> and <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">Markers</code>, reserving Brand Yellow strictly for the bespoke <code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">&lt;ZceneTokenIcon /&gt;</code> inside so 3 to 4 digit balances (<code className="text-xs text-zinc-300 font-mono">149</code> to <code className="text-xs text-zinc-300 font-mono">9999</code>) lock cleanly onto one line.
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 p-4 bg-zinc-900/60 border border-zinc-800 rounded-xl print-preserve-surface zcene-print-keep">
+                                        <span className="h-9 inline-flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 shadow-lg border border-zinc-700/50 px-2.5 gap-1.5 leading-none">
+                                            <ZceneTokenIcon className="w-[18px] h-[18px] text-primary shrink-0" />
+                                            <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">149</span>
+                                        </span>
+                                        <span className="h-9 inline-flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 shadow-lg border border-zinc-700/50 pl-2.5 pr-3.5 gap-2 leading-none">
+                                            <StackIcon className="!text-[18px]" />
+                                            <span className="text-xs font-medium">My Stack</span>
+                                        </span>
+                                        <span className="h-9 inline-flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 shadow-lg border border-zinc-700/50 pl-2.5 pr-3.5 gap-2 leading-none">
+                                            <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
+                                            <span className="text-xs font-medium">Markers</span>
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -4867,7 +4883,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             {/* Group 1: Wallet & Workspace */}
                                             <div className="p-0.5 space-y-0.5">
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                    <TokenIcon className="!text-[18px] text-zinc-500 shrink-0" />
+                                                    <TokenIcon className="w-[18px] h-[18px] text-zinc-500 shrink-0" />
                                                     Top Up Tokens
                                                 </div>
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
@@ -4922,6 +4938,26 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             </div>
                                         </div>
                                         <p className="text-[11px] font-mono text-zinc-500 text-center">Triggered by borderless Material sort icon next to Your Crates</p>
+                                    </div>
+
+                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Mobile Overflow Menu (&#8942; on /crates)</h3>
+                                    <div className="bg-zinc-950 p-8 rounded-xl border border-zinc-800 flex flex-col items-center gap-4 print-preserve-surface zcene-print-keep">
+                                        <div className="w-56 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 space-y-0.5">
+                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-3">
+                                                <StackIcon className="!text-[18px] text-zinc-500" />
+                                                <span>My Stack</span>
+                                            </div>
+                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-3">
+                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500">stylus_highlighter</span>
+                                                <span>Markers</span>
+                                            </div>
+                                            <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-3">
+                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500">format_list_bulleted</span>
+                                                <span>Switch to List View</span>
+                                            </div>
+                                        </div>
+                                        <p className="text-[11px] font-mono text-zinc-500 text-center">View toggle shown strictly on /crates when activeProjects &gt; 0</p>
                                     </div>
 
                                     <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Multi-Select Filter Dropdown</h3>

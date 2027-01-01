@@ -55,7 +55,7 @@ const baseDashboardProps = (projects: Project[], isSmallScreen = false) => ({
 });
 
 describe('/crates two-band header consolidation, sort dropdown & Zcene terminology', () => {
-  it('renders sticky desktop Search Zcenes... + Grid/List + hairline divider inside Header, leaving non-dashboard headers clean', () => {
+  it('renders sticky desktop Search Zcenes... + Grid/List (no hairline) and neutral Z-coin token button inside Header, leaving non-dashboard headers clean', () => {
     const { container, unmount } = render(
       <Dashboard {...baseDashboardProps([makeProject()], false)} />
     );
@@ -66,7 +66,15 @@ describe('/crates two-band header consolidation, sort dropdown & Zcene terminolo
     expect(within(tools).getByPlaceholderText('Search Zcenes...')).toBeInTheDocument();
     expect(within(tools).getByRole('button', { name: 'Grid View' })).toBeInTheDocument();
     expect(within(tools).getByRole('button', { name: 'List View' })).toBeInTheDocument();
-    expect(tools.querySelector('[data-hairline="true"]')).not.toBeNull();
+    expect(tools.querySelector('[data-hairline="true"]')).toBeNull();
+
+    const tokenBtn = within(headerEl).getByTestId('header-token-pill');
+    expect(tokenBtn.className).toContain('border-zinc-700/50');
+    expect(tokenBtn.className).not.toContain('border-primary/40');
+    expect(tokenBtn.className).not.toContain('hover:border-primary');
+    const tokenSvg = tokenBtn.querySelector('svg[data-icon="zcene-token"]');
+    expect(tokenSvg).not.toBeNull();
+    expect(tokenSvg?.getAttribute('class')).toContain('text-primary');
 
     const headingRow = screen.getByTestId('crates-heading-row');
     expect(within(headingRow).getByRole('heading', { level: 1, name: 'Your Crates' })).toBeInTheDocument();
@@ -126,28 +134,43 @@ describe('/crates two-band header consolidation, sort dropdown & Zcene terminolo
     expect(screen.queryByTestId('dashboard-header-tools')).not.toBeInTheDocument();
   });
 
-  it('supports mobile Search takeover + Option M1 ghost Grid/List toggle and masks header siblings inert', () => {
-    const { container } = render(
+  it('supports mobile Search takeover, moves Grid/List switch inside the overflow menu, and omits it on empty/non-dashboard views', () => {
+    const { container, rerender } = render(
       <Dashboard {...baseDashboardProps([makeProject()], true)} />
     );
 
     const headerEl = container.querySelector('header') as HTMLElement;
     const searchTrigger = within(headerEl).getByTestId('dashboard-search-trigger');
-    const viewToggle = within(headerEl).getByTestId('dashboard-mobile-view-toggle');
-    expect(viewToggle.getAttribute('aria-label')).toBe('Switch to List View');
+    expect(screen.queryByTestId('dashboard-mobile-view-toggle')).not.toBeInTheDocument();
 
-    fireEvent.click(viewToggle);
-    expect(viewToggle.getAttribute('aria-label')).toBe('Switch to Grid View');
+    const overflowBtn = within(headerEl).getByTestId('header-mobile-menu-button');
+    fireEvent.click(overflowBtn);
+    const listMenuItem = screen.getByTestId('header-mobile-view-toggle');
+    expect(listMenuItem).toHaveTextContent('Switch to List View');
+    expect(listMenuItem.textContent).toContain('format_list_bulleted');
+    fireEvent.click(listMenuItem);
     expect(screen.getByTestId('dashboard-mobile-list')).toBeInTheDocument();
+
+    fireEvent.click(overflowBtn);
+    const gridMenuItem = screen.getByTestId('header-mobile-view-toggle');
+    expect(gridMenuItem).toHaveTextContent('Switch to Grid View');
+    expect(gridMenuItem.textContent).toContain('grid_view');
+    fireEvent.click(gridMenuItem);
+    expect(screen.queryByTestId('dashboard-mobile-list')).not.toBeInTheDocument();
 
     fireEvent.click(searchTrigger);
     expect(screen.getByTestId('dashboard-search-overlay')).toBeInTheDocument();
     expect(screen.getByLabelText('Logo').closest('[inert]')).not.toBeNull();
-    expect(screen.getByTestId('dashboard-mobile-view-toggle').closest('[inert]')).not.toBeNull();
+    expect(screen.getByTestId('header-mobile-menu-button').closest('[inert]')).not.toBeNull();
     expect(screen.getByTestId('header-token-pill').closest('[inert]')).not.toBeNull();
 
     fireEvent.keyDown(screen.getByPlaceholderText('Search Zcenes...'), { key: 'Escape' });
     expect(screen.queryByTestId('dashboard-search-overlay')).not.toBeInTheDocument();
+
+    // 0-Zcene empty state omits Grid/List item from overflow menu
+    rerender(<Dashboard {...baseDashboardProps([], true)} />);
+    fireEvent.click(screen.getByTestId('header-mobile-menu-button'));
+    expect(screen.queryByTestId('header-mobile-view-toggle')).not.toBeInTheDocument();
   });
 
   it('opens the Material sort dropdown beside Your Crates with keyboard navigation, active check, and outside-click close', () => {
@@ -234,12 +257,18 @@ describe('/crates two-band header consolidation, sort dropdown & Zcene terminolo
     expect(helpSrc).toContain('Zcene curates one Zcene per account at a time');
     expect(helpSrc).toContain('authenticated account email and Zcene name');
     expect(helpSrc).not.toContain('Zcene curates one project per account at a time');
+    expect(helpSrc).not.toContain('>bolt<');
 
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf8');
     expect(dsSrc).toContain('Sort Dropdown (Your Crates)');
     expect(dsSrc).toContain('Sort Crates Menu');
+    expect(dsSrc).toContain('Zcene Token (Z-Coin)');
+    expect(dsSrc).toContain('Neutral Header Token Balance Button');
+    expect(dsSrc).toContain('Mobile Overflow Menu');
     expect(dsSrc).toContain('Search Zcenes...');
     expect(dsSrc).not.toContain('Find in zcenes...');
     expect(dsSrc).not.toContain('Your Zcenes');
+    expect(dsSrc).not.toContain('Brand-Accent Token Value Pills');
+    expect(dsSrc).not.toContain('border-zinc-700/80</code> hairline');
   });
 });

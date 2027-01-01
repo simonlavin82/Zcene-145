@@ -48,6 +48,8 @@ interface HeaderProps {
   isActive?: boolean;
   dashboardControls?: React.ReactNode;
   isDashboardSearchOpen?: boolean;
+  dashboardViewMode?: 'grid' | 'list';
+  onToggleDashboardViewMode?: () => void;
 }
 
 export interface BrandHeaderLogoProps {
@@ -111,6 +113,8 @@ const Header: React.FC<HeaderProps> = ({
   isActive = true,
   dashboardControls,
   isDashboardSearchOpen = false,
+  dashboardViewMode,
+  onToggleDashboardViewMode,
 }) => {
   const isDashboard = view === 'dashboard';
   const isSubpage = view === 'subpage';
@@ -358,11 +362,11 @@ const Header: React.FC<HeaderProps> = ({
                 type="button"
                 data-testid="header-token-pill"
                 onClick={triggerTopUpModal}
-                className="relative h-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer before:absolute before:inset-[-4px] before:content-['']"
+                className="relative h-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-800 text-zinc-200 hover:text-white transition-colors leading-none shadow-lg border border-zinc-700/50 px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer before:absolute before:inset-[-4px] before:content-['']"
                 title="Top Up Tokens"
                 aria-label={`Token balance: ${tokenBalance} tokens. Click to top up.`}
               >
-                <TokenIcon className="text-primary !text-[15px]" />
+                <TokenIcon className="w-[18px] h-[18px] text-primary shrink-0" />
                 <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">{tokenBalance}</span>
               </button>
             )}
@@ -465,6 +469,26 @@ const Header: React.FC<HeaderProps> = ({
                                   <span className="material-symbols-outlined !text-[18px] text-zinc-500">stylus_highlighter</span>
                                   Markers
                                 </button>
+                                {isDashboard && dashboardViewMode && onToggleDashboardViewMode && (
+                                  <>
+                                    <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      data-testid="header-mobile-view-toggle"
+                                      onClick={() => {
+                                        closeOverflowMenu(false);
+                                        onToggleDashboardViewMode();
+                                      }}
+                                      className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200 focus:outline-none transition-all rounded-lg flex items-center gap-3 cursor-pointer"
+                                    >
+                                      <span className="material-symbols-outlined !text-[18px] text-zinc-500">
+                                        {dashboardViewMode === 'grid' ? 'format_list_bulleted' : 'grid_view'}
+                                      </span>
+                                      {dashboardViewMode === 'grid' ? 'Switch to List View' : 'Switch to Grid View'}
+                                    </button>
+                                  </>
+                                )}
                                 {onShare && (
                                   <>
                                     <div className="border-t border-zinc-800/80 my-1.5 w-full" />

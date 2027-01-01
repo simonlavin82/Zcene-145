@@ -17,7 +17,6 @@ import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUti
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { Button, ToolbarSearch, LayoutSizes, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
-import { HairlineDivider } from './ui/HairlineRow';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 import { getDefaultCrateColorForBucket, packCratesForRecentGrid } from '../utils/cratePacking';
@@ -624,39 +623,19 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   const dashboardHeaderControls = activeProjects.length > 0 ? (
     isSmallScreen ? (
-      <>
-        <ToolbarSearch
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search Zcenes..."
-          isMobile={true}
-          isMobileOpen={isSearchExpanded}
-          onMobileOpenChange={setIsSearchExpanded}
-          size="control"
-          overlayClassName="z-30 px-4 bg-background-dark/95 backdrop-blur-md pointer-events-auto"
-          triggerTestId="dashboard-search-trigger"
-          inputTestId="dashboard-search-input"
-          overlayTestId="dashboard-search-overlay"
-        />
-        <div
-          className={`flex items-center transition-opacity duration-150 ${isSearchExpanded ? 'opacity-0 pointer-events-none' : ''}`}
-          aria-hidden={isSearchExpanded ? true : undefined}
-          inert={isSearchExpanded ? true : undefined}
-        >
-          <button
-            type="button"
-            data-testid="dashboard-mobile-view-toggle"
-            onClick={() => setView((prev) => (prev === 'grid' ? 'list' : 'grid'))}
-            className={HeaderGhostIconButtonStyles}
-            title={view === 'grid' ? 'Switch to List View' : 'Switch to Grid View'}
-            aria-label={view === 'grid' ? 'Switch to List View' : 'Switch to Grid View'}
-          >
-            <span className="material-symbols-outlined !text-[18px]">
-              {view === 'grid' ? 'view_list' : 'grid_view'}
-            </span>
-          </button>
-        </div>
-      </>
+      <ToolbarSearch
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Search Zcenes..."
+        isMobile={true}
+        isMobileOpen={isSearchExpanded}
+        onMobileOpenChange={setIsSearchExpanded}
+        size="control"
+        overlayClassName="z-30 px-4 bg-background-dark/95 backdrop-blur-md pointer-events-auto"
+        triggerTestId="dashboard-search-trigger"
+        inputTestId="dashboard-search-input"
+        overlayTestId="dashboard-search-overlay"
+      />
     ) : (
       <div data-testid="dashboard-header-tools" className="flex items-center gap-2 lg:gap-3">
         <ToolbarSearch
@@ -679,7 +658,6 @@ const Dashboard: React.FC<DashboardProps> = ({
             { id: 'list', icon: 'list', label: 'List View' },
           ]}
         />
-        <HairlineDivider className="border-zinc-700/80 h-5" />
       </div>
     )
   ) : null;
@@ -720,6 +698,12 @@ const Dashboard: React.FC<DashboardProps> = ({
         isActive={isActive}
         dashboardControls={dashboardHeaderControls}
         isDashboardSearchOpen={isSmallScreen && isSearchExpanded}
+        dashboardViewMode={activeProjects.length > 0 ? view : undefined}
+        onToggleDashboardViewMode={
+          activeProjects.length > 0
+            ? () => setView((prev) => (prev === 'grid' ? 'list' : 'grid'))
+            : undefined
+        }
       />
 
       
