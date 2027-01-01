@@ -9,6 +9,7 @@ import { View, Project } from '../types';
 import { computeLiveSceneDuplicateState } from '../shared/multiSceneUtils';
 import * as d3 from 'd3';
 import { ZceneLogo, InstagramIcon, ZceneAbbreviatedLogo, FaviconLogo, LegendSymbol, SortControls, Spinner, HelpIcon, MicIcon, StackIcon, LibraryIcon, VisibilityIcon, VisibilityOffIcon, LoadingSpinner, DETAIL_THINKING_STEPS, GRAPH_THINKING_STEPS, BandcampIcon, TokenIcon } from './Icons';
+import { ZceneSplashLockup, SPLASH_SURFACE_STYLE } from './SplashScreen';
 import ViewToggle from './ViewToggle';
 import Header from './Header';
 import { AdminViewToggle } from './ui/AdminViewToggle';
@@ -1969,6 +1970,36 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
                                     The <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">Zc</code> brand mark is strictly reserved for root views (<strong>Landing</strong> and <strong>/crates</strong>). Inside any active Project or Subpage, the top-left slot swaps to the canonical borderless <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code> paired with the active Project Title or Subpage name (<strong>Design System</strong>, <strong>Engine</strong>, <strong>Help</strong>, <strong>Discovery Ledger</strong>, <strong>Trash</strong>, <strong>Terms of Service</strong>), routing deterministically to the prior workspace, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">/crates</code> (signed in), or Landing (guest) without invoking raw browser history. Full-screen <strong>Zine View</strong> behaves as an overlay over the active project and retains its <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Close &times;</code> action.
                                 </p>
+                            </div>
+
+                            <div className="space-y-4 pt-8 border-t border-zinc-800">
+                                <div
+                                    data-testid="design-system-splash-specimen"
+                                    className="rounded-xl border border-zinc-800 overflow-hidden bg-zinc-950 print-preserve-surface zcene-print-keep"
+                                >
+                                    <div
+                                        className="px-6 py-12 sm:py-16 flex flex-col items-center justify-center"
+                                        style={SPLASH_SURFACE_STYLE}
+                                    >
+                                        <ZceneSplashLockup animateMantra={false} />
+                                    </div>
+                                    <div className="px-6 py-4 border-t border-zinc-800/70 bg-zinc-950 space-y-2">
+                                        <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">
+                                            Splash / Loading Lockup (Auth, Crates Sync &amp; Beta Gate)
+                                        </h4>
+                                        <HairlineRow
+                                            wrap
+                                            dividerClassName="border-zinc-700/80"
+                                            className="text-xs text-zinc-400 font-mono"
+                                            items={[
+                                                <span key="asset">zcene-full-v5.json (335x170 transparent SVG Lottie, 60fps)</span>,
+                                                <span key="mantra">Mantra: font-mono text-[11px] font-medium uppercase tracking-[0.28em] text-zinc-500</span>,
+                                                <span key="hairline">HairlineRow border-zinc-700/80</span>,
+                                                <span key="motion">300ms opacity fade-in (prefers-reduced-motion static frame-0 fallback)</span>,
+                                            ]}
+                                        />
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </section>
