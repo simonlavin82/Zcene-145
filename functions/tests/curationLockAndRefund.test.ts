@@ -768,7 +768,7 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     ).resolves.toBeUndefined();
   });
 
-  it('Pillar 3: builds zero-em-dash admin email alert and fails open when Resend key missing or API fails', async () => {
+  it('Pillar 3: builds zero-em-dash admin email alert with Failed Artist, Preserved Scenes, Technical Detail and fails open when Resend key missing or API fails', async () => {
     const payload = {
       eventId: 'sess-fail-1',
       source: 'column3_worker_error',
@@ -777,13 +777,16 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
       projectId: 'proj-igorrr',
       projectName: 'Igorrr Scene',
       seedArtists: 'Igorrr',
+      failedArtist: 'Angine de Poitrine (angine-de-poitrine-fr)',
+      preservedScenes: 'Radiohead',
+      technicalDetail: 'UNVERIFIED_SEED_ENTITY: Primary seed "angine-de-poitrine-fr" failed digital catalog verification.',
       jobId: 'job-xyz',
       sceneId: 'scene-1',
       tokensRefunded: 10,
       isFullRefund: true,
       reason: 'Column 3 Worker Failure for scene scene-1',
       errorCode: 'CATALOG_VERIFICATION_TIMEOUT',
-      errorMessage: 'We hit a snag building this Zcene and had to stop before it finished. Our team has been alerted so we can look into it.',
+      errorMessage: 'Catalog verification timed out before we could finish mapping this scene. Our team has been alerted so we can look into it.',
       sunkTotalTokens: 42000,
       sunkCostUsd: 0.145,
       occurredAtMs: 1_800_000_000_000,
@@ -793,8 +796,25 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     expect(email.subject).toContain('[Zcene Alert] CATALOG_VERIFICATION_TIMEOUT: Igorrr (+10T refunded, $0.1450 sunk)');
     expect(email.text).toContain('fan@example.com');
     expect(email.text).toContain('proj-igorrr');
+    expect(email.text).toContain('Failed Artist: Angine de Poitrine (angine-de-poitrine-fr)');
+    expect(email.text).toContain('Preserved Scenes: Radiohead');
+    expect(email.text).toContain('Technical Detail: UNVERIFIED_SEED_ENTITY: Primary seed "angine-de-poitrine-fr"');
     expect(email.html).toContain('CATALOG_VERIFICATION_TIMEOUT');
+    expect(email.html).toContain('Failed Artist');
+    expect(email.html).toContain('Angine de Poitrine (angine-de-poitrine-fr)');
+    expect(email.html).toContain('Preserved Scenes');
+    expect(email.html).toContain('Radiohead');
+    expect(email.html).toContain('Technical Detail');
     expect(email.subject + email.text + email.html).not.toContain('\u2014');
+
+    const minimalEmail = buildAdminFailureAlertEmail({
+      ...payload,
+      failedArtist: undefined,
+      preservedScenes: undefined,
+      technicalDetail: undefined,
+    });
+    expect(minimalEmail.text).toContain('Preserved Scenes: None');
+    expect(minimalEmail.text).toContain('Technical Detail: None');
 
     const mockFetchOk = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     const okRes = await sendAdminCurationFailureAlert(payload, {
@@ -815,5 +835,68 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
       fetchFn: mockFetchErr as any,
     });
     expect(httpErrRes).toEqual({ sent: false, reason: 'http_error', status: 500 });
+  });
+
+  it('Phase 2: refunds 100% of a 10T session (1T pre-flight + 9T settlement) idempotently and writes failedArtist/preservedScenes/technicalDetail to curationFailures', async () => {
+    store.set('users/user-full-ref', { email: 'fullref@test.com', tokenBalance: 40, lifetimeTokensSpent: 10 });
+    store.set('users/user-full-ref/projects/proj-full-ref', { name: 'Angine de Poitrine + Radiohead', tokensSpent: 10 });
+    store.set('curationSessions/sess-full-ref', {
+      sessionId: 'sess-full-ref',
+      uid: 'user-full-ref',
+      status: 'settled',
+      preFlightTokensDeducted: 1,
+      creditablePreFlightTokens: 1,
+      settlementTokensDeducted: 9,
+      projectId: 'proj-full-ref',
+    });
+
+    const firstRefund = await refundProjectSettlementOnError({
+      uid: 'user-full-ref',
+      projectId: 'proj-full-ref',
+      curationSessionId: 'sess-full-ref',
+      includePreFlightCredit: true,
+      reason: 'Column 3 Worker Failure for scene scene-1',
+    });
+    expect(firstRefund).toEqual({ refundedTokens: 10, isFullRefund: true });
+    expect(store.get('users/user-full-ref')?.tokenBalance).toBe(50);
+    expect(store.get('users/user-full-ref/projects/proj-full-ref')?.tokensSpent).toBe(0);
+    expect(store.get('curationSessions/sess-full-ref')?.status).toBe('refunded_settlement');
+
+    // Second call is strictly idempotent
+    const secondRefund = await refundProjectSettlementOnError({
+      uid: 'user-full-ref',
+      projectId: 'proj-full-ref',
+      curationSessionId: 'sess-full-ref',
+      includePreFlightCredit: true,
+      reason: 'Duplicate retry',
+    });
+    expect(secondRefund).toEqual({ refundedTokens: 0, isFullRefund: false });
+    expect(store.get('users/user-full-ref')?.tokenBalance).toBe(50);
+
+    const docId = await recordCurationFailureAudit({
+      source: 'column3_worker_error',
+      uid: 'user-full-ref',
+      projectId: 'proj-full-ref',
+      projectName: 'Angine de Poitrine + Radiohead',
+      seedArtists: 'angine-de-poitrine-fr',
+      failedArtist: 'Angine de Poitrine (angine-de-poitrine-fr)',
+      preservedScenes: 'Radiohead',
+      technicalDetail: 'UNVERIFIED_SEED_ENTITY: Primary seed "angine-de-poitrine-fr" failed.',
+      jobId: 'job-full-ref',
+      curationSessionId: 'sess-full-ref',
+      sceneId: 'scene-1',
+      tokensRefunded: 10,
+      isFullRefund: true,
+      reason: 'Column 3 Worker Failure for scene scene-1',
+      errorCode: 'UNVERIFIED_SEED_ENTITY',
+      errorMessage: "We couldn't verify enough real catalog history for Angine de Poitrine to map this scene cleanly.",
+    });
+    expect(docId).toBe('sess-full-ref');
+    const ledgerDoc = store.get('adminLedger/system/curationFailures/sess-full-ref');
+    expect(ledgerDoc?.failedArtist).toBe('Angine de Poitrine (angine-de-poitrine-fr)');
+    expect(ledgerDoc?.preservedScenes).toBe('Radiohead');
+    expect(ledgerDoc?.technicalDetail).toBe('UNVERIFIED_SEED_ENTITY: Primary seed "angine-de-poitrine-fr" failed.');
+    expect(ledgerDoc?.tokensRefunded).toBe(10);
+    expect(ledgerDoc?.isFullRefund).toBe(true);
   });
 });

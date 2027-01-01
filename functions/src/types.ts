@@ -353,6 +353,8 @@ export interface Project {
   errorMessage?: string | null;
   partialError?: string | null;
   partialErrorRefundedTokens?: number | null;
+  partialErrorFailedArtist?: string | null;
+  partialErrorPreservedScenes?: string | null;
   coverImage?: string;
   seedImageUrl?: string;
   seedImageUrls?: (string | null)[];

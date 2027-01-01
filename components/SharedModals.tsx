@@ -3753,6 +3753,8 @@ export interface CurationFailureModalProps {
   isPartial?: boolean;
   message?: string | null;
   refundedTokens?: number | null;
+  failedArtist?: string | null;
+  preservedScenes?: string | null;
   onDismiss: () => void;
   onBackToDashboard?: () => void;
 }
@@ -3763,32 +3765,48 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
   isPartial = false,
   message,
   refundedTokens = null,
+  failedArtist = null,
+  preservedScenes = null,
   onDismiss,
   onBackToDashboard,
 }) => {
   if (!isOpen) return null;
 
-  const trimmedMessage = typeof message === 'string' && message.trim()
+  const baseMessage = typeof message === 'string' && message.trim()
     ? message.trim()
     : 'Something unexpected interrupted this Zcene before it could finish. Our team has been alerted so we can look into it.';
+
+  const trimmedFailedArtist = typeof failedArtist === 'string' ? failedArtist.trim() : '';
+  const trimmedPreservedScenes = typeof preservedScenes === 'string' ? preservedScenes.trim() : '';
+
+  const trimmedMessage = trimmedFailedArtist
+    ? baseMessage.replace(
+        'enough real catalog history here to map this scene cleanly.',
+        `enough real catalog history for ${trimmedFailedArtist} to map this scene cleanly.`
+      )
+    : baseMessage;
 
   const isZeroCostPartialOnly = Boolean(isPartial && refundedTokens === 0);
 
   const titleText = isPartial
-    ? 'Some Scenes Could Not Complete'
-    : 'Curation Could Not Complete';
+    ? 'We Saved What Held Up'
+    : "Couldn't Map This One";
 
   const refundHeading = isZeroCostPartialOnly
     ? 'No extra tokens charged'
     : isPartial
-      ? 'Uncompleted scenes refunded'
-      : 'Tokens refunded';
+      ? 'Every token returned'
+      : 'Tokens returned';
 
   const refundDetail = isZeroCostPartialOnly
-    ? 'Your completed scenes were saved cleanly, and the bundled Bridge Scene was included at 0T.'
+    ? 'Your finished scenes are saved and ready to explore, and the bundled Bridge Scene was included at 0T.'
     : isPartial
-      ? 'Your completed scenes were saved cleanly, and tokens for the remaining scenes have been returned to your balance.'
-      : 'Your tokens have been returned to your balance and no incomplete scene was saved.';
+      ? trimmedPreservedScenes
+        ? `${trimmedPreservedScenes} is saved in your Crates on the house, and every token from this run is back in your balance.`
+        : 'Your finished scenes are saved in your Crates on the house, and every token from this run is back in your balance.'
+      : 'Every token from this run is back in your balance, and nothing half-baked was saved.';
+
+  const primaryCtaLabel = isPartial ? 'Explore Zcene' : 'Got It';
 
   const modalContent = (
     <ModalContainer inline={inline} data-testid="curation-failure-modal">
@@ -3838,7 +3856,7 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
           data-testid="curation-failure-dismiss-btn"
           onClick={onDismiss}
         >
-          Got It
+          {primaryCtaLabel}
         </Button>
       </ModalFooter>
     </ModalContainer>

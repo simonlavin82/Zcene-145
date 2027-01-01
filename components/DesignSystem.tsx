@@ -2357,8 +2357,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <Callout tone="info" title="Info">
                                         Shared artist metadata is read from the Global Archive first to avoid redundant lookups.
                                     </Callout>
-                                    <Callout tone="positive" title="Tokens refunded">
-                                        Your tokens have been returned to your balance and no incomplete scene was saved.
+                                    <Callout tone="positive" title="Tokens returned">
+                                        Every token from this run is back in your balance, and nothing half-baked was saved.
                                     </Callout>
                                     <Callout tone="warning" title="Unused Token Balance Forfeiture">
                                         Any remaining unused tokens or active Deep Web passes are permanently forfeited upon voluntary deletion.
@@ -7304,7 +7304,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="w-full bg-red-900 border border-red-600 text-red-200 px-4 py-3 rounded-xl flex items-start justify-between gap-4">
                                             <div className="flex-grow min-w-0 break-all sm:break-words pt-2.5">
                                                 <strong className="font-medium text-red-100">Error: </strong>
-                                                <span>Operational limits exceeded. The curation engine is temporarily saturated. Retrying in a moment.</span>
+                                                <span>The curation engine is temporarily busy. Retrying in a moment.</span>
                                             </div>
                                             <button className="w-10 h-10 rounded-xl text-red-200 hover:bg-red-800 transition-colors flex-shrink-0 flex items-center justify-center">
                                                 <span className="material-symbols-outlined !text-[24px]">close</span>
@@ -7340,7 +7340,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <code className="text-xs text-zinc-500">RESOURCE_EXHAUSTED (429)</code>
                                         <div className="mt-3 pt-3 border-t border-zinc-800">
                                             <p className="text-[10px] font-semibold text-primary uppercase tracking-widest mb-1">Humanized (Zcene Tone)</p>
-                                            <p className="text-sm text-zinc-300">"Operational limits exceeded. The curation engine is temporarily saturated. Retrying in a moment."</p>
+                                            <p className="text-sm text-zinc-300">"The curation engine is temporarily busy. Retrying in a moment."</p>
                                         </div>
                                     </div>
                                     <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
@@ -7348,7 +7348,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <code className="text-xs text-zinc-500">Proxying failed / NetworkError</code>
                                         <div className="mt-3 pt-3 border-t border-zinc-800">
                                             <p className="text-[10px] font-semibold text-primary uppercase tracking-widest mb-1">Humanized (Zcene Tone)</p>
-                                            <p className="text-sm text-zinc-300">"Signal degradation. The connection has failed. Please verify your local network."</p>
+                                            <p className="text-sm text-zinc-300">"Connection dropped while reaching the curation engine. Reconnecting now..."</p>
                                         </div>
                                     </div>
                                 </div>

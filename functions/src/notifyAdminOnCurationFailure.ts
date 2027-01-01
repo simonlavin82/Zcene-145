@@ -8,6 +8,9 @@ export interface CurationFailureAlertPayload {
   projectId?: string | null;
   projectName?: string | null;
   seedArtists?: string | null;
+  failedArtist?: string | null;
+  preservedScenes?: string | null;
+  technicalDetail?: string | null;
   jobId?: string | null;
   curationSessionId?: string | null;
   sceneId?: string | null;
@@ -36,6 +39,9 @@ export function buildAdminFailureAlertEmail(data: CurationFailureAlertPayload): 
 } {
   const errorCode = String(data.errorCode || data.source || "CURATION_ERROR").trim();
   const seedDisplay = String(data.seedArtists || data.projectName || "Unknown seed").trim();
+  const failedArtistDisplay = String(data.failedArtist || "").trim() || seedDisplay;
+  const preservedScenesDisplay = String(data.preservedScenes || "").trim() || "None";
+  const technicalDetailDisplay = String(data.technicalDetail || "").trim().slice(0, 500) || "None";
   const userDisplay = String(data.userEmail || data.uid || "Unknown user").trim();
   const projectName = String(data.projectName || "Untitled project").trim();
   const projectId = String(data.projectId || "none").trim();
@@ -43,7 +49,11 @@ export function buildAdminFailureAlertEmail(data: CurationFailureAlertPayload): 
   const sceneId = String(data.sceneId || "scene-1").trim();
   const source = String(data.source || "column3_worker_error").trim();
   const tokensRefunded = Math.max(0, Number(data.tokensRefunded) || 0);
-  const refundKind = data.isFullRefund ? "Full refund" : "Partial uncompleted-scenes refund";
+  const refundKind = data.isFullRefund
+    ? "Full session refund"
+    : tokensRefunded === 0
+      ? "0T bundled Bridge (no charge)"
+      : "Partial refund";
   const sunkCostUsd = Number(data.sunkCostUsd || 0).toFixed(4);
   const sunkTotalTokens = Math.max(0, Number(data.sunkTotalTokens) || 0);
   const reason = String(data.reason || "Curation Failure").trim();
@@ -64,11 +74,14 @@ export function buildAdminFailureAlertEmail(data: CurationFailureAlertPayload): 
     `Occurred At (UTC): ${occurredIso}`,
     `User: ${userDisplay} (uid: ${data.uid || "unknown"})`,
     `Seed Artists: ${seedDisplay}`,
+    `Failed Artist: ${failedArtistDisplay}`,
+    `Preserved Scenes: ${preservedScenesDisplay}`,
     `Project: ${projectName} (projectId: ${projectId})`,
     `Scene / Job: ${sceneId} / ${jobId}`,
     `Refund: +${tokensRefunded}T (${refundKind})`,
     `Sunk AI Compute: $${sunkCostUsd} USD (${sunkTotalTokens.toLocaleString()} tokens)`,
     `Reason: ${reason}`,
+    `Technical Detail: ${technicalDetailDisplay}`,
     `User Message: ${errorMessage}`,
     ``,
     `Inspect Admin Ledger: https://zcene.online/analytics`,
@@ -87,10 +100,13 @@ export function buildAdminFailureAlertEmail(data: CurationFailureAlertPayload): 
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">UTC Timestamp</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7;">${escapeHtml(occurredIso)}</td></tr>
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">User</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7;">${escapeHtml(userDisplay)} (${escapeHtml(String(data.uid || "unknown"))})</td></tr>
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Seed Artists</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7; font-weight: 600;">${escapeHtml(seedDisplay)}</td></tr>
+          <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Failed Artist</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7; font-weight: 600; color: #b91c1c;">${escapeHtml(failedArtistDisplay)}</td></tr>
+          <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Preserved Scenes</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7;">${escapeHtml(preservedScenesDisplay)}</td></tr>
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Project / Scene / Job</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7;">${escapeHtml(projectName)} (${escapeHtml(projectId)}) / ${escapeHtml(sceneId)} / ${escapeHtml(jobId)}</td></tr>
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Refund</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7; color: #047857; font-weight: 600;">+${tokensRefunded}T (${escapeHtml(refundKind)})</td></tr>
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Sunk Compute</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7; color: #be123c; font-weight: 600;">$${sunkCostUsd} USD (${sunkTotalTokens.toLocaleString()} tokens)</td></tr>
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Reason</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7;">${escapeHtml(reason)}</td></tr>
+          <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa; border-bottom: 1px solid #e4e4e7;">Technical Detail</td><td style="padding: 8px 12px; border-bottom: 1px solid #e4e4e7; font-family: monospace; font-size: 12px; word-break: break-word;">${escapeHtml(technicalDetailDisplay)}</td></tr>
           <tr><td style="padding: 8px 12px; font-weight: 600; background: #fafafa;">User Message</td><td style="padding: 8px 12px;">${escapeHtml(errorMessage)}</td></tr>
         </tbody>
       </table>

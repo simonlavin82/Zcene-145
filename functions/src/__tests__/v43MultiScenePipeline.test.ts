@@ -95,6 +95,8 @@ import {
   findFailedPrimarySeedInBatch,
   resolvePartialHopFailureProjectTitle,
   buildPartialHopFailureSurvivingPayload,
+  resolveFailedArtistInfo,
+  formatUserFacingFailureMessage,
   stripTier3ArtworkCustomizationForTier1Write,
   normalizeDetailsForWrite,
 } from '../processCurationJob';
@@ -3242,6 +3244,39 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(remappedLinks).toHaveLength(1);
       expect(remappedLinks[0].sourceSceneId).toBe('scene-1');
       expect(remappedLinks[0].targetSceneId).toBe('scene-2');
+    });
+
+    it('resolveFailedArtistInfo and formatUserFacingFailureMessage produce curator-ready artist labels and messages', () => {
+      const info = resolveFailedArtistInfo({
+        error: new Error('UNVERIFIED_SEED_ENTITY: Primary seed "angine-de-poitrine-fr" failed digital catalog verification in Batch 1.'),
+        targetSceneId: 'scene-1',
+        scenes: [
+          {
+            ...createEmptyProjectScene(0, 'Angine de Poitrine'),
+            id: 'scene-1',
+            sceneId: 'scene-1',
+            seedArtists: 'Angine de Poitrine',
+          },
+        ],
+        artistList: ['angine-de-poitrine-fr'],
+        seedNames: { 'angine-de-poitrine-fr': 'Angine de Poitrine' },
+        lockedSeeds: { 'angine-de-poitrine-fr': { name: 'Angine de Poitrine' } },
+      });
+
+      expect(info).toEqual({
+        displayName: 'Angine de Poitrine',
+        slug: 'angine-de-poitrine-fr',
+        label: 'Angine de Poitrine (angine-de-poitrine-fr)',
+      });
+
+      const base =
+        "We couldn't verify enough real catalog history here to map this scene cleanly. Zcene would rather skip an act than bluff the lineage. Try another root artist and we'll map something sharp.";
+      expect(
+        formatUserFacingFailureMessage(base, 'UNVERIFIED_SEED_ENTITY', info.displayName)
+      ).toContain('enough real catalog history for Angine de Poitrine to map this scene cleanly.');
+      expect(
+        formatUserFacingFailureMessage(base, 'CATALOG_VERIFICATION_TIMEOUT', info.displayName)
+      ).toBe(base);
     });
   });
 });

@@ -19,6 +19,8 @@ exports.hoistPrimarySeedsFirst = hoistPrimarySeedsFirst;
 exports.findFailedPrimarySeedInBatch = findFailedPrimarySeedInBatch;
 exports.resolvePartialHopFailureProjectTitle = resolvePartialHopFailureProjectTitle;
 exports.buildPartialHopFailureSurvivingPayload = buildPartialHopFailureSurvivingPayload;
+exports.resolveFailedArtistInfo = resolveFailedArtistInfo;
+exports.formatUserFacingFailureMessage = formatUserFacingFailureMessage;
 exports.canonicalizeCachedProfileOrigin = canonicalizeCachedProfileOrigin;
 exports.computeStep6OriginSelfHealPatch = computeStep6OriginSelfHealPatch;
 exports.canonicalizeAndPruneSceneGraph = canonicalizeAndPruneSceneGraph;
@@ -1207,6 +1209,70 @@ function buildPartialHopFailureSurvivingPayload(params) {
         ...(recomputedTitle ? { name: recomputedTitle } : {}),
     };
     return { canonicalScenes, projectUpdate };
+}
+/**
+ * Extracts a human-readable display name, slug, and combined admin label for the
+ * artist that triggered a curation failure (e.g. "Angine de Poitrine (angine-de-poitrine-fr)").
+ */
+function resolveFailedArtistInfo(params) {
+    const { error, targetSceneId, scenes, artistList, seedNames, lockedSeeds } = params;
+    const rawMsg = String(error?.message || error || '');
+    const seedMatch = rawMsg.match(/Primary seed "([^"]+)"/i);
+    const matchedSlug = seedMatch?.[1]?.trim() || null;
+    const targetScene = Array.isArray(scenes)
+        ? scenes.find((s) => (s?.sceneId || s?.id) === targetSceneId)
+        : undefined;
+    const sceneSeedNames = targetScene ? (0, multiSceneUtils_1.toSeedArtistsArray)(targetScene.seedArtists) : [];
+    const fallbackSlug = matchedSlug ||
+        (Array.isArray(artistList) && artistList.length > 0 ? String(artistList[0] || '').trim() : '') ||
+        null;
+    let displayName = null;
+    if (fallbackSlug) {
+        const norm = (0, curatorService_1.normalizeArtistId)(fallbackSlug);
+        const bare = (0, isoCountries_1.stripCountrySlug)(norm);
+        const locked = lockedSeeds?.[fallbackSlug] ||
+            (norm ? lockedSeeds?.[norm] : undefined) ||
+            (bare ? lockedSeeds?.[bare] : undefined);
+        const mappedName = seedNames?.[fallbackSlug] ||
+            (norm ? seedNames?.[norm] : undefined) ||
+            (bare ? seedNames?.[bare] : undefined) ||
+            locked?.name;
+        if (typeof mappedName === 'string' && mappedName.trim()) {
+            displayName = mappedName.trim();
+        }
+        else if (sceneSeedNames.length > 0) {
+            const matchedSceneName = sceneSeedNames.find((name) => (0, isoCountries_1.isEntitySeedMatch)(fallbackSlug, name));
+            if (matchedSceneName) {
+                displayName = matchedSceneName.trim();
+            }
+        }
+        if (!displayName) {
+            displayName = (0, curatorService_1.cleanArtistDisplayName)((0, curatorService_1.titleCaseArtistId)((0, isoCountries_1.stripCountrySlug)(fallbackSlug))) || null;
+        }
+    }
+    else if (sceneSeedNames.length > 0) {
+        displayName = sceneSeedNames[0].trim() || null;
+    }
+    const slug = fallbackSlug || null;
+    let label = null;
+    if (displayName && slug && displayName.toLowerCase() !== slug.toLowerCase()) {
+        label = `${displayName} (${slug})`;
+    }
+    else {
+        label = displayName || slug || null;
+    }
+    return { displayName, slug, label };
+}
+/**
+ * Interpolates a known failed artist display name into the translated UNVERIFIED_SEED_ENTITY
+ * message while leaving all other messages untouched.
+ */
+function formatUserFacingFailureMessage(baseTranslatedMessage, errorCode, failedArtistDisplayName) {
+    const cleanName = typeof failedArtistDisplayName === 'string' ? failedArtistDisplayName.trim() : '';
+    if (errorCode === 'UNVERIFIED_SEED_ENTITY' && cleanName) {
+        return baseTranslatedMessage.replace('enough real catalog history here to map this scene cleanly.', `enough real catalog history for ${cleanName} to map this scene cleanly.`);
+    }
+    return baseTranslatedMessage;
 }
 /**
  * Non-destructively verifies and canonicalizes a cached entity profile's `details.origin`
@@ -6604,12 +6670,69 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             });
             return;
         }
+        const errorCode = classifyCurationErrorCode(error);
+        const failedArtistInfo = resolveFailedArtistInfo({
+            error,
+            targetSceneId,
+            scenes: existingProjectScenes,
+            artistList,
+            seedNames: jobData?.inputPayload?.seedNames || null,
+            lockedSeeds: jobData?.inputPayload?.lockedSeeds || null,
+        });
+        const userFacingErrorMessage = formatUserFacingFailureMessage(translatedError.userFriendlyMessage, errorCode, failedArtistInfo.displayName);
+        const rawTechnicalDetail = String(error?.message || error || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 500);
+        let liveProjData = null;
+        let survivingPayload = null;
+        let preservedScenesLabel = "";
+        if (hasCompletedScenes && jobData?.inputPayload?.projectId && jobData?.userId) {
+            console.warn(`[Curation Backend] Partial hop failure for scene ${targetSceneId}. Preserving completed scenes on project document.`);
+            try {
+                const liveProjSnap = await db
+                    .collection("users")
+                    .doc(jobData.userId)
+                    .collection("projects")
+                    .doc(jobData.inputPayload.projectId)
+                    .get();
+                if (liveProjSnap && liveProjSnap.exists) {
+                    liveProjData = liveProjSnap.data();
+                }
+            }
+            catch {
+                // Fall back to initialProjectDocData if live read fails
+            }
+            const liveName = liveProjData?.name ??
+                initialProjectDocData?.name ??
+                jobData?.inputPayload?.projectName;
+            survivingPayload = buildPartialHopFailureSurvivingPayload({
+                allScenes: existingProjectScenes,
+                failedSceneId: targetSceneId,
+                detailsMap: existingProjectDetailsMap,
+                liveDetailsCache: liveProjData?.detailsCache ?? initialProjectDocData?.detailsCache,
+                canvasLayout: liveProjData?.canvasLayout ?? existingProjectCanvasLayout,
+                existingCrossSceneLinks: liveProjData?.crossSceneLinks ?? initialProjectDocData?.crossSceneLinks,
+                existingOverarchingRationale: liveProjData?.overarchingRationale ?? initialProjectDocData?.overarchingRationale,
+                currentName: liveName,
+                fallbackArtistsStr: artistList.join('::'),
+            });
+            if (survivingPayload) {
+                const preservedTitles = [];
+                for (const sc of survivingPayload.canonicalScenes) {
+                    const title = (0, multiSceneUtils_1.generateProjectTitleFromScenes)([sc], survivingPayload.projectUpdate.detailsCache);
+                    if (title && title !== 'Untitled Zcene' && !preservedTitles.includes(title)) {
+                        preservedTitles.push(title);
+                    }
+                }
+                preservedScenesLabel = preservedTitles.join(', ');
+            }
+        }
         const totalSunkApiUsage = (0, tokenWallet_1.mergeApiUsageMaps)(jobData?.inputPayload?.foregroundApiUsage, collectedTokens);
         const { costUsd: sunkCostUsd } = (0, tokenWallet_1.computeApiUsageCostUsd)(totalSunkApiUsage);
         let refundOutcome = { refundedTokens: 0, isFullRefund: !hasCompletedScenes };
         let uncompletedScenesRefundCost = undefined;
         if (jobData?.userId && jobData?.inputPayload?.curationSessionId) {
-            // Sum costs across ALL remaining uncurated scenes (target + any queued scenes that won't run)
             uncompletedScenesRefundCost = (0, tokenWallet_1.computeUncompletedScenesRefundCost)({
                 scenes: existingProjectScenes,
                 targetSceneId,
@@ -6619,15 +6742,28 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     ? jobData.inputPayload.batchHasPaidNonBridgeScene
                     : undefined,
             });
-            refundOutcome = await (0, tokenWallet_1.refundProjectSettlementOnError)({
-                uid: jobData.userId,
-                projectId: jobData.inputPayload?.projectId,
-                curationSessionId: jobData.inputPayload.curationSessionId,
-                refundAmountOverride: uncompletedScenesRefundCost,
-                reason: `Column 3 Worker Failure for scene ${targetSceneId}`,
-                sunkCostUsd,
-                sunkApiUsage: totalSunkApiUsage,
-            });
+            // Unified 100% session refund policy: any paid session that cannot deliver the full requested
+            // Zcene refunds 100% of debited tokens (settlement + credited pre-flight), while bundled 0T
+            // Bridge failures stay 0T.
+            refundOutcome = uncompletedScenesRefundCost === 0
+                ? await (0, tokenWallet_1.refundProjectSettlementOnError)({
+                    uid: jobData.userId,
+                    projectId: jobData.inputPayload?.projectId,
+                    curationSessionId: jobData.inputPayload.curationSessionId,
+                    refundAmountOverride: 0,
+                    reason: `Column 3 Worker Failure for scene ${targetSceneId}`,
+                    sunkCostUsd,
+                    sunkApiUsage: totalSunkApiUsage,
+                })
+                : await (0, tokenWallet_1.refundProjectSettlementOnError)({
+                    uid: jobData.userId,
+                    projectId: jobData.inputPayload?.projectId,
+                    curationSessionId: jobData.inputPayload.curationSessionId,
+                    includePreFlightCredit: true,
+                    reason: `Column 3 Worker Failure for scene ${targetSceneId}`,
+                    sunkCostUsd,
+                    sunkApiUsage: totalSunkApiUsage,
+                });
         }
         if (jobData?.userId) {
             await (0, tokenWallet_1.recordCurationFailureAudit)({
@@ -6636,21 +6772,24 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 projectId: jobData.inputPayload?.projectId || null,
                 projectName: jobData.inputPayload?.projectName || artistList.join(", ") || null,
                 seedArtists: artistList.join(", ") || null,
+                failedArtist: failedArtistInfo.label,
+                preservedScenes: preservedScenesLabel || null,
+                technicalDetail: rawTechnicalDetail || null,
                 jobId,
                 curationSessionId: jobData.inputPayload?.curationSessionId || null,
                 sceneId: targetSceneId,
                 tokensRefunded: refundOutcome.refundedTokens,
                 isFullRefund: refundOutcome.isFullRefund,
                 reason: `Column 3 Worker Failure for scene ${targetSceneId}`,
-                errorCode: classifyCurationErrorCode(error),
-                errorMessage: translatedError.userFriendlyMessage,
+                errorCode,
+                errorMessage: userFacingErrorMessage,
                 sunkApiUsage: totalSunkApiUsage,
             });
             await (0, tokenWallet_1.releaseCurationLock)(jobData.userId, jobData?.inputPayload?.curationSessionId);
         }
         await jobDocRef.update({
             status: "failed",
-            errorMessage: translatedError.userFriendlyMessage,
+            errorMessage: userFacingErrorMessage,
             errorDetails: {
                 rawMessage: error.message || String(error),
                 statusCode: error.status || null,
@@ -6661,62 +6800,25 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             expireAt: firestore_2.Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000)
         });
         if (jobData?.inputPayload?.projectId && jobData?.userId) {
-            if (hasCompletedScenes) {
-                console.warn(`[Curation Backend] Partial hop failure for scene ${targetSceneId}. Preserving completed scenes on project document.`);
-                let liveProjData = null;
-                try {
-                    const liveProjSnap = await db
-                        .collection("users")
-                        .doc(jobData.userId)
-                        .collection("projects")
-                        .doc(jobData.inputPayload.projectId)
-                        .get();
-                    if (liveProjSnap && liveProjSnap.exists) {
-                        liveProjData = liveProjSnap.data();
-                    }
-                }
-                catch {
-                    // Fall back to initialProjectDocData if live read fails
-                }
-                const liveName = liveProjData?.name ??
-                    initialProjectDocData?.name ??
-                    jobData?.inputPayload?.projectName;
-                const survivingPayload = buildPartialHopFailureSurvivingPayload({
-                    allScenes: existingProjectScenes,
-                    failedSceneId: targetSceneId,
-                    detailsMap: existingProjectDetailsMap,
-                    liveDetailsCache: liveProjData?.detailsCache ?? initialProjectDocData?.detailsCache,
-                    canvasLayout: liveProjData?.canvasLayout ?? existingProjectCanvasLayout,
-                    existingCrossSceneLinks: liveProjData?.crossSceneLinks ?? initialProjectDocData?.crossSceneLinks,
-                    existingOverarchingRationale: liveProjData?.overarchingRationale ?? initialProjectDocData?.overarchingRationale,
-                    currentName: liveName,
-                    fallbackArtistsStr: artistList.join('::'),
+            if (hasCompletedScenes && survivingPayload) {
+                await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
+                    ...survivingPayload.projectUpdate,
+                    status: "completed",
+                    activeJobId: null,
+                    partialError: userFacingErrorMessage,
+                    partialErrorRefundedTokens: uncompletedScenesRefundCost === 0
+                        ? 0
+                        : refundOutcome.refundedTokens > 0
+                            ? refundOutcome.refundedTokens
+                            : null,
+                    partialErrorFailedArtist: failedArtistInfo.displayName || null,
+                    partialErrorPreservedScenes: preservedScenesLabel || null,
                 });
-                if (survivingPayload) {
-                    await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
-                        ...survivingPayload.projectUpdate,
-                        status: "completed",
-                        activeJobId: null,
-                        partialError: translatedError.userFriendlyMessage,
-                        partialErrorRefundedTokens: uncompletedScenesRefundCost === 0
-                            ? 0
-                            : refundOutcome.refundedTokens > 0
-                                ? refundOutcome.refundedTokens
-                                : null,
-                    });
-                }
-                else {
-                    await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
-                        status: "failed",
-                        errorMessage: translatedError.userFriendlyMessage,
-                        activeJobId: null
-                    });
-                }
             }
             else {
                 await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
                     status: "failed",
-                    errorMessage: translatedError.userFriendlyMessage,
+                    errorMessage: userFacingErrorMessage,
                     activeJobId: null
                 });
             }

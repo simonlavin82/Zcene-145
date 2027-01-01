@@ -917,6 +917,11 @@ async function recordCurationFailureAudit(params) {
                 projectId: projectId || existing?.projectId || null,
                 projectName: params.projectName || existing?.projectName || null,
                 seedArtists: params.seedArtists || existing?.seedArtists || null,
+                failedArtist: params.failedArtist || existing?.failedArtist || null,
+                preservedScenes: params.preservedScenes || existing?.preservedScenes || null,
+                technicalDetail: typeof params.technicalDetail === "string" && params.technicalDetail.trim()
+                    ? params.technicalDetail.trim().slice(0, 500)
+                    : existing?.technicalDetail || null,
                 jobId: jobId || existing?.jobId || null,
                 curationSessionId: curationSessionId || existing?.curationSessionId || null,
                 sceneId: sceneId || existing?.sceneId || null,
@@ -1284,7 +1289,7 @@ async function settleCurationProjectTokens(params) {
  * Preserves the non-refundable 1-Token Pre-Flight Flash Lookup Fee.
  */
 async function refundProjectSettlementOnError(params) {
-    const { uid, projectId, curationSessionId, refundAmountOverride, reason, sunkCostUsd, sunkApiUsage } = params;
+    const { uid, projectId, curationSessionId, refundAmountOverride, includePreFlightCredit = false, reason, sunkCostUsd, sunkApiUsage, } = params;
     if (!uid || !curationSessionId)
         return { refundedTokens: 0, isFullRefund: false };
     const userRef = db.collection("users").doc(uid);
@@ -1307,8 +1312,12 @@ async function refundProjectSettlementOnError(params) {
             if (sData.uid !== uid || (sData.status !== "settled" && sData.status !== "partially_refunded_settlement"))
                 return;
             const fullSettlementAmount = Math.max(0, Math.floor(Number(sData.settlementTokensDeducted) || 0));
+            const creditablePreFlight = includePreFlightCredit
+                ? Math.min(1, Math.max(0, Math.floor(Number(sData.creditablePreFlightTokens ?? sData.preFlightTokensDeducted) || 0)))
+                : 0;
+            const fullRefundableCap = fullSettlementAmount + creditablePreFlight;
             const alreadyRefunded = Math.max(0, Math.floor(Number(sData.settlementTokensRefunded) || 0));
-            const remainingRefundable = Math.max(0, fullSettlementAmount - alreadyRefunded);
+            const remainingRefundable = Math.max(0, fullRefundableCap - alreadyRefunded);
             const refundAmount = typeof refundAmountOverride === "number" &&
                 Number.isFinite(refundAmountOverride) &&
                 refundAmountOverride >= 0
@@ -1317,7 +1326,7 @@ async function refundProjectSettlementOnError(params) {
             if (refundAmount <= 0)
                 return;
             const newRefundedTotal = alreadyRefunded + refundAmount;
-            const isFullRefund = newRefundedTotal >= fullSettlementAmount;
+            const isFullRefund = newRefundedTotal >= fullRefundableCap;
             outcome = { refundedTokens: refundAmount, isFullRefund };
             tx.update(sessionRef, {
                 status: isFullRefund ? "refunded_settlement" : "partially_refunded_settlement",

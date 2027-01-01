@@ -90,7 +90,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(helpSrc).toContain('Always Free to View & Clone');
     expect(helpSrc).toContain('Starter Crate (£5 for 50T)');
     expect(helpSrc).toContain('Automated Error Refund Guarantee');
-    expect(helpSrc).toContain('refunded instantly and automatically back to your wallet balance');
+    expect(helpSrc).toContain('every token from that session is returned automatically to your balance');
 
     // Official Support & Contact Section
     expect(helpSrc).toContain('Official Support & Contact');

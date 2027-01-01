@@ -457,6 +457,8 @@ export interface ProjectFailureModalState {
   isPartial: boolean;
   message: string;
   refundedTokens?: number | null;
+  failedArtist?: string | null;
+  preservedScenes?: string | null;
   signature: string;
   messageKey: string;
 }
@@ -484,10 +486,22 @@ export const resolveProjectFailureModalState = (params: {
   errorMessage?: string | null;
   partialError?: string | null;
   partialErrorRefundedTokens?: number | null;
+  partialErrorFailedArtist?: string | null;
+  partialErrorPreservedScenes?: string | null;
   updatedAt?: any;
   dismissedSignatures?: ReadonlySet<string> | null;
 }): ProjectFailureModalState | null => {
-  const { projectId, status, errorMessage, partialError, partialErrorRefundedTokens, updatedAt, dismissedSignatures } = params;
+  const {
+    projectId,
+    status,
+    errorMessage,
+    partialError,
+    partialErrorRefundedTokens,
+    partialErrorFailedArtist,
+    partialErrorPreservedScenes,
+    updatedAt,
+    dismissedSignatures,
+  } = params;
   if (!projectId) return null;
 
   const isFailedStatus = status === 'failed';
@@ -524,6 +538,14 @@ export const resolveProjectFailureModalState = (params: {
     refundedTokens:
       isPartialFailure && typeof partialErrorRefundedTokens === 'number'
         ? partialErrorRefundedTokens
+        : null,
+    failedArtist:
+      isPartialFailure && typeof partialErrorFailedArtist === 'string' && partialErrorFailedArtist.trim()
+        ? partialErrorFailedArtist.trim()
+        : null,
+    preservedScenes:
+      isPartialFailure && typeof partialErrorPreservedScenes === 'string' && partialErrorPreservedScenes.trim()
+        ? partialErrorPreservedScenes.trim()
         : null,
     signature,
     messageKey,
@@ -5307,6 +5329,8 @@ const App: React.FC = () => {
         errorMessage: _omittedErrorMessage,
         partialError: _omittedPartialError,
         partialErrorRefundedTokens: _omittedPartialErrorRefundedTokens,
+        partialErrorFailedArtist: _omittedPartialErrorFailedArtist,
+        partialErrorPreservedScenes: _omittedPartialErrorPreservedScenes,
         trashedAt: _omittedTrashedAt,
         purgeAt: _omittedPurgeAt,
         deletedAt: _omittedDeletedAt,
@@ -10103,6 +10127,8 @@ const App: React.FC = () => {
             errorMessage: null,
             partialError: null,
             partialErrorRefundedTokens: null,
+            partialErrorFailedArtist: null,
+            partialErrorPreservedScenes: null,
             updatedAt: serverTimestamp(),
           }).catch(() => {});
         }
@@ -10825,6 +10851,8 @@ const App: React.FC = () => {
           errorMessage: data.errorMessage ?? null,
           partialError: data.partialError ?? null,
           partialErrorRefundedTokens: data.partialErrorRefundedTokens ?? null,
+          partialErrorFailedArtist: data.partialErrorFailedArtist ?? null,
+          partialErrorPreservedScenes: data.partialErrorPreservedScenes ?? null,
           authorId: data.authorId,
           generationType: data.generationType,
           apiUsage: data.apiUsage,
@@ -11473,6 +11501,8 @@ const App: React.FC = () => {
           errorMessage: data.errorMessage,
           partialError: data.partialError,
           partialErrorRefundedTokens: data.partialErrorRefundedTokens ?? null,
+          partialErrorFailedArtist: data.partialErrorFailedArtist ?? null,
+          partialErrorPreservedScenes: data.partialErrorPreservedScenes ?? null,
           updatedAt: data.updatedAt,
           dismissedSignatures: dismissedFailureSignaturesRef.current,
         });
@@ -14419,6 +14449,8 @@ const App: React.FC = () => {
         updateDoc(doc(db, 'users', user.uid, 'projects', projectFailureModal.projectId), {
           partialError: null,
           partialErrorRefundedTokens: null,
+          partialErrorFailedArtist: null,
+          partialErrorPreservedScenes: null,
           updatedAt: serverTimestamp(),
         }).catch(() => {});
       }
@@ -15528,6 +15560,8 @@ const App: React.FC = () => {
         isPartial={Boolean(projectFailureModal?.isPartial)}
         message={projectFailureModal?.message}
         refundedTokens={projectFailureModal?.refundedTokens}
+        failedArtist={projectFailureModal?.failedArtist}
+        preservedScenes={projectFailureModal?.preservedScenes}
         onDismiss={() => handleDismissProjectFailureModal(false)}
         onBackToDashboard={user ? () => handleDismissProjectFailureModal(true) : undefined}
       />

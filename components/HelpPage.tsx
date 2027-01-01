@@ -1239,7 +1239,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 Automated Error Refund Guarantee
                             </h4>
                             <p className="text-sm text-zinc-300 leading-relaxed">
-                                Zcene enforces a zero-risk curation policy. If an AI generation, grounding check, or network connection fails during curation, all debited tokens are refunded instantly and automatically back to your wallet balance. Every transaction and refund is committed to your permanent ledger in the Discovery Ledger.
+                                Zcene backs every curation with a no-risk guarantee. If a curation session cannot deliver the full Zcene you asked for, every token from that session is returned automatically to your balance, and any scenes that did finish stay in your Crates on the house. Every transaction and refund is recorded in your permanent Discovery Ledger.
                             </p>
                         </div>
                     </HelpSection>

@@ -515,7 +515,7 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     const onDismiss = vi.fn();
     const onBackToDashboard = vi.fn();
     const timeoutMsg =
-      'We hit a snag building this Zcene and had to stop before it finished. Our team has been alerted so we can look into it.';
+      'Catalog verification timed out before we could finish mapping this scene. Our team has been alerted so we can look into it.';
 
     const { rerender, unmount } = render(
       <CurationFailureModal
@@ -528,12 +528,13 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     );
 
     expect(screen.getByTestId('curation-failure-modal')).toBeInTheDocument();
-    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('Curation Could Not Complete');
+    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent("Couldn't Map This One");
     expect(screen.getByTestId('curation-failure-message')).toHaveTextContent(timeoutMsg);
-    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Tokens refunded');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Tokens returned');
     expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
-      'Your tokens have been returned to your balance and no incomplete scene was saved.'
+      'Every token from this run is back in your balance, and nothing half-baked was saved.'
     );
+    expect(screen.getByTestId('curation-failure-dismiss-btn')).toHaveTextContent('Got It');
     expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
 
     fireEvent.click(screen.getByTestId('curation-failure-dashboard-btn'));
@@ -543,7 +544,7 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(onDismiss).toHaveBeenCalledTimes(1);
 
     const partialMsg =
-      "We couldn't confirm enough verified catalog history for this artist to build a reliable Zcene. Try starting with a different root artist.";
+      "We couldn't verify enough real catalog history here to map this scene cleanly. Zcene would rather skip an act than bluff the lineage. Try another root artist and we'll map something sharp.";
     rerender(
       <CurationFailureModal
         isOpen={true}
@@ -553,11 +554,12 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
       />
     );
 
-    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('Some Scenes Could Not Complete');
-    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Uncompleted scenes refunded');
+    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('We Saved What Held Up');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Every token returned');
     expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
-      'Your completed scenes were saved cleanly, and tokens for the remaining scenes have been returned to your balance.'
+      'Your finished scenes are saved in your Crates on the house, and every token from this run is back in your balance.'
     );
+    expect(screen.getByTestId('curation-failure-dismiss-btn')).toHaveTextContent('Explore Zcene');
     expect(screen.queryByTestId('curation-failure-dashboard-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
 
@@ -571,10 +573,10 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
       />
     );
 
-    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('Some Scenes Could Not Complete');
+    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('We Saved What Held Up');
     expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('No extra tokens charged');
     expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
-      'Your completed scenes were saved cleanly, and the bundled Bridge Scene was included at 0T.'
+      'Your finished scenes are saved and ready to explore, and the bundled Bridge Scene was included at 0T.'
     );
     expect(screen.getByTestId('curation-failure-refund-card').textContent).not.toMatch(/refunded/i);
     expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
@@ -592,7 +594,7 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     );
     expect(screen.getByTestId('curation-failure-modal')).toBeInTheDocument();
     expect(document.querySelector('[class*="fixed inset-0"]')).toBeNull();
-    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Tokens refunded');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Tokens returned');
     inlineRender.unmount();
 
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
@@ -929,5 +931,71 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
     expect(appSrc).toContain('shouldHoldEmptyCompletedProjectLoader({');
     expect(appSrc).toContain('Project status is completed with empty graph and no active job. Clearing loading state.');
+  });
+
+  it('17. Phase 2: interpolates failedArtist and preservedScenes in CurationFailureModal, keeps errorTranslationLayer mirrored in US English curator voice, and updates HelpPage refund guarantee', () => {
+    const baseMsg =
+      "We couldn't verify enough real catalog history here to map this scene cleanly. Zcene would rather skip an act than bluff the lineage. Try another root artist and we'll map something sharp.";
+
+    const { rerender } = render(
+      <CurationFailureModal
+        isOpen={true}
+        isPartial={true}
+        message={baseMsg}
+        failedArtist="Angine de Poitrine"
+        preservedScenes="Radiohead"
+        refundedTokens={10}
+        onDismiss={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('We Saved What Held Up');
+    expect(screen.getByTestId('curation-failure-message')).toHaveTextContent(
+      "We couldn't verify enough real catalog history for Angine de Poitrine to map this scene cleanly."
+    );
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
+      'Radiohead is saved in your Crates on the house, and every token from this run is back in your balance.'
+    );
+    expect(screen.getByTestId('curation-failure-dismiss-btn')).toHaveTextContent('Explore Zcene');
+    expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
+
+    // Graceful fallback when failedArtist & preservedScenes are omitted
+    rerender(
+      <CurationFailureModal
+        isOpen={true}
+        isPartial={true}
+        message={baseMsg}
+        refundedTokens={10}
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('curation-failure-message')).toHaveTextContent(baseMsg);
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
+      'Your finished scenes are saved in your Crates on the house, and every token from this run is back in your balance.'
+    );
+
+    // Byte-for-byte errorTranslationLayer parity + US English curator voice + zero em-dashes
+    const clientErrSrc = fs.readFileSync(path.resolve(__dirname, '../services/errorTranslationLayer.ts'), 'utf-8');
+    const backendErrSrc = fs.readFileSync(path.resolve(__dirname, '../functions/src/services/errorTranslationLayer.ts'), 'utf-8');
+    expect(clientErrSrc).toBe(backendErrSrc);
+    expect(clientErrSrc).toContain('Authorization failed.');
+    expect(clientErrSrc).not.toContain('Authorisation');
+    expect(clientErrSrc).not.toContain('Operational limits exceeded');
+    expect(clientErrSrc).not.toContain('refuses to dialogue');
+    expect(clientErrSrc).not.toContain('Signal degradation');
+    expect(clientErrSrc).not.toContain('Network anomaly');
+
+    const rulesStart = clientErrSrc.indexOf('export const ERROR_MAPPING_RULES');
+    const rulesEnd = clientErrSrc.indexOf('export const TOAST_MAPPING_RULES');
+    expect(clientErrSrc.slice(rulesStart, rulesEnd)).not.toContain('\u2014');
+
+    // HelpPage curator-voice 100% session refund guarantee
+    const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf-8');
+    const guaranteeIdx = helpSrc.indexOf('Automated Error Refund Guarantee');
+    expect(guaranteeIdx).toBeGreaterThan(-1);
+    const guaranteeSlice = helpSrc.slice(guaranteeIdx, guaranteeIdx + 950);
+    expect(guaranteeSlice).toContain('every token from that session is returned automatically to your balance');
+    expect(guaranteeSlice).toContain('stay in your Crates on the house');
+    expect(guaranteeSlice).not.toContain('\u2014');
   });
 });

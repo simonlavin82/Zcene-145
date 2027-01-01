@@ -67,14 +67,14 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "API Key / Model Mismatch",
         rawPattern: "Requested entity was not found",
-        finalMessage: "The requested model refuses to dialogue with this key. Select a new API key below to re-establish the curatorial connection.",
+        finalMessage: "The selected model could not connect with this key. Pick a new API key below to get back into the stacks.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
     {
         scenario: "API Key / Model Mismatch (Alternative)",
         rawPattern: "model is unavailable",
-        finalMessage: "The requested model refuses to dialogue with this key. Select a new API key below to re-establish the curatorial connection.",
+        finalMessage: "The selected model could not connect with this key. Pick a new API key below to get back into the stacks.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
@@ -82,63 +82,63 @@ exports.ERROR_MAPPING_RULES = [
         scenario: "Invalid API Key",
         rawPattern: "INVALID_ARGUMENT",
         code: "api key",
-        finalMessage: "Authorisation failure. Access token rejected. Re-authenticate via the key panel to restore access.",
+        finalMessage: "Authorization failed. That API key was rejected. Re-authenticate in the key panel to continue.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
     {
         scenario: "API Rate Limit (429)",
         rawPattern: "RESOURCE_EXHAUSTED",
-        finalMessage: "Operational limits exceeded. The curation engine is temporarily saturated. Retrying in a moment.",
+        finalMessage: "The curation engine is temporarily busy. Retrying in a moment.",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "API Rate Limit (429)",
         rawPattern: "429",
-        finalMessage: "Operational limits exceeded. The curation engine is temporarily saturated. Retrying in a moment.",
+        finalMessage: "The curation engine is temporarily busy. Retrying in a moment.",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "API Rate Limit (429)",
         rawPattern: "busy",
-        finalMessage: "Operational limits exceeded. The curation engine is temporarily saturated. Retrying in a moment.",
+        finalMessage: "The curation engine is temporarily busy. Retrying in a moment.",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "Proxy Route Failure",
         rawPattern: "Proxying failed",
-        finalMessage: "Signal degradation. The curation node is unreachable. Re-establishing connection...",
+        finalMessage: "Connection dropped while reaching the curation engine. Reconnecting now...",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "Proxy Route Failure",
         rawPattern: "AI unreachable",
-        finalMessage: "Signal degradation. The curation node is unreachable. Re-establishing connection...",
+        finalMessage: "Connection dropped while reaching the curation engine. Reconnecting now...",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "Network Loss",
         rawPattern: "Failed to fetch",
-        finalMessage: "Network anomaly. The host connection has timed out. Verify your internet status.",
+        finalMessage: "Connection timed out before the map could load. Check your internet connection and try again.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
     {
         scenario: "Network Loss",
         rawPattern: "NetworkError",
-        finalMessage: "Network anomaly. The host connection has timed out. Verify your internet status.",
+        finalMessage: "Connection timed out before the map could load. Check your internet connection and try again.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
     {
         scenario: "Network Loss",
         rawPattern: "timeout",
-        finalMessage: "Network anomaly. The host connection has timed out. Verify your internet status.",
+        finalMessage: "Connection timed out before the map could load. Check your internet connection and try again.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
@@ -159,14 +159,14 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "Network Loss",
         rawPattern: "deadline exceeded",
-        finalMessage: "Network anomaly. The host connection has timed out. Verify your internet status.",
+        finalMessage: "Connection timed out before the map could load. Check your internet connection and try again.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
     {
         scenario: "Network Loss",
         rawPattern: "504",
-        finalMessage: "Network anomaly. The host connection has timed out. Verify your internet status.",
+        finalMessage: "Connection timed out before the map could load. Check your internet connection and try again.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
@@ -215,35 +215,35 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "Unverified Seed Entity",
         rawPattern: "UNVERIFIED_SEED_ENTITY",
-        finalMessage: "We couldn't confirm enough verified catalog history for this artist to build a reliable Zcene. Try starting with a different root artist.",
+        finalMessage: "We couldn't verify enough real catalog history here to map this scene cleanly. Zcene would rather skip an act than bluff the lineage. Try another root artist and we'll map something sharp.",
         severity: "entity",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "Catalog Verification Timeout",
         rawPattern: "CATALOG_VERIFICATION_TIMEOUT",
-        finalMessage: "We hit a snag building this Zcene and had to stop before it finished. Our team has been alerted so we can look into it.",
+        finalMessage: "Catalog verification timed out before we could finish mapping this scene. Our team has been alerted so we can look into it.",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "Insufficient Verified Scene Peers",
         rawPattern: "INSUFFICIENT_VERIFIED_SCENE_PEERS",
-        finalMessage: "We couldn't confirm enough verified artists around this scene to build a reliable Zcene. Try a different root artist or broaden your filters.",
+        finalMessage: "We couldn't verify enough connected artists around this scene without guessing. Zcene skips thin trails to keep every map accurate. Try another root artist or loosen your filters.",
         severity: "entity",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "Curation Seed Cooldown",
         rawPattern: "CURATION_SEED_COOLDOWN",
-        finalMessage: "This artist ran into a snag recently and is on a short cooldown while we look into it. Try a different root artist, or check back in 30 minutes.",
+        finalMessage: "This artist hit a verification snag recently and is on a short cooldown while we check it out. Try another root artist, or check back in 30 minutes.",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
     {
         scenario: "Curation Daily Failure Limit",
         rawPattern: "CURATION_DAILY_FAILURE_LIMIT",
-        finalMessage: "Several curations have run into issues today. New curations are paused briefly while our team investigates. Please check back in a couple of hours.",
+        finalMessage: "Several curations ran into issues today, so new runs are paused briefly while our team investigates. Check back in a couple of hours.",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     }
@@ -332,7 +332,7 @@ const translateAudioNarrationError = (error) => {
 };
 exports.translateAudioNarrationError = translateAudioNarrationError;
 /**
- * Maps toast alerts and messages to the "Expert Curator" voice with UK English spelling.
+ * Maps toast alerts and messages to the "Expert Curator" voice with US English spelling.
  */
 const translateToast = (message) => {
     const trimmed = message.trim();

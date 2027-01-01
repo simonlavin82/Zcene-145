@@ -1144,6 +1144,9 @@ export async function recordCurationFailureAudit(params: {
   projectId?: string | null;
   projectName?: string | null;
   seedArtists?: string | null;
+  failedArtist?: string | null;
+  preservedScenes?: string | null;
+  technicalDetail?: string | null;
   jobId?: string | null;
   curationSessionId?: string | null;
   sceneId?: string | null;
@@ -1218,6 +1221,12 @@ export async function recordCurationFailureAudit(params: {
           projectId: projectId || existing?.projectId || null,
           projectName: params.projectName || existing?.projectName || null,
           seedArtists: params.seedArtists || existing?.seedArtists || null,
+          failedArtist: params.failedArtist || existing?.failedArtist || null,
+          preservedScenes: params.preservedScenes || existing?.preservedScenes || null,
+          technicalDetail:
+            typeof params.technicalDetail === "string" && params.technicalDetail.trim()
+              ? params.technicalDetail.trim().slice(0, 500)
+              : existing?.technicalDetail || null,
           jobId: jobId || existing?.jobId || null,
           curationSessionId: curationSessionId || existing?.curationSessionId || null,
           sceneId: sceneId || existing?.sceneId || null,
@@ -1694,11 +1703,21 @@ export async function refundProjectSettlementOnError(params: {
   projectId?: string;
   curationSessionId?: string;
   refundAmountOverride?: number;
+  includePreFlightCredit?: boolean;
   reason?: string;
   sunkCostUsd?: number;
   sunkApiUsage?: Record<string, any>;
 }): Promise<{ refundedTokens: number; isFullRefund: boolean }> {
-  const { uid, projectId, curationSessionId, refundAmountOverride, reason, sunkCostUsd, sunkApiUsage } = params;
+  const {
+    uid,
+    projectId,
+    curationSessionId,
+    refundAmountOverride,
+    includePreFlightCredit = false,
+    reason,
+    sunkCostUsd,
+    sunkApiUsage,
+  } = params;
   if (!uid || !curationSessionId) return { refundedTokens: 0, isFullRefund: false };
 
   const userRef = db.collection("users").doc(uid);
@@ -1723,8 +1742,12 @@ export async function refundProjectSettlementOnError(params: {
       if (sData.uid !== uid || (sData.status !== "settled" && sData.status !== "partially_refunded_settlement")) return;
 
       const fullSettlementAmount = Math.max(0, Math.floor(Number(sData.settlementTokensDeducted) || 0));
+      const creditablePreFlight = includePreFlightCredit
+        ? Math.min(1, Math.max(0, Math.floor(Number(sData.creditablePreFlightTokens ?? sData.preFlightTokensDeducted) || 0)))
+        : 0;
+      const fullRefundableCap = fullSettlementAmount + creditablePreFlight;
       const alreadyRefunded = Math.max(0, Math.floor(Number(sData.settlementTokensRefunded) || 0));
-      const remainingRefundable = Math.max(0, fullSettlementAmount - alreadyRefunded);
+      const remainingRefundable = Math.max(0, fullRefundableCap - alreadyRefunded);
 
       const refundAmount =
         typeof refundAmountOverride === "number" &&
@@ -1736,7 +1759,7 @@ export async function refundProjectSettlementOnError(params: {
       if (refundAmount <= 0) return;
 
       const newRefundedTotal = alreadyRefunded + refundAmount;
-      const isFullRefund = newRefundedTotal >= fullSettlementAmount;
+      const isFullRefund = newRefundedTotal >= fullRefundableCap;
       outcome = { refundedTokens: refundAmount, isFullRefund };
 
       tx.update(sessionRef, {

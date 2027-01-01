@@ -1578,7 +1578,7 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(step5Slice).not.toContain('transaction.set(rawSeedDocRef');
 
       const translated = translateError(new Error('UNVERIFIED_SEED_ENTITY: Afraid To Die could not be verified.'));
-      expect(translated.userFriendlyMessage).toContain('Try starting with a different root artist');
+      expect(translated.userFriendlyMessage).toContain("Try another root artist and we'll map something sharp.");
       expect(translated.userFriendlyMessage).not.toContain('\u2014');
     });
 
@@ -1878,7 +1878,7 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(translatedTimeout.userFriendlyMessage).not.toContain('\u2014');
 
       const translatedInsufficient = translateError(new Error('INSUFFICIENT_VERIFIED_SCENE_PEERS: Only 1 verified artist.'));
-      expect(translatedInsufficient.userFriendlyMessage).toContain('Try a different root artist');
+      expect(translatedInsufficient.userFriendlyMessage).toContain('Try another root artist or loosen your filters.');
       expect(translatedInsufficient.userFriendlyMessage).not.toContain('tokens have been refunded');
       expect(translatedInsufficient.userFriendlyMessage).not.toContain('\u2014');
     });
