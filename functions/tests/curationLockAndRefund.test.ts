@@ -313,12 +313,12 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     expect(settlement.curationSessionId).toBe('sess-fresh');
     // Lock now belongs to sess-fresh (NOT deleted by stale recovery!)
     expect(store.get('curationLocks/user-stale')?.curationSessionId).toBe('sess-fresh');
-    // Old job marked failed, old project unlocked, old 4T settlement refunded (+4T -> 45 - 5 + 4 = 44T)
+    // Old job marked failed, old project unlocked, full 5T session refunded (1T pre-flight + 4T settlement -> 45 - 5 + 5 = 45T)
     expect(store.get('curationJobs/job-stale')?.status).toBe('failed');
     expect(store.get('users/user-stale/projects/proj-stale')?.status).toBe('failed');
     expect(store.get('users/user-stale/projects/proj-stale')?.activeJobId).toBeNull();
     expect(store.get('curationSessions/sess-stale')?.status).toBe('refunded_settlement');
-    expect(store.get('users/user-stale')?.tokenBalance).toBe(44);
+    expect(store.get('users/user-stale')?.tokenBalance).toBe(45);
 
     // Calling recoverStaleCurationLock a second time is strictly idempotent (no double-refund)
     await recoverStaleCurationLock({
@@ -327,7 +327,7 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
       projectId: 'proj-stale',
       curationSessionId: 'sess-stale',
     });
-    expect(store.get('users/user-stale')?.tokenBalance).toBe(44);
+    expect(store.get('users/user-stale')?.tokenBalance).toBe(45);
   });
 
   it('supports stamp, chained hop refresh, and compare-and-release lock lifecycle safely', async () => {
@@ -652,7 +652,7 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     expect(failureDoc?.uid).toBe('user-sunk');
     expect(failureDoc?.userEmail).toBe('sunk@test.com');
     expect(failureDoc?.projectName).toBe('Fugazi');
-    expect(failureDoc?.tokensRefunded).toBe(4);
+    expect(failureDoc?.tokensRefunded).toBe(5);
     expect(failureDoc?.isFullRefund).toBe(true);
     expect(failureDoc?.sunkTotalTokens).toBe(36_000);
     expect(failureDoc?.sunkCostUsd).toBeCloseTo(0.116, 4);
@@ -677,7 +677,7 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     });
     const afterDuplicate = store.get('adminLedger/system/curationFailures/sess-sunk');
     expect(afterDuplicate?.sunkCostUsd).toBeCloseTo(0.116, 4);
-    expect(afterDuplicate?.tokensRefunded).toBe(4);
+    expect(afterDuplicate?.tokensRefunded).toBe(5);
   });
 
   it('rejects unauthenticated requests via requireAuthenticatedCaller', () => {
@@ -898,5 +898,104 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     expect(ledgerDoc?.technicalDetail).toBe('UNVERIFIED_SEED_ENTITY: Primary seed "angine-de-poitrine-fr" failed.');
     expect(ledgerDoc?.tokensRefunded).toBe(10);
     expect(ledgerDoc?.isFullRefund).toBe(true);
+  });
+
+  it('refunds 100% of a partial multi-scene paid stall, keeps 0T bundled-bridge stalls at 0T, and enforces Column 2 includePreFlightCredit parity', async () => {
+    // (a) Partial multi-scene paid stall: Scene 1 finished, Scene 2 stalled -> refund 100% of the session (1T pre-flight + 9T settlement = 10T)
+    store.set('users/user-partial-stale', { email: 'partial@test.com', tokenBalance: 40, lifetimeTokensSpent: 10 });
+    store.set('curationSessions/sess-partial-stale', {
+      sessionId: 'sess-partial-stale',
+      uid: 'user-partial-stale',
+      status: 'settled',
+      preFlightTokensDeducted: 1,
+      creditablePreFlightTokens: 1,
+      settlementTokensDeducted: 9,
+      projectId: 'proj-partial-stale',
+    });
+    store.set('users/user-partial-stale/projects/proj-partial-stale', {
+      name: 'Fugazi + Radiohead',
+      status: 'curating',
+      activeSceneId: 'scene-2',
+      activeJobId: 'job-partial-stale',
+      tokensSpent: 10,
+      scenes: JSON.stringify([
+        { sceneId: 'scene-1', seedArtists: 'Fugazi', graphData: { nodes: [{ id: 'fugazi', type: 'artist' }], links: [] } },
+        { sceneId: 'scene-2', seedArtists: 'Radiohead', graphData: { nodes: [], links: [] } },
+      ]),
+    });
+    store.set('curationJobs/job-partial-stale', {
+      status: 'processing',
+      userId: 'user-partial-stale',
+      inputPayload: { projectId: 'proj-partial-stale', curationSessionId: 'sess-partial-stale', targetSceneId: 'scene-2' },
+    });
+
+    await recoverStaleCurationLock({
+      uid: 'user-partial-stale',
+      jobId: 'job-partial-stale',
+      projectId: 'proj-partial-stale',
+      curationSessionId: 'sess-partial-stale',
+    });
+
+    expect(store.get('users/user-partial-stale')?.tokenBalance).toBe(50);
+    expect(store.get('curationSessions/sess-partial-stale')?.status).toBe('refunded_settlement');
+    expect(store.get('users/user-partial-stale/projects/proj-partial-stale')?.status).toBe('completed');
+    expect(store.get('users/user-partial-stale/projects/proj-partial-stale')?.partialErrorRefundedTokens).toBe(10);
+    expect(store.get('adminLedger/system/curationFailures/sess-partial-stale')?.tokensRefunded).toBe(10);
+    expect(store.get('adminLedger/system/curationFailures/sess-partial-stale')?.isFullRefund).toBe(true);
+
+    // (b) 0T bundled-bridge-only stall: Scene 1 finished, auto-bridge scene-bridge stalled -> stay at 0T refund
+    store.set('users/user-bridge-stale', { email: 'bridge@test.com', tokenBalance: 40, lifetimeTokensSpent: 10 });
+    store.set('curationSessions/sess-bridge-stale', {
+      sessionId: 'sess-bridge-stale',
+      uid: 'user-bridge-stale',
+      status: 'settled',
+      preFlightTokensDeducted: 1,
+      creditablePreFlightTokens: 1,
+      settlementTokensDeducted: 9,
+      projectId: 'proj-bridge-stale',
+      batchHasPaidNonBridgeScene: true,
+    });
+    store.set('users/user-bridge-stale/projects/proj-bridge-stale', {
+      name: 'Fugazi + Bridge + Radiohead',
+      status: 'curating',
+      activeSceneId: 'scene-bridge',
+      activeJobId: 'job-bridge-stale',
+      tokensSpent: 10,
+      scenes: JSON.stringify([
+        { sceneId: 'scene-1', seedArtists: 'Fugazi', graphData: { nodes: [{ id: 'fugazi', type: 'artist' }], links: [] } },
+        { sceneId: 'scene-bridge', isAutoBridge: true, name: 'Bridge Scene', seedArtists: 'Fugazi::Radiohead', graphData: { nodes: [], links: [] } },
+        { sceneId: 'scene-2', seedArtists: 'Radiohead', graphData: { nodes: [{ id: 'radiohead', type: 'artist' }], links: [] } },
+      ]),
+    });
+    store.set('curationJobs/job-bridge-stale', {
+      status: 'processing',
+      userId: 'user-bridge-stale',
+      inputPayload: {
+        projectId: 'proj-bridge-stale',
+        curationSessionId: 'sess-bridge-stale',
+        targetSceneId: 'scene-bridge',
+        batchHasPaidNonBridgeScene: true,
+      },
+    });
+
+    await recoverStaleCurationLock({
+      uid: 'user-bridge-stale',
+      jobId: 'job-bridge-stale',
+      projectId: 'proj-bridge-stale',
+      curationSessionId: 'sess-bridge-stale',
+    });
+
+    expect(store.get('users/user-bridge-stale')?.tokenBalance).toBe(40);
+    expect(store.get('users/user-bridge-stale/projects/proj-bridge-stale')?.partialErrorRefundedTokens).toBe(0);
+    expect(store.get('adminLedger/system/curationFailures/sess-bridge-stale')?.tokensRefunded).toBe(0);
+
+    // (c) Column 2 static parity check: executeCurationPipeline passes includePreFlightCredit: true for paid runs and keeps 0T runs at 0T
+    const fs = await import('fs');
+    const path = await import('path');
+    const col2Src = fs.readFileSync(path.resolve(__dirname, '../src/executeCurationPipeline.ts'), 'utf8');
+    const catchBlock = col2Src.slice(col2Src.indexOf('catch (pipelineErr: any)'));
+    expect(catchBlock).toContain('settlement.tokensSpent === 0');
+    expect(catchBlock).toContain('refundAmountOverride: 0');
+    expect(catchBlock).toContain('includePreFlightCredit: true');
   });
 });

@@ -369,7 +369,7 @@ export const LABEL_NODE_DETAILS_SCHEMA = {
   properties: {
     summary: {
       type: Type.STRING,
-      description: "A scannable bio (approx. 100 words) using Markdown: short paragraphs, bolding for key terms, and bullet points for lists. Focus on significance and catalogue."
+      description: "A scannable bio (approx. 100 words) using Markdown: short paragraphs, bolding for key terms, and bullet points for lists. Focus on significance and catalog."
     },
     members: {
       type: Type.ARRAY,

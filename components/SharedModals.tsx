@@ -611,7 +611,7 @@ export const MyTasteDialog: React.FC<{
                       {CANONICAL_GENRES_FLAT.filter(g =>
                         g.toLowerCase().includes((activeProfile.favoriteGenre || '').trim().toLowerCase())
                       ).length === 0 && (
-                        <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching canonical genres</div>
+                        <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching genres</div>
                       )}
                     </div>
                   )}
@@ -666,7 +666,7 @@ export const MyTasteDialog: React.FC<{
                       {CANONICAL_STYLES_FLAT.filter(s =>
                         s.toLowerCase().includes((activeProfile.style || '').trim().toLowerCase())
                       ).length === 0 && (
-                        <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching canonical styles</div>
+                        <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching styles</div>
                       )}
                     </div>
                   )}
@@ -710,7 +710,7 @@ export const MyTasteDialog: React.FC<{
                             </button>
                           ))
                         ) : (
-                          <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching canonical countries (custom origin will be used)</div>
+                          <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching countries (your custom origin will be used)</div>
                         )}
                       </div>
                     );

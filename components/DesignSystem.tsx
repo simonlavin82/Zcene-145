@@ -1247,7 +1247,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('default');
     const [demoPinSlot, setDemoPinSlot] = useState<number>(3);
     const [demoStickyNote, setDemoStickyNote] = useState<string>('Saw them open for SPACED, unreal live energy.');
-    const [demoInlinePersonalNote, setDemoInlinePersonalNote] = useState<string>('My new favourite band');
+    const [demoInlinePersonalNote, setDemoInlinePersonalNote] = useState<string>('My new favorite band');
     const [demoPinRemoved, setDemoPinRemoved] = useState<boolean>(false);
 
     const demoZineScenes: ZineSceneOption[] = useMemo(
@@ -1527,7 +1527,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <p className="text-sm text-zinc-300 leading-relaxed">
                                     In Zcene, <strong>Border Radius establishes spatial and concentric depth rather than a rigid structural-versus-interactive binary</strong>. 
                                     Large structural containers, dialogs, and primary layout panels adopt generous rounded geometry (16px / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">rounded-2xl</code>) to ground the interface in a soft, premium frame. 
-                                    Nested within, interactive components (buttons, search inputs, filters) utilize tailored inner radii (12px / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">rounded-xl</code> down to 8px / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">rounded-lg</code>) to establish natural concentric harmony—inviting tactile engagement against atmospheric retro textures and monospace data.
+                                    Nested within, interactive components (buttons, search inputs, filters) utilize tailored inner radii (12px / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">rounded-xl</code> down to 8px / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">rounded-lg</code>) to establish natural concentric harmony, inviting tactile engagement against atmospheric retro textures and monospace data.
                                 </p>
                             </div>
 
@@ -1718,7 +1718,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <h3 className="text-xl font-medium text-primary mb-4">Icon Size Scale</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
-                                    Zcene uses two standardised icon sizes to ensure visual clarity and consistent touch targets across the interface. Standard UI icons are optimized at <strong>18px</strong> for a refined, modern aesthetic.
+                                    Zcene uses two standardized icon sizes to ensure visual clarity and consistent touch targets across the interface. Standard UI icons are optimized at <strong>18px</strong> for a refined, modern aesthetic.
                                 </p>
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-8">
                                     <IconDisplay icon={<span className="material-symbols-outlined !text-[14px]">check_circle</span>} name="Metadata & Inline" pxSize="14px" description="Used for compact inline badges, Library selection checks, and quiet metadata cues." implementation="!text-[14px]" overrideIconClass="!text-[14px]" />
@@ -5551,7 +5551,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Desktop Inline Specimens */}
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                         <div className="space-y-3">
-                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Desktop Inline — Empty State (256px Optimum)</p>
+                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Desktop Inline: Empty State (256px Optimum)</p>
                                             <ToolbarSearch
                                                 value={demoInlineSearchEmpty}
                                                 onChange={setDemoInlineSearchEmpty}
@@ -5561,7 +5561,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             />
                                         </div>
                                         <div className="space-y-3">
-                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Desktop Inline — Filled State (Clear Available)</p>
+                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Desktop Inline: Filled State (Clear Available)</p>
                                             <ToolbarSearch
                                                 value={demoInlineSearchFilled}
                                                 onChange={setDemoInlineSearchFilled}
@@ -5638,7 +5638,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
 
                                         <div className="space-y-3">
-                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Mobile Collapsed — Active Filter Indicator</p>
+                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Mobile Collapsed: Active Filter Indicator</p>
                                             <div className="relative h-16 max-w-[375px] rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 flex items-center justify-between gap-2">
                                                 <div className="flex items-center gap-2">
                                                     <ToolbarSearch
@@ -6083,7 +6083,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         removeAriaLabel="Remove note"
                                         footerRight={
                                             <>
-                                                <Button type="button" variant="ghost" size="sm" onClick={() => setDemoInlinePersonalNote('My new favourite band')}>
+                                                <Button type="button" variant="ghost" size="sm" onClick={() => setDemoInlinePersonalNote('My new favorite band')}>
                                                     Cancel
                                                 </Button>
                                                 <Button type="button" variant="primary" size="sm">
@@ -6295,7 +6295,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                 <div className="border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Project Table &amp; Compact List — Discovery Metric Layout</h3>
+                                    <h3 className="text-xl font-medium text-zinc-200">Project Table &amp; Compact List: Discovery Metric Layout</h3>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
                                         Responsive project list views consume shared <code className="text-xs text-primary bg-zinc-800 px-1 rounded">ProjectMetrics.tsx</code> primitives (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ProjectTableMetricValue /&gt;</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge /&gt;</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ProjectMobileListCard /&gt;</code>, and <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">PROJECT_TABLE_COLUMNS</code>) inside <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ResponsiveTableFrame /&gt;</code> so discovery metrics stay in 1:1 lockstep across Crates, Trash, and this living guide.
                                     </p>
@@ -6563,14 +6563,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-4">
                                     <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Tactile Specifications</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Interactive selector controls use a custom <strong>12px border-radius</strong> (<code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5 rounded-xl">rounded-xl</code>) outer container — concentric with our softened <strong>16px</strong> structural layout containers. The active icon is highlighted by a flush, morphing solid sliding fill that aligns cleanly with the outer container's border stroke, avoiding internal double-bordering.
+                                        Interactive selector controls use a custom <strong>12px border-radius</strong> (<code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5 rounded-xl">rounded-xl</code>) outer container, concentric with our softened <strong>16px</strong> structural layout containers. The active icon is highlighted by a flush, morphing solid sliding fill that aligns cleanly with the outer container's border stroke, avoiding internal double-bordering.
                                     </p>
                                     <ul className="text-xs text-zinc-500 space-y-2 list-disc list-outside pl-4">
-                                        <li><strong>Icon-only minimalism:</strong> No text labels — identity is communicated purely through Material Symbol icons (Grid View = Card View, List = Table / Mobile List Cards, Schedule = Recent, Sort By Alpha = Alphabetical).</li>
+                                        <li><strong>Icon-only minimalism:</strong> No text labels: identity is communicated purely through Material Symbol icons (Grid View = Card View, List = Table / Mobile List Cards, Schedule = Recent, Sort By Alpha = Alphabetical).</li>
                                         <li><strong>Flush Outer &amp; Inner Radius:</strong> The outer toggle container uses a <code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5 rounded-xl">rounded-xl</code> (12px) border radius with <code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5 rounded-xl">overflow-hidden</code> and zero padding. To sit perfectly flush against a 1px border, the inner sliding badge dynamically morphs its border radius between left (<code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5">11px 0 0 11px</code>) and right (<code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5">0 11px 11px 0</code>) depending on its active state.</li>
                                         <li><strong>Badge Styling:</strong> Internal rings and shadows have been intentionally stripped from the solid <code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5">bg-zinc-800</code> badge to maintain a stark, clean structural appearance.</li>
                                         <li><strong>Global Height Parity:</strong> Toggles are 36px tall (<code className="text-[10px] text-zinc-300">h-9</code>), matching our desktop CTAs, <code className="text-[10px] text-zinc-300">ToolbarSearch</code>, <code className="text-[10px] text-zinc-300">ZineViewMenu</code>, Header controls, and Canvas controls for side-by-side flex alignment.</li>
-                                        <li><strong>Spring animation:</strong> Badge translates via <code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5 rounded-xl">stiffness: 480 / damping: 38</code> — snappy and responsive, not floaty.</li>
+                                        <li><strong>Spring animation:</strong> Badge translates via <code className="text-[10px] text-primary bg-zinc-900 px-1 py-0.5 rounded-xl">stiffness: 480 / damping: 38</code>, snappy and responsive, not floaty.</li>
                                         <li><strong>Crates &amp; Trash Parity:</strong> Both Crates and Trash render Sort and Grid/List toggles across desktop and mobile (<code className="text-[10px] text-zinc-300">70px</code> each, fitting cleanly on a single 375px toolbar row).</li>
                                     </ul>
                                 </div>
@@ -7652,7 +7652,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h4 className="text-base font-medium text-white">Interaction Architecture Contract</h4>
                                 </div>
                                 <ul className="space-y-2 text-sm text-zinc-400 list-disc pl-5 leading-relaxed">
-                                    <li><strong>Neutral Rest State (<code className="text-xs text-primary font-mono">isPassiveSelection = true</code>):</strong> On initial project mount or empty canvas background click, intra-scene links rest at <code>0.30–0.40</code> opacity and cross-scene bridge lines rest at <code>0.35–0.40</code> opacity in neutral grey (<code>#e4e4e7</code>). Programmatic hover and tooltips remain suppressed until explicit node selection or cursor movement.</li>
+                                    <li><strong>Neutral Rest State (<code className="text-xs text-primary font-mono">isPassiveSelection = true</code>):</strong> On initial project mount or empty canvas background click, intra-scene links rest at <code>0.30–0.40</code> opacity and cross-scene bridge lines rest at <code>0.35–0.40</code> opacity in neutral gray (<code>#e4e4e7</code>). Programmatic hover and tooltips remain suppressed until explicit node selection or cursor movement.</li>
                                     <li><strong>Active Hover Illumination:</strong> Hovering or selecting any endpoint node triggers a 300ms D3 transition, illuminating directly connected intra-scene links to <code>#F6E468</code> (0.90 opacity) and cross-scene bridge lines to <code>#F6E468</code> (0.95 opacity, 2.0px width) while gently knocking back non-incident links.</li>
                                     <li><strong>Hitbox Decoupling:</strong> Visual SVG paths use <code>pointer-events: none</code> to eliminate cursor flicker over dashed segments. Pointer capture is handled by transparent companion elements (<code className="text-xs font-mono">line.interactive-link</code> at 16px; <code className="text-xs font-mono">path.bridge-hit-line</code> at 14px).</li>
                                     <li><strong>Degenerate Path Protection:</strong> Bridge arc math checks Euclidean distance <code>Math.hypot(dx, dy) &gt;= 12</code>. Sub-pixel or stacked cross-scene node pairs return empty path strings, preventing degenerate D3 arc artifacts.</li>
@@ -8453,7 +8453,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="space-y-6">
                                 <h3 className="text-xl font-medium text-zinc-200">Responsive Ledger Mobile Card Anatomy</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                    Both <strong>Token Activity</strong> (paginated at 10 rows) and <strong>Stack Archive</strong> (paginated at 20 rows) — along with all Admin Control Room ledgers — share the unified <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">useCompactTable(isSmallScreen)</code> (&lt; 1024px) switch and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ResponsiveTableFrame mode=&quot;mobile&quot; /&gt;</code> connected dark frame with zebra-alternating rows and zero duplicate desktop table DOM nodes.
+                                    Both <strong>Token Activity</strong> (paginated at 10 rows) and <strong>Stack Archive</strong> (paginated at 20 rows), along with all Admin Control Room ledgers, share the unified <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">useCompactTable(isSmallScreen)</code> (&lt; 1024px) switch and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ResponsiveTableFrame mode=&quot;mobile&quot; /&gt;</code> connected dark frame with zebra-alternating rows and zero duplicate desktop table DOM nodes.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl items-start">
                                     {/* Token Activity Connected Solid-Dark Frame Specimen */}
@@ -8465,7 +8465,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         <Pill tone="success" variant="outlined" size="xs" className="shrink-0">ACTIVE</Pill>
                                                         <span className={`${DATA_TABLE_TOKENS.primaryTitle} leading-snug`}>Madball &amp; Radiohead</span>
                                                     </div>
-                                                    <span className={`block ${DATA_TABLE_TOKENS.subtitle} mt-0.5`}>9T settlement after 1T pre-flight</span>
+                                                    <span className={`block ${DATA_TABLE_TOKENS.subtitle} mt-0.5`}>9T remaining after 1T lookup</span>
                                                 </div>
                                                 <span className="text-sm font-mono tabular-nums font-bold text-zinc-200 whitespace-nowrap shrink-0">-9 T</span>
                                             </div>

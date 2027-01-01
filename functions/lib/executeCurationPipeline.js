@@ -1540,14 +1540,25 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
     catch (pipelineErr) {
         const { costUsd: sunkCostUsd } = (0, tokenWallet_1.computeApiUsageCostUsd)(collectedTokens);
         await (0, tokenWallet_1.releaseCurationLock)(caller.uid, settlement.curationSessionId);
-        const refundOutcome = await (0, tokenWallet_1.refundProjectSettlementOnError)({
-            uid: caller.uid,
-            projectId: payload.projectId,
-            curationSessionId: settlement.curationSessionId,
-            reason: "Column 2 Topology Pipeline Error",
-            sunkCostUsd,
-            sunkApiUsage: collectedTokens,
-        });
+        const refundOutcome = settlement.tokensSpent === 0
+            ? await (0, tokenWallet_1.refundProjectSettlementOnError)({
+                uid: caller.uid,
+                projectId: payload.projectId,
+                curationSessionId: settlement.curationSessionId,
+                refundAmountOverride: 0,
+                reason: "Column 2 Topology Pipeline Error",
+                sunkCostUsd,
+                sunkApiUsage: collectedTokens,
+            })
+            : await (0, tokenWallet_1.refundProjectSettlementOnError)({
+                uid: caller.uid,
+                projectId: payload.projectId,
+                curationSessionId: settlement.curationSessionId,
+                includePreFlightCredit: true,
+                reason: "Column 2 Topology Pipeline Error",
+                sunkCostUsd,
+                sunkApiUsage: collectedTokens,
+            });
         await (0, tokenWallet_1.recordCurationFailureAudit)({
             source: "column2_error",
             uid: caller.uid,

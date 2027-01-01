@@ -71,21 +71,21 @@ export const GRAPH_THINKING_STEPS = [
     "Discovering influential albums...",
     "Plotting countries of origin...",
     "Cross-referencing musical relationships...",
-    "Building the node structure...",
+    "Shaping the scene map...",
     "Establishing relational links...",
-    "Finalising graph data...",
-    "Sanitising connections...",
+    "Polishing the map...",
+    "Refining connections...",
     "Rendering your Zcene...",
 ];
 
 export const DETAIL_THINKING_STEPS = [
-    "Contacting live model orchestration...",
+    "Reaching the curation desk...",
     "Scanning live cultural archives...",
-    "Synthesising musical profile and discography...",
-    "Indexing audio-visual fragments...",
-    "Validating media player synchronisation...",
-    "Archiving node relationships...",
-    "Finalising deep insights...",
+    "Synthesizing musical profile and discography...",
+    "Gathering artwork and tracks...",
+    "Cueing up audio previews...",
+    "Linking scene connections...",
+    "Finalizing deep cut notes...",
 ];
 
 interface LoadingSpinnerProps {

@@ -150,7 +150,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               2. Automated System-Error Refund Guarantee
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              If a curation pipeline fails due to a technical generation error, backend timeout, or system failure before delivering a completed Zcene, spent settlement tokens are refunded automatically back to your wallet balance and recorded in your immutable Discovery Ledger. Automatic refunds apply strictly to technical curation failures and do not apply to subjective AI categorizations or minor metadata inaccuracies (see Section 3). If you believe a technical failure was not refunded automatically, email{' '}
+              If a curation fails due to a technical error or timeout before delivering the full Zcene you requested, 100% of the tokens spent on that session are refunded automatically to your wallet balance and recorded in your permanent Discovery Ledger. Automatic refunds apply strictly to technical curation failures and do not apply to subjective AI categorizations or minor metadata inaccuracies (see Section 3). If you believe a technical failure was not refunded automatically, email{' '}
               <a href={ZCENE_SUPPORT_MAILTO} className="text-primary hover:underline font-mono">
                 {ZCENE_SUPPORT_EMAIL}
               </a>{' '}
@@ -182,7 +182,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               <a href={ZCENE_SUPPORT_MAILTO} className="text-primary hover:underline font-mono">
                 {ZCENE_SUPPORT_EMAIL}
               </a>
-              , or delete your account directly. Upon completion of the 30-day wind-down window, all personal account data (including email addresses, saved workspaces, and session records) will be permanently erased in full compliance with UK GDPR and EU GDPR Article 17 (Right to Erasure), save for minimal anonymised financial records required by statutory tax law.
+              , or delete your account directly. Upon completion of the 30-day wind-down window, all personal account data (including email addresses, saved workspaces, and session records) will be permanently erased in full compliance with UK GDPR and EU GDPR Article 17 (Right to Erasure), save for minimal anonymized financial records required by statutory tax law.
             </p>
           </section>
 
@@ -191,10 +191,10 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               5. Account Data, Privacy &amp; Self-Service Deletion
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              We collect only the Google Sign-In email address and profile display name necessary to authenticate your account, persist your private Zcene workspaces, and maintain your immutable token wallet ledger. We do not sell personal data or display third-party advertising. You may decline optional Google Analytics telemetry via Cookie Settings (in Account or the footer) and may permanently delete your account at any time from Account (recent Google re-authentication is verified for your security).
+              We collect only the Google Sign-In email address and profile display name necessary to authenticate your account, persist your private Zcene workspaces, and maintain your permanent token wallet ledger. We do not sell personal data or display third-party advertising. You may decline optional Google Analytics via Cookie Settings (in Account or the footer) and may permanently delete your account at any time from Account (recent Google re-authentication is verified for your security).
             </p>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              Voluntary self-service account deletion permanently erases your Google login link, profile, Zcenes, Zines, saved Stack, Markers, shared links, and personal query records in accordance with UK GDPR and EU GDPR Article 17. Any remaining unused token balance or active Deep Web Q&amp;A pass is permanently forfeited and non-refundable upon voluntary deletion. Minimal anonymised aggregate billing totals (containing zero personal data) are retained exclusively for statutory tax and accounting compliance.
+              Voluntary self-service account deletion permanently erases your Google login link, profile, Zcenes, Zines, saved Stack, Markers, shared links, and personal query records in accordance with UK GDPR and EU GDPR Article 17. Any remaining unused token balance or active Deep Web Q&amp;A pass is permanently forfeited and non-refundable upon voluntary deletion. Minimal anonymized aggregate billing totals (containing zero personal data) are retained exclusively for statutory tax and accounting compliance.
             </p>
             <p className="text-sm text-zinc-400 leading-relaxed">
               For privacy inquiries, GDPR data requests, or billing support, contact{' '}

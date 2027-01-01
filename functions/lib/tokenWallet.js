@@ -1036,15 +1036,25 @@ async function recoverStaleCurationLock(lockData, options) {
             const { costUsd: recoveredSunkCostUsd } = computeApiUsageCostUsd(recoveredSunkApiUsage);
             let refundOutcome = { refundedTokens: 0, isFullRefund: !hasCompletedScenes };
             if (curationSessionId) {
-                refundOutcome = await refundProjectSettlementOnError({
-                    uid,
-                    projectId: projectId || undefined,
-                    curationSessionId,
-                    refundAmountOverride,
-                    reason: "Stale Curation Timeout Auto-Refund",
-                    sunkCostUsd: recoveredSunkCostUsd,
-                    sunkApiUsage: recoveredSunkApiUsage,
-                });
+                refundOutcome = refundAmountOverride === 0
+                    ? await refundProjectSettlementOnError({
+                        uid,
+                        projectId: projectId || undefined,
+                        curationSessionId,
+                        refundAmountOverride: 0,
+                        reason: "Stale Curation Timeout Auto-Refund",
+                        sunkCostUsd: recoveredSunkCostUsd,
+                        sunkApiUsage: recoveredSunkApiUsage,
+                    })
+                    : await refundProjectSettlementOnError({
+                        uid,
+                        projectId: projectId || undefined,
+                        curationSessionId,
+                        includePreFlightCredit: true,
+                        reason: "Stale Curation Timeout Auto-Refund",
+                        sunkCostUsd: recoveredSunkCostUsd,
+                        sunkApiUsage: recoveredSunkApiUsage,
+                    });
                 refunded = true;
             }
             if (projectRef) {

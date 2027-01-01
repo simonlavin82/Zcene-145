@@ -2612,8 +2612,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 </div>
                                 <p className="text-sm text-zinc-400 max-w-xs leading-relaxed">
                                     {node.type === 'founded'
-                                        ? "This metadata node represents the year connected artists were formed or active."
-                                        : "This metadata node represents the geographic origin of connected artists."
+                                        ? "Shows the year these connected artists formed or first became active."
+                                        : "Shows where these connected artists come from."
                                     }
                                 </p>
                             </div>

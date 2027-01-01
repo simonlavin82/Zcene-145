@@ -1147,7 +1147,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(screen.getAllByText('Madball & Radiohead')).toHaveLength(1);
     expect(screen.getByText('-9 T')).toBeInTheDocument();
     expect(screen.getByText('Bal: 59 T')).toBeInTheDocument();
-    expect(screen.getByText('9T settlement after 1T pre-flight')).toBeInTheDocument();
+    expect(screen.getByText('9T remaining after 1T lookup')).toBeInTheDocument();
 
     // Filter pills wrap cleanly instead of clipping horizontally off-screen
     const filterPillBar = screen.getByTestId('activity-filter-pills');

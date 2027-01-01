@@ -365,7 +365,7 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
       expect(graphSrc).toContain('save a copy to your Zcenes to start editing');
       expect(graphSrc).toContain('save this to your Zcenes, where you can access and edit it anytime');
       expect(appSrc).toContain("Couldn't save Zcene to your Zcenes. Please try again.");
-      expect(errSrc).toContain('Re-initialize the session or return to Crates.');
+      expect(errSrc).toContain('The map hit an unexpected snag. Reload this session or return to Crates.');
       expect(errSrc).not.toContain('Re-initialise');
 
       expect(dsSrc).toContain('packCratesForRecentGrid');

@@ -145,7 +145,7 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "AI Response Timeout",
         rawPattern: "taking too long to respond",
-        finalMessage: "Curation latency. The AI engine is taking longer than usual to map connections. Retrying in background...",
+        finalMessage: "Curating is taking a little longer than usual. Retrying in the background...",
         severity: "transient",
         targetComponent: "GLOBAL TOAST"
     },
@@ -173,7 +173,7 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "Requires Recent Login",
         rawPattern: "auth/requires-recent-login",
-        finalMessage: "Security protocol requires a fresh session. Log out and sign in again before purging your profile.",
+        finalMessage: "For your security, please sign out and sign back in before deleting your account.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
@@ -194,7 +194,7 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "Artist Size Limit",
         rawPattern: "Limit: 25 artists",
-        finalMessage: "Curation limit exceeded: Enter a maximum of 25 artists to preserve structural density.",
+        finalMessage: "Enter up to 25 artists per curation to keep the map clear.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
@@ -208,7 +208,7 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "Empty Bridge / Orphan",
         rawPattern: "relational bridges",
-        finalMessage: "Synthesis constrained. The curation engine could not discover any relational bridges between the requested root artists within the applied filters. Try widening your search parameters.",
+        finalMessage: "We couldn't find enough shared history between these root artists under your current filters. Try loosening a filter or widening the era.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     },
@@ -262,7 +262,7 @@ exports.TOAST_MAPPING_RULES = {
     'Zcene saved to your dashboard!': 'Saved to your Zcenes.',
     'Walkthrough restarted!': 'Walkthrough restarted.',
     'Account deleted successfully': 'Account permanently deleted.',
-    '⚠️ Cache Incomplete': 'Some metadata is missing. Refreshing in the background.',
+    '⚠️ Cache Incomplete': 'Refreshing a few missing details in the background.',
     '⚡ Loaded from cache': 'Loaded from cache.',
     'Saving new artists to global cache...': 'Saving artists to cache...',
     'Zcene Imported': 'Zcene imported.'

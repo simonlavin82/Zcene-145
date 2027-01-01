@@ -421,12 +421,12 @@ const generateGraphDataViaCloudJob = async (
           artists.split('::'),
           undefined,
           false,
-          'Please top up your Zcene wallet to settle the remaining tokens for this curation.',
+          'Top up your Zcene wallet to cover the remaining tokens for this curation.',
           neededCost
         );
         if (!reconfirmed || reconfirmed === 'back') {
           if (closeTokenConfirmationHook) closeTokenConfirmationHook();
-          throw new Error("Token settlement cancelled");
+          throw new Error("Token settlement canceled");
         }
         // User topped up and confirmed — retry settlement
       } else {
@@ -6638,7 +6638,7 @@ const App: React.FC = () => {
         err?.code === 'auth/cancelled-popup-request' ||
         err?.code === 'auth/popup-blocked'
       ) {
-        setDeleteAccountError("Google re-authentication was cancelled or blocked. Please allow the popup and try again to confirm deletion.");
+        setDeleteAccountError("Google re-authentication was canceled or blocked. Please allow the popup and try again to confirm deletion.");
       } else if (detailCode === 'REQUIRES_RECENT_LOGIN' || errMsg.includes('REQUIRES_RECENT_LOGIN')) {
         setDeleteAccountError("For security, please re-authenticate with Google before deleting your account.");
       } else {
@@ -7403,7 +7403,7 @@ const App: React.FC = () => {
         } else {
           navigate('/crates');
         }
-        showToast('Cancelled Zcene fork.');
+        showToast('Canceled Zcene fork.');
         return;
       }
 

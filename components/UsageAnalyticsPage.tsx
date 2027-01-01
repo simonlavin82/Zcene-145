@@ -936,7 +936,7 @@ export const buildUnifiedActivityRows = (
 
             const displayTitle = (tx.seedArtist ? cleanReceiptSeedLabel(tx.seedArtist) : '') || matchedProj?.seedArtist || cleanSeed;
             const splitDebitNote = hasPreFlightCredit
-                ? `${Math.abs(delta)}T settlement after 1T pre-flight`
+                ? `${Math.abs(delta)}T remaining after 1T lookup`
                 : undefined;
 
             let aiCostUsd: number | null = null;
@@ -1423,7 +1423,7 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                     </div>
                     {aggregateMetrics.deletedAccountsCount > 0 && (
                         <div className="text-[10px] text-zinc-500 pt-0.5">
-                            Includes {aggregateMetrics.deletedAccountsCount} anonymised deleted account{aggregateMetrics.deletedAccountsCount === 1 ? '' : 's'}
+                            Includes {aggregateMetrics.deletedAccountsCount} anonymized deleted account{aggregateMetrics.deletedAccountsCount === 1 ? '' : 's'}
                             {aggregateMetrics.forfeitedTokensFromDeletedAccounts > 0
                                 ? ` (${aggregateMetrics.forfeitedTokensFromDeletedAccounts}T forfeited)`
                                 : ''}
@@ -5312,7 +5312,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                     <p className="text-zinc-600">
                         {isNormalUserView
                             ? "© 2027 Zcene. Own Music Discovery."
-                            : "© 2027 Zcene Admin Console. Restricted access authorisation archives."}
+                            : "© 2027 Zcene Admin Console. Restricted access authorization archives."}
                     </p>
                 </div>
                 </footer>

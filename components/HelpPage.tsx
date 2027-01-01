@@ -786,7 +786,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         <div className="w-8 h-8 rounded-md bg-primary/20 text-primary flex items-center justify-center flex-shrink-0 text-sm font-bold border border-primary/30">2</div>
                                         <div>
                                             <h5 className="font-medium text-zinc-200 text-base">Refine with Discovery Filters</h5>
-                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Narrow results using the Era range slider (1965 through the rolling recent-year horizon), full world country origins (with <strong>Include</strong> or <strong>Exclude</strong> mode), canonical or custom genres, and creatable record labels.</p>
+                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Narrow results using the Era range slider (1965 through the rolling recent-year horizon), full world country origins (with <strong>Include</strong> or <strong>Exclude</strong> mode), curated or custom genres, and custom record labels.</p>
                                         </div>
                                     </li>
                                     <li className="flex gap-5">
@@ -1165,7 +1165,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </div>
                                 <h4 className="text-base font-medium text-white">10 Tokens (~£1.00)</h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Bridge 2–5 root artists or constrain discovery with Level 2 &amp; 3 era sliders, country boundaries, and canonical styles or labels.
+                                    Bridge 2–5 root artists or shape discovery with era sliders, country filters, and specific genres, styles, or labels.
                                 </p>
                             </div>
 
@@ -1187,7 +1187,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </div>
                                 <h4 className="text-base font-medium text-white">3 Tokens (~£0.30)</h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Unlock 3 grounded artist intelligence consults with cross-Zcene memory, atomic debits, and zero expiration.
+                                    Unlock 3 deep-dive artist Q&amp;A consults with cross-Zcene memory and zero expiration.
                                 </p>
                             </div>
 
@@ -1198,7 +1198,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </div>
                                 <h4 className="text-base font-medium text-white">1 Token (~£0.10)</h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Lookup and disambiguate uncached artists. Automatically credited towards curation upon final confirmation.
+                                    Verify and match new artists before mapping. Automatically credited toward your curation once confirmed.
                                 </p>
                             </div>
 
@@ -1271,10 +1271,10 @@ const HelpPage: React.FC<HelpPageProps> = ({
                             <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <h4 className="text-primary font-medium text-lg flex items-center gap-3">
                                     <span className="material-symbols-outlined !text-xl">bolt</span>
-                                    1-at-a-Time Curation Lock &amp; Stale Recovery
+                                    One Curation at a Time &amp; Automatic Recovery
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Zcene curates one active project per account at a time to protect your token balance and guarantee clean synthesis. If a background curation ever stalls, its lock expires after <strong>10 minutes</strong> and our recovery service (sweeping every <strong>5 minutes</strong>) automatically clears the lock and refunds spent settlement tokens.
+                                    Zcene curates one project per account at a time to protect your token balance and keep every board clean. If a curation ever stalls, Zcene automatically clears it after <strong>10 minutes</strong> (checked every <strong>5 minutes</strong>) and returns 100% of the tokens from that session to your balance.
                                 </p>
                             </div>
                             <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
