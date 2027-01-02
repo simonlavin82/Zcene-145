@@ -2521,16 +2521,16 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                     ['--postit-bg' as any]: entityNoteToken.paperHex,
                                                     ['--postit-ink' as any]: entityNoteToken.inkHex,
                                                     ['--postit-border' as any]: entityNoteToken.printBorderHex,
-                                                    clipPath: 'polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%)',
+                                                    clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)',
                                                 }}
                                                 className="hidden print:block relative zine-print-keep zine-print-sticky-note"
                                             >
                                                 <svg
                                                     aria-hidden="true"
-                                                    viewBox="0 0 12 12"
+                                                    viewBox="0 0 10 10"
                                                     className="zine-print-sticky-note-fold"
                                                 >
-                                                    <polygon points="0,0 0,12 12,12" fill={entityNoteToken.foldHex} />
+                                                    <polygon points="0,0 0,10 10,10" fill={entityNoteToken.foldHex} />
                                                 </svg>
                                                 <p className="zine-print-sticky-note-body">{cleanEntityNote}</p>
                                             </aside>
@@ -2897,19 +2897,19 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             const postItStyle: React.CSSProperties = {
                                 backgroundColor: entityNoteToken.paperHex,
                                 color: entityNoteToken.inkHex,
-                                clipPath: 'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%)',
+                                clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)',
                             };
                             const noteInner = (
                                 <>
                                     <svg
                                         aria-hidden="true"
-                                        viewBox="0 0 14 14"
-                                        className="pointer-events-none absolute top-0 right-0 w-[14px] h-[14px]"
+                                        viewBox="0 0 10 10"
+                                        className="pointer-events-none absolute top-0 right-0 w-[10px] h-[10px]"
                                         style={{ filter: 'drop-shadow(-1px 1px 1px rgba(0, 0, 0, 0.18))' }}
                                     >
-                                        <polygon points="0,0 0,14 14,14" fill={entityNoteToken.foldHex} />
+                                        <polygon points="0,0 0,10 10,10" fill={entityNoteToken.foldHex} />
                                     </svg>
-                                    <p className="font-serif not-italic font-normal text-sm leading-snug whitespace-pre-wrap break-words">
+                                    <p className={`${TypographyTokens.stickyNote} whitespace-pre-wrap break-words`}>
                                         {cleanEntityNote}
                                     </p>
                                 </>
@@ -2921,7 +2921,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         data-note-color={entityNoteColorKey}
                                         aria-label={`Note for ${getArtistDisplayName(details, node)}`}
                                         style={postItStyle}
-                                        className="print:hidden relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] select-text"
+                                        className="print:hidden relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-5 py-2.5 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] select-text"
                                     >
                                         {noteInner}
                                     </aside>
@@ -2943,7 +2943,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         onToggleStickyNote?.('inline');
                                     }}
                                     style={postItStyle}
-                                    className="print:hidden relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[filter] cursor-pointer touch-manipulation"
+                                    className="print:hidden relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-5 py-2.5 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[filter] cursor-pointer touch-manipulation"
                                 >
                                     {noteInner}
                                 </button>
@@ -5129,7 +5129,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             >
                 <div className="flex items-center justify-between">
                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-                        Block {slotIndex + 1} Photo
+                        {url ? 'Edit Photo' : 'Add Photo'}
                     </span>
                     <span className="text-[10px] font-mono text-zinc-500">1-tap or https://</span>
                 </div>
@@ -5489,9 +5489,6 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                 )}
                 <div className="px-3 py-2 bg-zinc-950/85 border-t border-zinc-800/80 flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-                            Block {slotIndex + 1}
-                        </span>
                         {renderSlotReorderControls()}
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -5536,10 +5533,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         >
             <div className="flex flex-col items-center justify-center gap-1 pointer-events-none">
                 <span className="material-symbols-outlined !text-[22px] text-zinc-300">add_photo_alternate</span>
-                <span className="text-xs font-medium">+ Add Image URL</span>
-                <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">
-                    Block {slotIndex + 1} • 16:10
-                </span>
+                <span className="text-xs font-medium">+ Add Image</span>
             </div>
             {chips.length > 0 && (
                 <div

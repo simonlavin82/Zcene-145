@@ -6,6 +6,7 @@
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-handwriting: "Kalam", cursive;
   
   --color-primary: #F6E468;
   --color-background-light: #f6f6f8;
@@ -573,7 +574,7 @@
       background-color: var(--postit-bg, #EFE3A1) !important;
       border: none !important;
       border-radius: 0 !important;
-      padding: 6pt 14pt 6pt 8pt !important;
+      padding: 6pt 12pt 6pt 8pt !important;
       color: var(--postit-ink, #18181b) !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
@@ -585,15 +586,15 @@
       position: absolute !important;
       top: 0 !important;
       right: 0 !important;
-      width: 12px !important;
-      height: 12px !important;
+      width: 10px !important;
+      height: 10px !important;
       pointer-events: none !important;
     }
 
     .zine-print-root .zine-print-sticky-note-body {
-      font-family: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif !important;
+      font-family: "Kalam", cursive !important;
       font-style: normal !important;
-      font-size: 9pt !important;
+      font-size: 9.5pt !important;
       line-height: 1.35 !important;
       color: var(--postit-ink, #18181b) !important;
       margin: 0 !important;

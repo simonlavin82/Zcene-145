@@ -20,6 +20,7 @@ export interface PersonalNoteComposerProps {
   onListeningChange?: (isListening: boolean) => void;
   maxLength?: number;
   label?: string;
+  headerBadge?: React.ReactNode;
   showHeader?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
@@ -56,6 +57,7 @@ export const PersonalNoteComposer = React.forwardRef<
       onListeningChange,
       maxLength = INPUT_LIMITS.ZINE_INTRO,
       label = 'Personal Note',
+      headerBadge,
       showHeader = true,
       placeholder = 'A memory, a gig, or a quick intro for your Zine...',
       autoFocus = false,
@@ -160,8 +162,9 @@ export const PersonalNoteComposer = React.forwardRef<
       <div className={`${isCompact || isEditorial ? 'space-y-2.5' : 'space-y-3'}${className ? ` ${className}` : ''}`}>
         {showHeader && (
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-              {label}
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+              <span>{label}</span>
+              {headerBadge}
             </span>
             <span
               data-testid={counterTestId}

@@ -1762,6 +1762,7 @@ describe('DetailsPanel', () => {
             expect(editToggleBtn).toHaveClass('h-9', 'pl-3', 'pr-4', 'gap-1.5');
             expect(closeBtn).toHaveClass('h-9', 'pl-4', 'pr-3', 'gap-1.5');
             expect(screen.queryByTestId('zine-editorial-grid-overarching')).not.toBeInTheDocument();
+            expect(screen.queryByText('+ Add Image')).not.toBeInTheDocument();
             expect(screen.queryByText('+ Add Image URL')).not.toBeInTheDocument();
             expect(container.querySelector('.columns-1.md\\:columns-2.lg\\:columns-3')).toBeInTheDocument();
         });
@@ -2040,11 +2041,14 @@ describe('DetailsPanel', () => {
             expect(screen.queryByTestId('zine-slot-add-overarching-2')).not.toBeInTheDocument();
             expect(screen.queryByTestId('zine-slot-add-overarching-3')).not.toBeInTheDocument();
 
-            // Entering Edit Mode reveals Block 2..Block 4 empty slots labeled Block 2..4 • 16:10
+            // Entering Edit Mode reveals clean empty slots with + Add Image and zero Block N / 16:10 labels
             fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
-            expect(screen.getByTestId('zine-slot-add-overarching-1')).toHaveTextContent('Block 2 • 16:10');
-            expect(screen.getByTestId('zine-slot-add-overarching-2')).toHaveTextContent('Block 3 • 16:10');
-            expect(screen.getByTestId('zine-slot-add-overarching-3')).toHaveTextContent('Block 4 • 16:10');
+            for (const idx of [1, 2, 3]) {
+                const slot = screen.getByTestId(`zine-slot-add-overarching-${idx}`);
+                expect(slot).toHaveTextContent('+ Add Image');
+                expect(slot.textContent).not.toContain('Block ');
+                expect(slot.textContent).not.toContain('16:10');
+            }
 
             // Add an image directly onto Block 4 (index 3)
             fireEvent.click(screen.getByTestId('zine-slot-add-overarching-3'));

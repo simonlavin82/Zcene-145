@@ -379,12 +379,13 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
         expect(noteEl.className).toContain('print:hidden');
         expect(noteEl.className).toContain('rounded-none');
         expect(noteEl.className).toContain('w-fit');
-        expect(noteEl.style.clipPath).toContain('14px');
+        expect(noteEl.style.clipPath).toContain('10px');
         expect(noteEl.querySelector('svg polygon')).not.toBeNull();
+        expect(noteEl.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 10 10');
         expect(noteEl.textContent).not.toContain('sticky_note_2');
         const p = noteEl.querySelector('p') as HTMLElement;
-        expect(p.className).toContain('font-serif');
-        expect(p.className).toContain('not-italic');
+        expect(p.className).toContain('font-handwriting');
+        expect(p.className).toContain('text-[15px]');
         expect(paperHex).toMatch(/^#/);
       };
 
@@ -431,8 +432,9 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       const printArtist = within(zineArtist).getByTestId('card-sticky-note-print-spaced-us');
       expect(printArtist.getAttribute('data-note-color')).toBe('pink');
       expect(printArtist.querySelector('.zine-print-sticky-note-fold')).not.toBeNull();
+      expect(printArtist.querySelector('.zine-print-sticky-note-fold')?.getAttribute('viewBox')).toBe('0 0 10 10');
       expect(printArtist.querySelector('.zine-print-sticky-note-label')).toBeNull();
-      expect(printArtist.style.clipPath).toContain('12px');
+      expect(printArtist.style.clipPath).toContain('10px');
 
       fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
       assertPostIt(
@@ -444,10 +446,10 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       );
     });
 
-    it('supports 7-swatch color picker dirty-on-color-change inside StickyNotePopover and Find in zine... search on { text, color }', () => {
+    it('switches existing note color instantly without closing popover, preserves unsaved text draft on swatch click, handles brand-new note swatch feedback, and matches Find in zine... search', () => {
       const onSave = vi.fn();
       const onClose = vi.fn();
-      render(
+      const { rerender, unmount } = render(
         <StickyNotePopover
           isOpen={true}
           onClose={onClose}
@@ -466,14 +468,83 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       const saveBtn = screen.getByTestId('sticky-note-save-btn') as HTMLButtonElement;
       expect(saveBtn.disabled).toBe(true);
 
-      // Selecting a new color marks existing note dirty and enables Save
+      // 1. Existing saved note, clean text: swatch click persists color instantly without closing popover
       fireEvent.click(screen.getByTestId('sticky-note-swatch-sky'));
-      expect(saveBtn.disabled).toBe(false);
-      fireEvent.click(saveBtn);
       expect(onSave).toHaveBeenCalledWith('Existing yellow note', 'sky');
-      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
 
-      // Find in zine... matches structured { text, color } records
+      // Re-render synced prop -> Save remains disabled
+      rerender(
+        <StickyNotePopover
+          isOpen={true}
+          onClose={onClose}
+          entityName="SPACED"
+          note="Existing yellow note"
+          noteColor="sky"
+          isReadOnly={false}
+          onSave={onSave}
+          inlinePreview={true}
+        />
+      );
+      expect(saveBtn.disabled).toBe(true);
+
+      // 2. Unsaved text edits + swatch click: persists new color against saved text, keeps draft intact & Save enabled
+      onSave.mockClear();
+      const textarea = screen.getByTestId('sticky-note-textarea') as HTMLTextAreaElement;
+      fireEvent.change(textarea, { target: { value: 'Unsaved edited draft' } });
+      expect(saveBtn.disabled).toBe(false);
+
+      fireEvent.click(screen.getByTestId('sticky-note-swatch-teal'));
+      expect(onSave).toHaveBeenCalledWith('Existing yellow note', 'teal');
+      expect(onClose).not.toHaveBeenCalled();
+      expect(textarea.value).toBe('Unsaved edited draft');
+
+      // Sync live color prop from parent -> textarea draft is STILL intact and Save stays enabled
+      rerender(
+        <StickyNotePopover
+          isOpen={true}
+          onClose={onClose}
+          entityName="SPACED"
+          note="Existing yellow note"
+          noteColor="teal"
+          isReadOnly={false}
+          onSave={onSave}
+          inlinePreview={true}
+        />
+      );
+      expect(textarea.value).toBe('Unsaved edited draft');
+      expect(saveBtn.disabled).toBe(false);
+
+      // Clicking Save now commits the edited text in the newly selected color
+      onSave.mockClear();
+      fireEvent.click(saveBtn);
+      expect(onSave).toHaveBeenCalledWith('Unsaved edited draft', 'teal');
+      expect(onClose).toHaveBeenCalledTimes(1);
+      unmount();
+
+      // 3. Brand-new empty note: swatch click updates header indicator chip without calling onSave
+      const onNewSave = vi.fn();
+      render(
+        <StickyNotePopover
+          isOpen={true}
+          onClose={vi.fn()}
+          entityName="SPACED"
+          note=""
+          noteColor="yellow"
+          isReadOnly={false}
+          onSave={onNewSave}
+          inlinePreview={true}
+        />
+      );
+      fireEvent.click(screen.getByTestId('sticky-note-swatch-pink'));
+      expect(onNewSave).not.toHaveBeenCalled();
+      expect(screen.getByTestId('sticky-note-paper-indicator').style.backgroundColor).toBe('rgb(245, 198, 214)');
+      expect((screen.getByTestId('sticky-note-save-btn') as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.change(screen.getByTestId('sticky-note-textarea'), { target: { value: 'New rose note' } });
+      fireEvent.click(screen.getByTestId('sticky-note-save-btn'));
+      expect(onNewSave).toHaveBeenCalledWith('New rose note', 'pink');
+
+      // 4. Find in zine... matches structured { text, color } records
       render(
         <DetailsPanel
           {...buildDetailsPanelProps({
@@ -489,6 +560,54 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       });
       expect(document.getElementById('magazine-card-flatspot')).toBeTruthy();
       expect(document.getElementById('magazine-card-spaced-us')).toBeNull();
+    });
+
+    it('renders cleaned Zine image slots with + Add Image, Add/Edit Photo headers, and zero Block N or 16:10 chrome', () => {
+      render(
+        <DetailsPanel
+          {...buildDetailsPanelProps({
+            isMagazineViewOpen: true,
+            scenes: [
+              {
+                sceneId: 'scene-1',
+                sceneIndex: 0,
+                title: 'SPACED',
+                curatedSceneName: 'Buffalo Wave',
+                seedArtists: 'SPACED',
+                seedIds: ['spaced-us'],
+                discoveryFilters: {},
+                graphData: { nodes: [makeArtistNode('spaced-us', 'SPACED', 'scene-1', true)], links: [] },
+                synthesisRationale: 'First block paragraph.\n\nSecond block paragraph.\n\nThird block paragraph.',
+                zineImages: ['https://example.com/photo-1.jpg'],
+                centerOffset: { x: 1000, y: 1000 },
+                status: 'completed',
+                updatedAt: 1,
+              },
+            ],
+          })}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+      const filledFig = screen.getByTestId('zine-image-figure-scene-1-0');
+      expect(filledFig.textContent).not.toContain('Block 1');
+      expect(within(filledFig).getByTestId('zine-slot-change-scene-1-0')).toBeInTheDocument();
+      expect(within(filledFig).getByTestId('zine-slot-remove-scene-1-0')).toBeInTheDocument();
+
+      const emptySlot = screen.getByTestId('zine-slot-add-scene-1-1');
+      expect(emptySlot).toHaveTextContent('+ Add Image');
+      expect(emptySlot.textContent).not.toContain('16:10');
+      expect(emptySlot.textContent).not.toContain('Block ');
+
+      fireEvent.click(emptySlot);
+      const addForm = screen.getByTestId('zine-slot-form-scene-1-1');
+      expect(addForm).toHaveTextContent('Add Photo');
+      expect(addForm.textContent).not.toContain('Block ');
+
+      fireEvent.click(within(filledFig).getByTestId('zine-slot-change-scene-1-0'));
+      const editForm = screen.getByTestId('zine-slot-form-scene-1-0');
+      expect(editForm).toHaveTextContent('Edit Photo');
+      expect(editForm.textContent).not.toContain('Block ');
     });
 
     it('supports owner click-to-edit inline anchoring with zero double-toggle race and guest selectable prose', () => {
@@ -538,17 +657,33 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
     });
   });
 
-  describe('5. DesignSystem #note-composer sync & zero em-dash hygiene', () => {
-    it('keeps DesignSystem editorial composer and Post-it specimen synced with zero literal em-dashes', () => {
+  describe('5. Kalam typography token, DesignSystem sync & zero em-dash hygiene', () => {
+    it('keeps Kalam token parity across index.html, index.css, typographyTokens.ts, and DesignSystem.tsx with zero literal em-dashes', () => {
+      const htmlSrc = readRepoFile('index.html');
+      expect(htmlSrc).toContain('Kalam:wght@400;700');
+
+      const cssSrc = readRepoFile('index.css');
+      expect(cssSrc).toContain('--font-handwriting: "Kalam", cursive;');
+      expect(cssSrc).toContain('font-family: "Kalam", cursive !important;');
+      expect(cssSrc).toContain('font-size: 9.5pt !important;');
+      expect(cssSrc).toContain('width: 10px !important;');
+
+      const typoSrc = readRepoFile('components/ui/typographyTokens.ts');
+      expect(typoSrc).toContain("stickyNote: 'font-handwriting text-[15px] leading-snug font-normal'");
+
       const dsSrc = readRepoFile('components/DesignSystem.tsx');
+      expect(dsSrc).toContain('TypographyTokens.stickyNote');
+      expect(dsSrc).toContain('Handwritten Note Font');
       expect(dsSrc).toContain('variant="editorial"');
       expect(dsSrc).toContain('design-system-curator-note-specimen');
       expect(dsSrc).toContain('STICKY_NOTE_COLOR_LIST');
       expect(dsSrc).toContain('print-preserve-surface');
+      expect(dsSrc).not.toContain('Block 1 Photo');
 
       const governedFiles = [
         'shared/stickyNoteColors.ts',
         'shared/entityNotes.ts',
+        'components/ui/typographyTokens.ts',
         'components/ui/PersonalNoteComposer.tsx',
         'components/ui/StickyNotePopover.tsx',
         'tests/v50_21-zine-inline-editing-and-visible-notes.test.tsx',

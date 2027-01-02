@@ -22,4 +22,6 @@ export const TypographyTokens = {
   landingSection: 'text-3xl sm:text-5xl font-medium tracking-tight',
   /** Landing page lead / subtitle copy. */
   landingLead: 'text-xl md:text-2xl text-zinc-400',
+  /** Tactile handwritten Post-it Deep Cut curator note copy (Kalam). */
+  stickyNote: 'font-handwriting text-[15px] leading-snug font-normal',
 } as const;

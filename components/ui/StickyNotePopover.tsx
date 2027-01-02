@@ -6,6 +6,7 @@ import {
   DEFAULT_STICKY_NOTE_COLOR,
   STICKY_NOTE_COLOR_LIST,
   normalizeStickyNoteColor,
+  resolveStickyNoteColor,
   type StickyNoteColorKey,
 } from '../../shared/stickyNoteColors';
 import { PersonalNoteComposer, type PersonalNoteComposerHandle } from './PersonalNoteComposer';
@@ -297,6 +298,17 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
     return null;
   }
 
+  const handleSelectColor = (nextColor: StickyNoteColorKey) => {
+    setDraftColor(nextColor);
+    if (hasExistingNote && !isReadOnly && nextColor !== savedColor) {
+      if (nextColor === DEFAULT_STICKY_NOTE_COLOR) {
+        onSave?.(normalizedSaved);
+      } else {
+        onSave?.(normalizedSaved, nextColor);
+      }
+    }
+  };
+
   const handleSubmit = () => {
     const finalText = composerRef.current?.flushAndStop() ?? displayedDraft;
     const normalizedFinal = normalizeEntityNoteText(finalText) || '';
@@ -406,6 +418,14 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
           ref={composerRef}
           variant="compact"
           label="Note"
+          headerBadge={
+            <span
+              data-testid="sticky-note-paper-indicator"
+              aria-hidden="true"
+              style={{ backgroundColor: resolveStickyNoteColor(draftColor).paperHex }}
+              className="w-2 h-2 rounded-[2px] shrink-0 ring-1 ring-white/15"
+            />
+          }
           maxLength={INPUT_LIMITS.ENTITY_NOTE}
           placeholder="Jot a quick sleeve note or why you pinned this..."
           value={draft}
@@ -440,7 +460,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setDraftColor(swatch.key);
+                      handleSelectColor(swatch.key);
                     }}
                     style={{ backgroundColor: swatch.paperHex }}
                     className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center relative cursor-pointer transition-transform hover:scale-110 active:scale-95 before:absolute before:inset-[-4px] before:content-[''] ${

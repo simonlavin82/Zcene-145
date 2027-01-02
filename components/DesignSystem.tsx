@@ -2126,7 +2126,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         </p>
                         <div className="space-y-16">
                             {/* Font Families */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
                                 <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3">
                                     <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Primary Brand Font</h4>
                                     <p className="text-3xl font-medium text-white">Poppins</p>
@@ -2136,6 +2136,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h4 className="text-xs font-semibold text-purple-400 uppercase tracking-widest">Secondary Insight Font</h4>
                                     <p className="text-3xl font-serif italic text-white">System Serif</p>
                                     <p className="text-sm text-zinc-400 leading-relaxed">Used exclusively for Curator Insights within the Deep Cuts cards. It provides a tactile, editorial contrast to the technical Poppins interface.</p>
+                                </div>
+                                <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3">
+                                    <h4 className="text-xs font-semibold text-amber-300 uppercase tracking-widest">Handwritten Note Font</h4>
+                                    <p className="text-3xl font-handwriting text-white">Kalam</p>
+                                    <p className="text-sm text-zinc-400 leading-relaxed">Used for tactile Deep Cut Post-it curator notes across Workspace, Zine spreads, and PDF exports. Gives personal sleeve notes a warm handwritten voice.</p>
                                 </div>
                             </div>
 
@@ -2161,6 +2166,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                      <TypographyScaleRow role="System Timestamp / Data" sample="27/06/2026 • 8:09 am" className="font-mono text-xs text-zinc-300 font-normal" classSpec="font-mono text-xs font-normal" pixelSize="12px" weight="Regular (400)" usage="Standardized across project cards, ledger timestamps, and chat logs." />
                                      <TypographyScaleRow role="Body (Small)" sample="The quick brown fox jumps over the lazy dog." className="text-sm text-zinc-400 font-normal" classSpec="text-sm font-normal" pixelSize="14px" weight="Regular (400)" usage="Compact UI Elements." />
                                      <TypographyScaleRow role="Body (Tiny)" sample="The quick brown fox jumps over the lazy dog." className="text-xs text-zinc-500 font-normal" classSpec="text-xs font-normal" pixelSize="12px" weight="Regular (400)" usage="Metadata and secondary labels." />
+                                     <TypographyScaleRow role="Deep Cut Post-it Note" sample="Saw them open in a packed basement." className={`${TypographyTokens.stickyNote} text-zinc-100`} classSpec={TypographyTokens.stickyNote} pixelSize="15px" weight="Regular (400)" usage="Tactile Kalam handwritten copy on matte colorable Post-it Deep Cut notes (screen & 9.5pt PDF print)." />
                                 </div>
                             </div>
 
@@ -5425,21 +5431,6 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 onSelectTypeFilter={setDemoZineType}
                                                 typeCounts={getDemoTypeCounts(demoZineScope)}
                                                 showTypeFilter={true}
-                                                sortBy={demoZineSort}
-                                                onSelectSort={setDemoZineSort}
-                                                showLineageSort={true}
-                                                showSoundSort={true}
-                                                onReset={() => {
-                                                    setDemoZineScope('all');
-                                                    setDemoZineType('all');
-                                                    setDemoZineSort('default');
-                                                }}
-                                                isMobile={false}
-                                                inlinePreview={true}
-                                                isOpen={demoZineMenuOpen}
-                                                onOpenChange={setDemoZineMenuOpen}
-                                            />
-                                            <ZineViewMenu
                                                 scenes={[demoZineScenes[0]]}
                                                 overlaps={[]}
                                                 totalCount={19}
@@ -6258,16 +6249,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 const demoPostItStyle: React.CSSProperties = {
                                     backgroundColor: demoPostItToken.paperHex,
                                     color: demoPostItToken.inkHex,
-                                    clipPath: 'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%)',
+                                    clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)',
                                 };
                                 const demoDogEar = (
                                     <svg
                                         aria-hidden="true"
-                                        viewBox="0 0 14 14"
-                                        className="pointer-events-none absolute top-0 right-0 w-[14px] h-[14px]"
+                                        viewBox="0 0 10 10"
+                                        className="pointer-events-none absolute top-0 right-0 w-[10px] h-[10px]"
                                         style={{ filter: 'drop-shadow(-1px 1px 1px rgba(0, 0, 0, 0.18))' }}
                                     >
-                                        <polygon points="0,0 0,14 14,14" fill={demoPostItToken.foldHex} />
+                                        <polygon points="0,0 0,10 10,10" fill={demoPostItToken.foldHex} />
                                     </svg>
                                 );
                                 return (
@@ -6275,7 +6266,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
                                             <div>
                                                 <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visible Deep Cut Post-it Note</h3>
-                                                <p className="text-xs text-zinc-400 mt-1">Renders above GRAVITY (directly below scene/root/library pills) as a sharp-cornered hug-width matte paper slip with a 14px 45° dog-ear fold, upright serif ink (#18181b), and print:hidden paired with a 1:1 top-right PDF Post-it.</p>
+                                                <p className="text-xs text-zinc-400 mt-1">Renders above GRAVITY (directly below scene/root/library pills) as a sharp-cornered hug-width matte paper slip with a 10px 45° dog-ear fold, Kalam handwritten ink (#18181b), instant swatch switching, and print:hidden paired with a 1:1 top-right PDF Post-it.</p>
                                             </div>
                                             <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">print:hidden · 7 matte papers</span>
                                         </div>
@@ -6318,10 +6309,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <button
                                                     type="button"
                                                     style={demoPostItStyle}
-                                                    className="relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[filter] cursor-pointer touch-manipulation"
+                                                    className="relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-5 py-2.5 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[filter] cursor-pointer touch-manipulation"
                                                 >
                                                     {demoDogEar}
-                                                    <p className="font-serif not-italic font-normal text-sm leading-snug whitespace-pre-wrap break-words">
+                                                    <p className={`${TypographyTokens.stickyNote} whitespace-pre-wrap break-words`}>
                                                         {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
                                                     </p>
                                                 </button>
@@ -6330,10 +6321,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Shared /z/:id Read-Only (Selectable prose)</p>
                                                 <aside
                                                     style={demoPostItStyle}
-                                                    className="relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] select-text"
+                                                    className="relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-5 py-2.5 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] select-text"
                                                 >
                                                     {demoDogEar}
-                                                    <p className="font-serif not-italic font-normal text-sm leading-snug whitespace-pre-wrap break-words">
+                                                    <p className={`${TypographyTokens.stickyNote} whitespace-pre-wrap break-words`}>
                                                         {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
                                                     </p>
                                                 </aside>
@@ -6405,7 +6396,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-zinc-800/80 text-xs text-zinc-400 leading-relaxed">
                                     <p><strong className="text-zinc-200">Slim Headers:</strong> Owner mode shows <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">NOTE</code> + <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">0/280</code> (no header <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">×</code> clashing with inline clear). Read-Only mode shows <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">NOTE</code> + single <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">×</code>.</p>
                                     <p><strong className="text-zinc-200">Dictation &amp; Portal Safety:</strong> Detached-target guard and <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">stopPropagation</code> protect clear/mic taps. <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Save</code> runs <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">flushAndStop()</code>; <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Cancel</code>, <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Remove</code>, <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Escape</code>, outside tap, and unmount run <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">stopDiscard()</code>.</p>
-                                    <p><strong className="text-zinc-200">Insets &amp; Destructive Hierarchy:</strong> Textarea uses <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">block</code> + <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">pb-12</code> with <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">right-2.5 bottom-2.5</code> matching Q&amp;A dictation parity. Footer keeps strictly <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Cancel</code> and <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Save</code> on the right and a quiet far-left borderless <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Trash2</code> (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">text-zinc-500 hover:text-red-400</code>) that yields cleanly to <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Listening...</code> while recording. In PDF export, populated notes print as a matching sharp dog-ear matte Post-it (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">max-width: 72mm</code>, upright serif dark ink) beside the Artist or Label title with zero NOTE kicker or rounded borders.</p>
+                                    <p><strong className="text-zinc-200">Insets &amp; Destructive Hierarchy:</strong> Textarea uses <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">block</code> + <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">pb-12</code> with <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">right-2.5 bottom-2.5</code> matching Q&amp;A dictation parity. Footer keeps strictly <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Cancel</code> and <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Save</code> on the right and a quiet far-left borderless <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Trash2</code> (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">text-zinc-500 hover:text-red-400</code>) that yields cleanly to <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Listening...</code> while recording. In PDF export, populated notes print as a matching sharp 10px dog-ear matte Post-it (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">max-width: 72mm</code>, Kalam 9.5pt dark ink) beside the Artist or Label title with zero NOTE kicker or rounded borders.</p>
                                 </div>
                             </div>
                         </div>
@@ -8973,7 +8964,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="zcene-print-keep print-preserve-surface rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 space-y-3 max-w-md w-full">
                                 <div className="flex items-center justify-between">
                                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-                                        Block 1 Photo
+                                        Add Photo
                                     </span>
                                     <span className="text-[10px] font-mono text-zinc-500">1-tap or https://</span>
                                 </div>
