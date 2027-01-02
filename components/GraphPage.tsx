@@ -3693,7 +3693,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     setCameraFocusedSceneId(sceneKey);
                   }
                   if (!isGuest) {
-                    setExpandedSceneId(null);
+                    setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
                   }
                 } else if (!isGuest) {
                   setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
@@ -4378,9 +4378,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
                   >
                     <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
-                      {isMenuTargetExpanded ? 'collapse_all' : 'expand_all'}
+                      {isMenuTargetExpanded ? 'collapse_all' : 'edit_square'}
                     </span>
-                    {isMenuTargetExpanded ? 'Collapse' : 'Expand'}
+                    {isMenuTargetExpanded ? 'Collapse' : 'Edit'}
                   </button>
                 );
               })()}

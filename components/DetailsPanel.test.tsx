@@ -2515,7 +2515,8 @@ describe('DetailsPanel', () => {
                 expect(document.querySelector('[data-node-id="agnostic-front-us"]')).toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="revelation-records"]')).toBeInTheDocument();
 
-                // Verify scoped TYPE counts & multi-filter active badge (NYCHC + Labels + A-Z => count badge "3")
+                // Verify active badge shows 1 for a single active filter, 2 for two, 3 for three, and clears on Reset
+                expect(screen.getByTestId('zine-view-menu-active-badge')).toHaveTextContent('1');
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 expect(screen.getByTestId('zine-type-filter-option-all')).toHaveTextContent('All2');
                 expect(screen.getByTestId('zine-type-filter-option-artist')).toHaveTextContent('Artists1');
@@ -2531,6 +2532,7 @@ describe('DetailsPanel', () => {
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-view-menu-reset'));
                 expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Filter');
+                expect(screen.queryByTestId('zine-view-menu-active-badge')).not.toBeInTheDocument();
 
                 // 3) Specific Overlap (NYCHC & Crossover) -> hides Overarching & Brit Indie; renders BOTH NYCHC + Crossover chapters as peer H2s above shared Madball only
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));

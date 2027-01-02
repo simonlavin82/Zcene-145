@@ -944,23 +944,37 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(getPillTexts()[1]).toContain('Brit Indie');
     expect(getPillTexts()[2]).toContain('Mix');
 
-    // Curated cards act as collapsed map navigation tabs (with zero header chevrons); explicit ... -> Expand opens roots & anchors
+    // Curated cards select on first click while staying collapsed; click-again, Enter/Space, or ... -> Edit toggles open
+    const scene2Card = screen.getByTestId('scene-pill-scene-2');
     const scene3Card = screen.getByTestId('scene-pill-scene-3');
     expect(screen.queryByTestId('scene-expand-toggle-scene-3')).not.toBeInTheDocument();
     expect(scene3Card.getAttribute('data-expanded')).toBe('false');
     expect(scene3Card.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
+    // Click 1 on inactive curated scene-2 (Harness starts activeSceneId='scene-3') selects while staying collapsed
+    fireEvent.click(scene2Card);
+    expect(scene2Card.getAttribute('aria-selected')).toBe('true');
+    expect(scene2Card.getAttribute('data-expanded')).toBe('false');
+    // Click 1 on now-inactive curated scene-3 selects while staying collapsed
     fireEvent.click(scene3Card);
     expect(scene3Card.getAttribute('aria-selected')).toBe('true');
     expect(scene3Card.getAttribute('data-expanded')).toBe('false');
     expect(scene3Card.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
-    // Pressing Enter or Space keeps the curated card collapsed as a navigation tab
+    // Pressing Enter on already-active curated card opens it; Space collapses it back
     fireEvent.keyDown(scene3Card, { key: 'Enter' });
-    expect(scene3Card.getAttribute('data-expanded')).toBe('false');
+    expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+    expect(screen.getByTestId('seed-input')).toBeInTheDocument();
     fireEvent.keyDown(scene3Card, { key: ' ' });
     expect(scene3Card.getAttribute('data-expanded')).toBe('false');
-    // Explicit ... -> Expand opens the curated card editor; clicking inside keeps it open; clicking card header collapses it
+    // Click 2 on already-active curated card opens it; clicking inside keeps it open; clicking header collapses it
+    fireEvent.click(scene3Card);
+    expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+    fireEvent.click(screen.getByTestId('seed-input'));
+    expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+    fireEvent.click(scene3Card);
+    expect(scene3Card.getAttribute('data-expanded')).toBe('false');
+    // Explicit ... -> Edit also opens the curated card editor; clicking card header collapses it
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
     fireEvent.click(screen.getByTestId('edit-roots-scene-scene-3'));
     expect(scene3Card.getAttribute('data-expanded')).toBe('true');
@@ -1042,8 +1056,8 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(screen.queryByTestId('toggle-dim-duplicates-scene-1')).not.toBeInTheDocument();
       expect(screen.queryByTestId('legend-scene-console-toggle')).not.toBeInTheDocument();
       const expandBtn = screen.getByTestId('edit-roots-scene-scene-1');
-      expect(expandBtn).toHaveTextContent('Expand');
-      expect(expandBtn).toHaveTextContent('expand_all');
+      expect(expandBtn).toHaveTextContent('Edit');
+      expect(expandBtn).toHaveTextContent('edit_square');
       fireEvent.click(expandBtn);
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
       const collapseBtn = screen.getByTestId('edit-roots-scene-scene-1');
@@ -1464,8 +1478,8 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(primitivesSrc).toContain('w-[304px]');
     expect(dsSrc).toContain('680px');
     expect(dsSrc).toContain('visibility_off');
-    expect(dsSrc).toContain('expand_all');
-    expect(dsSrc).toContain('Expand');
+    expect(dsSrc).toContain('edit_square');
+    expect(dsSrc).toContain('Edit / Collapse');
 
     const mgSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf-8');
     expect(mgSrc).toContain('LegendPillTokens');
@@ -1964,9 +1978,9 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     fireEvent.click(screen.getByTestId('edit-roots-scene-scene-1'));
     expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-expanded')).toBe('false');
 
-    // 3. Reopening ... on collapsed Scene 1 now reads Expand; Move Down jumps Bridge Scene to swap Madball -> Scene 3 and follows focus
+    // 3. Reopening ... on collapsed Scene 1 now reads Edit; Move Down jumps Bridge Scene to swap Madball -> Scene 3 and follows focus
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
-    expect(screen.getByTestId('edit-roots-scene-scene-1')).toHaveTextContent('Expand');
+    expect(screen.getByTestId('edit-roots-scene-scene-1')).toHaveTextContent('Edit');
     fireEvent.click(screen.getByTestId('move-scene-right-scene-1'));
     expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Radiohead');
     expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridge Scene');

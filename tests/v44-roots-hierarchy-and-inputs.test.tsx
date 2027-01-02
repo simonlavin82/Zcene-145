@@ -2994,6 +2994,17 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       const s5Title = screen.getByTitle('Scene 5');
       fireEvent.click(s5Card);
       expect(s5Card.getAttribute('aria-selected')).toBe('true');
+      // Already-active scene-5 toggles open on click while keeping calm border-zinc-700 + yellow stop badge
+      expect(s5Card.getAttribute('data-expanded')).toBe('true');
+      expect(s5Card.getAttribute('data-camera-focused')).toBe('true');
+      expect(s5Card.className).toContain('border-zinc-700');
+      expect(s5Card.className).not.toContain('border-primary');
+      expect(s5Badge.className).toContain('border-primary/50');
+      expect(s5Badge.className).toContain('text-primary');
+      expect(s5Title.className).toContain('text-white');
+      expect(s5Title.className).not.toContain('text-primary');
+      // Clicking header again collapses while keeping camera focus & calm border-zinc-700
+      fireEvent.click(s5Card);
       expect(s5Card.getAttribute('data-expanded')).toBe('false');
       expect(s5Card.getAttribute('data-camera-focused')).toBe('true');
       expect(s5Card.className).toContain('border-zinc-700');

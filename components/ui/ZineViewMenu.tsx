@@ -459,7 +459,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
           <span className="truncate font-medium">{triggerLabel}</span>
         </span>
         <span className="flex items-center gap-1 shrink-0">
-          {!isMobile && activeCount >= 2 && (
+          {!isMobile && hasAnyFilterSection && activeCount >= 1 && (
             <span
               data-testid="zine-view-menu-active-badge"
               className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-zinc-200 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 leading-none"

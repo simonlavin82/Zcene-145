@@ -222,7 +222,35 @@ describe('Phase B workspace, modals, and panel SurfaceBorderTokens governance', 
     expect(countPill.className).toContain('border-zinc-700');
     expect(countPill.className).not.toContain('bg-primary/15');
 
-    // Active filter/sort (open): neutral interactiveChromeOpen + surgical yellow leading icon + neutral Reset & count badge
+    // 0 active filters hides badge
+    expect(screen.queryByTestId('zine-view-menu-active-badge')).not.toBeInTheDocument();
+
+    // 1 active filter on multi-section Filter menu displays badge "1"
+    rerender(
+      <ZineViewMenu
+        {...baseMenuProps}
+        isMobile={false}
+        isOpen={false}
+        selectedScope="scene-1"
+      />
+    );
+    expect(screen.getByTestId('zine-view-menu-active-badge')).toHaveTextContent('1');
+
+    // Sort-only single-scene menu omits count badge even when sorted
+    rerender(
+      <ZineViewMenu
+        {...baseMenuProps}
+        scenes={[]}
+        showTypeFilter={false}
+        isMobile={false}
+        isOpen={false}
+        selectedScope="all"
+        sortBy="az"
+      />
+    );
+    expect(screen.queryByTestId('zine-view-menu-active-badge')).not.toBeInTheDocument();
+
+    // Active filter/sort (open): neutral interactiveChromeOpen + surgical yellow leading icon + neutral Reset & count badge "2"
     rerender(
       <ZineViewMenu
         {...baseMenuProps}
@@ -240,6 +268,7 @@ describe('Phase B workspace, modals, and panel SurfaceBorderTokens governance', 
     expect(activeOpenTrigger.className).not.toContain('border-primary/60');
     expect(activeOpenTrigger.querySelector('.text-primary')).not.toBeNull();
     const activeBadge = screen.getByTestId('zine-view-menu-active-badge');
+    expect(activeBadge).toHaveTextContent('2');
     expect(activeBadge.className).toContain('bg-zinc-800');
     expect(activeBadge.className).toContain('border-zinc-700');
     expect(activeBadge.className).toContain('text-zinc-200');
