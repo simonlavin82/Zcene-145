@@ -13,7 +13,7 @@ import {
   ModalReceiptRow,
   MODAL_TITLE_CLASS,
 } from './ui/Dialog';
-import { Button, Pill } from './ui/Primitives';
+import { Button, Pill, SurfaceBorderTokens } from './ui/Primitives';
 import { getAccountMonogram } from './AccountMenu';
 import { isProtectedAdminIdentity } from '../shared/tokenEconomy';
 import { evaluateOnboardingStatus } from '../utils/onboardingStatus';
@@ -218,7 +218,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   aria-hidden="true"
-                  className="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-sm font-medium tracking-tight flex items-center justify-center shrink-0 select-none"
+                  className={`w-10 h-10 rounded-full ${SurfaceBorderTokens.interactiveChrome} text-zinc-100 text-sm font-medium tracking-tight flex items-center justify-center shrink-0 select-none`}
                 >
                   {monogram}
                 </div>

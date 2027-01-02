@@ -12,7 +12,7 @@ import {
   MODAL_TITLE_CLASS,
   MODAL_RECEIPT_CARD_CLASS,
 } from './ui/Dialog';
-import { Input, Button, Checkbox, Pill, Callout, PersonalNoteComposer, type PersonalNoteComposerHandle } from './ui/Primitives';
+import { Input, Button, Checkbox, Pill, Callout, PersonalNoteComposer, SurfaceBorderTokens, type PersonalNoteComposerHandle } from './ui/Primitives';
 import { HairlineRow } from './ui/HairlineRow';
 import { normalizeZineIntro } from '../shared/multiSceneUtils';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
@@ -482,11 +482,11 @@ export const MyTasteDialog: React.FC<{
                   maxLength={INPUT_LIMITS.MARKER_NAME}
                   value={activeProfile.name}
                   onChange={(e) => updateProfile('name', e.target.value)}
-                  className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200" 
+                  className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`} 
                 />
               </div>
               
-              <hr className="border-zinc-800" />
+              <hr className={SurfaceBorderTokens.structuralDivider} />
 
               <div className="space-y-1.5" ref={labelContainerRef}>
                 <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Label</label>
@@ -513,7 +513,7 @@ export const MyTasteDialog: React.FC<{
                         }
                       }
                     }}
-                    className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200" 
+                    className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`} 
                   />
                   {isLabelOpen && (() => {
                     const rawTyped = activeProfile.favoriteLabel ?? '';
@@ -530,7 +530,7 @@ export const MyTasteDialog: React.FC<{
                     if (filteredLabels.length === 0 && !canCreateCustom) return null;
 
                     return (
-                      <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-xl py-1.5 space-y-0.5">
+                      <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
                         {canCreateCustom && (
                           <button
                             type="button"
@@ -576,10 +576,10 @@ export const MyTasteDialog: React.FC<{
                       updateProfile('favoriteGenre', e.target.value);
                       setIsGenreOpen(true);
                     }}
-                    className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200" 
+                    className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`} 
                   />
                   {isGenreOpen && (
-                    <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-xl py-1.5 space-y-0.5">
+                    <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
                       {Object.entries(CANONICAL_GENRE_TAXONOMY).map(([category, genres]) => {
                         const q = (activeProfile.favoriteGenre || '').trim().toLowerCase();
                         const matches = genres.filter(g =>
@@ -631,10 +631,10 @@ export const MyTasteDialog: React.FC<{
                       updateProfile('style', e.target.value);
                       setIsStyleOpen(true);
                     }}
-                    className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200" 
+                    className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`} 
                   />
                   {isStyleOpen && (
-                    <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-xl py-1.5 space-y-0.5">
+                    <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
                       {Object.entries(CANONICAL_STYLE_TAXONOMY).map(([category, styles]) => {
                         const q = (activeProfile.style || '').trim().toLowerCase();
                         const matches = styles.filter(s =>
@@ -686,7 +686,7 @@ export const MyTasteDialog: React.FC<{
                       updateProfile('favoriteOrigin', e.target.value);
                       setIsOriginOpen(true);
                     }}
-                    className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200" 
+                    className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`} 
                   />
                   {isOriginOpen && (() => {
                     const q = (activeProfile.favoriteOrigin || '').trim().toLowerCase();
@@ -694,7 +694,7 @@ export const MyTasteDialog: React.FC<{
                       c.toLowerCase().includes(q)
                     );
                     return (
-                      <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-xl py-1.5 space-y-0.5">
+                      <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
                         {filtered.length > 0 ? (
                           filtered.map(country => (
                             <button
@@ -833,7 +833,7 @@ export const MyTasteDialog: React.FC<{
                   placeholder="Comma-separated names or terms (e.g. Thom Yorke, Nigel Godrich)..."
                   value={activeProfile.keywords ?? ''}
                   onChange={(e) => updateProfile('keywords', e.target.value)}
-                  className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200"
+                  className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`}
                 />
               </div>
             </>
@@ -1935,7 +1935,7 @@ export const EscapeHatchCombobox: React.FC<EscapeHatchComboboxProps> = ({
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full h-10 rounded-xl bg-zinc-950 border border-zinc-700 px-3.5 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary/40 focus:outline-none transition-colors disabled:opacity-50"
+          className={`w-full h-10 rounded-xl ${SurfaceBorderTokens.recessedInput} focus:border-primary px-3.5 text-sm text-white placeholder:text-zinc-500 transition-colors disabled:opacity-50`}
         />
       </div>
 
@@ -1951,7 +1951,7 @@ export const EscapeHatchCombobox: React.FC<EscapeHatchComboboxProps> = ({
             role="listbox"
             data-testid={`${effectivePrefix}-combobox-menu`}
             style={menuStyle}
-            className="z-[1300] max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-2xl shadow-black/80 py-1.5 space-y-0.5"
+            className={`z-[1300] max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-2xl shadow-black/80 py-1.5 space-y-0.5`}
           >
             {mode === 'origin' &&
               originMatches.map((opt) => {
@@ -2022,7 +2022,7 @@ export const EscapeHatchCombobox: React.FC<EscapeHatchComboboxProps> = ({
                   aria-selected={isHighlighted}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleSelectOption(trimmed)}
-                  className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary transition-colors border-t border-zinc-800/80 cursor-pointer ${
+                  className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary transition-colors ${SurfaceBorderTokens.menuDivider} cursor-pointer ${
                     isHighlighted ? 'bg-zinc-800' : 'hover:bg-zinc-800'
                   }`}
                 >
@@ -2064,7 +2064,7 @@ export const CountryFilterDropdown: React.FC<CountryFilterDropdownProps> = ({ va
             onChange(e.target.value);
             setIsOpen(true);
           }}
-          className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-10 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200"
+          className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 pl-4 pr-10 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`}
         />
         <button
           type="button"
@@ -2080,7 +2080,7 @@ export const CountryFilterDropdown: React.FC<CountryFilterDropdownProps> = ({ va
       {isOpen && (
         <>
           <div className="fixed inset-0 z-[1190]" onClick={() => setIsOpen(false)} />
-          <div className="absolute left-0 right-0 top-full mt-1.5 bg-zinc-900 border border-zinc-700 rounded-xl max-h-56 overflow-y-auto z-[1200] scrollbar-thin p-1 space-y-0.5">
+          <div className={`absolute left-0 right-0 top-full mt-1.5 ${SurfaceBorderTokens.recessedWell} rounded-xl max-h-56 overflow-y-auto z-[1200] scrollbar-thin p-1 space-y-0.5`}>
             <button
               type="button"
               onClick={() => {
@@ -2516,7 +2516,7 @@ export const FilterGuidanceModal: React.FC<{
               />
             </div>
 
-            <hr className="border-zinc-800" />
+            <hr className={SurfaceBorderTokens.structuralDivider} />
 
             <div className="space-y-1.5">
               <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest block">Founded Era Range (Years)</label>
@@ -2529,7 +2529,7 @@ export const FilterGuidanceModal: React.FC<{
                     placeholder="Min Year"
                     value={filters.foundedAfter || ''}
                     onChange={(e) => updateField('foundedAfter', e.target.value ? parseInt(e.target.value) : undefined)}
-                    className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                   />
                 </div>
                 <div className="space-y-1">
@@ -2540,7 +2540,7 @@ export const FilterGuidanceModal: React.FC<{
                     placeholder="Max Year"
                     value={filters.foundedBefore || ''}
                     onChange={(e) => updateField('foundedBefore', e.target.value ? parseInt(e.target.value) : undefined)}
-                    className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                   />
                 </div>
               </div>
@@ -2554,7 +2554,7 @@ export const FilterGuidanceModal: React.FC<{
                 placeholder="e.g. Hardcore Punk, Grunge"
                 value={filters.includeGenres?.join(', ') || ''}
                 onChange={(e) => updateField('includeGenres', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
-                className="w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                className={`w-full h-10 ${SurfaceBorderTokens.recessedInput} rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 transition-all`}
               />
             </div>
 
@@ -2566,7 +2566,7 @@ export const FilterGuidanceModal: React.FC<{
                 placeholder="e.g. Canada, UK"
                 value={filters.includeOrigins?.join(', ') || ''}
                 onChange={(e) => updateField('includeOrigins', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
-                className="w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                className={`w-full h-10 ${SurfaceBorderTokens.recessedInput} rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 transition-all`}
               />
             </div>
             
@@ -2578,7 +2578,7 @@ export const FilterGuidanceModal: React.FC<{
                 placeholder="e.g. Australia"
                 value={filters.excludeOrigins?.join(', ') || ''}
                 onChange={(e) => updateField('excludeOrigins', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
-                className="w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                className={`w-full h-10 ${SurfaceBorderTokens.recessedInput} rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 transition-all`}
               />
             </div>
             
@@ -2590,7 +2590,7 @@ export const FilterGuidanceModal: React.FC<{
                 placeholder="e.g. Sub Pop, Dischord Records"
                 value={filters.anchorLabels?.join(', ') || ''}
                 onChange={(e) => updateField('anchorLabels', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
-                className="w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                className={`w-full h-10 ${SurfaceBorderTokens.recessedInput} rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 transition-all`}
               />
             </div>
 
@@ -2793,7 +2793,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
 
             {/* "Not this artist?" Escape Hatch (healthy verified cards keep existing position) */}
             {onNotThisArtist && !isErroredCard && (
-              <div className="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between">
+              <div className={`mt-2.5 pt-2 ${SurfaceBorderTokens.menuDivider} flex items-center justify-between`}>
                 <button
                   type="button"
                   onClick={onNotThisArtist}
@@ -2818,7 +2818,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
             </p>
           </Callout>
           {(onNotThisArtist || onRemove) && (
-            <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between gap-2">
+            <div className={`mt-2.5 pt-2.5 ${SurfaceBorderTokens.menuDivider} flex items-center justify-between gap-2`}>
               {onNotThisArtist ? (
                 <button
                   type="button"
@@ -3221,7 +3221,7 @@ export function ConsolidatedValidationModal({
     return (
       <div
         data-testid="escape-hatch-editor"
-        className="mt-3 pt-3 border-t border-zinc-800/80 flex flex-col gap-3.5"
+        className={`mt-3 pt-3 ${SurfaceBorderTokens.menuDivider} flex flex-col gap-3.5`}
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <EscapeHatchCombobox
@@ -3547,7 +3547,7 @@ export function ConsolidatedValidationModal({
                               />
                             ))}
                           </div>
-                          <div className="mt-0.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between">
+                          <div className={`mt-0.5 pt-2 ${SurfaceBorderTokens.menuDivider} flex items-center justify-between`}>
                             <button
                               type="button"
                               onClick={() => handleStartEdit(seed)}
@@ -3621,7 +3621,7 @@ export function ConsolidatedValidationModal({
           {!hasVerifyingSeeds && !hasZeroRemaining && (
             <div
               data-testid="curation-time-estimate"
-              className="px-4 sm:px-5 py-2.5 bg-zinc-950/60 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-400 flex-shrink-0"
+              className={`px-4 sm:px-5 py-2.5 bg-zinc-950/60 ${SurfaceBorderTokens.menuDivider} flex items-center gap-2 text-xs text-zinc-400 flex-shrink-0`}
             >
               <span className="material-symbols-outlined text-primary !text-[16px] flex-shrink-0">
                 {effectiveUncachedScenesCount && effectiveUncachedScenesCount >= 1

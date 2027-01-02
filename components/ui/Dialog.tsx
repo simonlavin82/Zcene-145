@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Callout, LINK_UTILITY_CLASS } from './Primitives';
 import { TypographyTokens } from './typographyTokens';
+import { SurfaceBorderTokens } from './surfaceTokens';
 
 export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () => void; className?: string }> = ({ children, onClick, className = '' }) => {
   const hasCustomZ = /\bz-(?:\[[^\]]+\]|\d+)/.test(className);
@@ -27,7 +28,7 @@ export const MODAL_RAIL_X_CLASS = 'px-4 sm:px-5';
 export const MODAL_TITLE_CLASS = TypographyTokens.modalTitle;
 
 export const MODAL_RECEIPT_CARD_CLASS = 'bg-zinc-950/80 border border-zinc-800 rounded-xl p-3.5 sm:p-4 space-y-2.5';
-export const MODAL_RECEIPT_DIVIDER_CLASS = 'border-t border-zinc-800/80';
+export const MODAL_RECEIPT_DIVIDER_CLASS = SurfaceBorderTokens.menuDivider;
 
 export const ModalContainer = React.forwardRef<
   HTMLDivElement,
@@ -145,7 +146,7 @@ export const ModalErrorBanner: React.FC<{
   role?: string;
   [key: string]: any;
 }> = ({ children, className = '', ...rest }) => (
-  <div className={`shrink-0 ${MODAL_RAIL_X_CLASS} py-2.5 border-t border-zinc-800/80 bg-background-dark`}>
+  <div className={`shrink-0 ${MODAL_RAIL_X_CLASS} py-2.5 ${SurfaceBorderTokens.menuDivider} bg-background-dark`}>
     <Callout
       tone="error"
       density="compact"

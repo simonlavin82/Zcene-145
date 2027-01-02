@@ -317,7 +317,8 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       const stickyBtn = within(labelActions).getByTestId('card-sticky-note-btn');
       expect(stickyBtn.getAttribute('data-has-note')).toBe('true');
       expect(stickyBtn.className).toContain('bg-zinc-900');
-      expect(stickyBtn.className).toContain('border-zinc-700/50');
+      expect(stickyBtn.className).toContain('border-zinc-700');
+      expect(stickyBtn.className).not.toContain('border-zinc-700/50');
       expect(stickyBtn.className).toContain('text-primary');
       expect(stickyBtn.className).not.toContain('bg-primary/10');
       expect(stickyBtn.className).not.toContain('border-primary/40');
@@ -348,7 +349,8 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       const guestBtn = screen.getByTestId('card-sticky-note-btn');
       expect(guestBtn.getAttribute('title')).toBe('View note');
       expect(guestBtn.className).toContain('bg-zinc-900');
-      expect(guestBtn.className).toContain('border-zinc-700/50');
+      expect(guestBtn.className).toContain('border-zinc-700');
+      expect(guestBtn.className).not.toContain('border-zinc-700/50');
       expect(guestBtn.className).toContain('text-primary');
       expect(guestBtn.className).not.toContain('bg-primary/10');
       expect(guestBtn.className).not.toContain('border-primary/40');
@@ -889,7 +891,8 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       expect(designSrc).toContain('design-system-inline-note-composer');
       expect(designSrc).toContain('design-system-sticky-note-owner');
       expect(designSrc).toContain('design-system-sticky-note-readonly');
-      expect(designSrc).toContain('border-zinc-700/50 text-primary bg-zinc-900');
+      expect(designSrc).toContain('SurfaceBorderTokens.cardActionSelected');
+      expect(designSrc).toContain('border-zinc-700 text-primary');
 
       const helpSrc = readRepoFile('components/HelpPage.tsx');
       const stickyMockLine = helpSrc.split('\n').find((l) => l.includes('title="Edit note"')) || '';

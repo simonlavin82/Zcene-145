@@ -1826,7 +1826,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">edit</span>} name="Rename" pxSize="18px" description="Renames projects and scenes inline across the workspace and Crates." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<Plus size={18} strokeWidth={2.25} />} name="Add Note" pxSize="18px" description="Empty-state Zine Edit button pairing a single Plus icon with Add Note (no double note-plus glyph)." implementation="&lt;Plus size={18} /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">edit</span>} name="Edit Note" pxSize="18px" description="Saved-state Zine Edit button matching Edit Title (pencil + Edit Note); opens Note Composer where the far-left borderless trash icon removes the note." implementation="!text-[14px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">sticky_note_2</span>} name="Deep Cut Sticky Note" pxSize="18px" description="Per-card sleeve note on Artist and Label cards, placed between Marker and Pin. Uses Bordered Variant Selected Toggle Status (bg-zinc-900 border-zinc-700/50 text-primary) when populated, matching active Pin with zero yellow fill/border halo. Opens StickyNotePopover powered by PersonalNoteComposer (variant='compact', voice dictation) and prints as a top-right warm-yellow rounded sticky-note box beside the card title in Save as PDF." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">sticky_note_2</span>} name="Deep Cut Sticky Note" pxSize="18px" description="Per-card sleeve note on Artist and Label cards, placed between Marker and Pin. Uses Bordered Variant Selected Toggle Status (SurfaceBorderTokens.cardActionSelected: bg-zinc-900 border-zinc-700 text-primary) when populated, matching active Pin with zero yellow fill/border halo. Opens StickyNotePopover powered by PersonalNoteComposer (variant='compact', voice dictation) and prints as a top-right warm-yellow rounded sticky-note box beside the card title in Save as PDF." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">add_photo_alternate</span>} name="Add Editorial Image" pxSize="18px" description="Attaches a curated https:// editorial photo above a Zine text block." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<Pin size={18} />} name="Pin Deep Cut" pxSize="18px" description="Pins a Deep Cut card to the top of the workspace details stack." implementation="&lt;Pin size={18} /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">play_circle</span>} name="Audio Preview" pxSize="18px" description="Plays zero-token 30-second track previews lazily on tap via the singleton GlobalAudioController with 4-way live synchronization across Map Snippet thumbnails, Deep Cuts Hero artwork, matching Selected Works rows, and the unified Floating Audio Pill (z-[1060], print:hidden). Strict mutual exclusion pauses Zine narration with a resume bookmark; outbound YouTube/Bandcamp links pause playback with the pill open for resume; playback stops on clip end, dismiss, beforeprint, or Save as PDF." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -3405,19 +3405,19 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Used for structural actions like Deep Cuts utilities (e.g. Add to Style, Explore, Remove). These feature a solid container with a distinct stroke border (<code className="text-zinc-300">bg-zinc-900 border border-zinc-700/50 shadow-lg</code>), providing a self-contained look.
+                                    Used for structural actions like Deep Cuts utilities (e.g. Save to My Stack, Markers, Sticky Note, Pin). Idle controls consume <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.cardActionIdle</code> (<code className="text-zinc-300">border-zinc-800 text-zinc-400</code>) and active/populated toggles consume <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.cardActionSelected</code> (<code className="text-zinc-300">bg-zinc-900 border-zinc-700 text-primary</code>).
                                 </p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="flex flex-col items-center gap-4">
-                                        <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-700/50 rounded-xl leading-none text-zinc-400 bg-zinc-900 shadow-lg hover:text-white hover:bg-zinc-800 transition-colors">
+                                        <button className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl leading-none shadow-lg transition-colors ${SurfaceBorderTokens.cardActionIdle}`}>
                                             <span className="material-symbols-outlined !text-[18px]">settings</span>
                                         </button>
                                         <div className="flex flex-col items-center gap-2">
                                             <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
                                             <div className="flex flex-wrap justify-center gap-1.5">
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                    <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700/50"></span>
-                                                    bg-zinc-900 border-zinc-700/50
+                                                    <span className="w-2 h-2 rounded-sm bg-zinc-950 border border-zinc-800"></span>
+                                                    border-zinc-800
                                                 </span>
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                     <span className="w-2 h-2 rounded-sm bg-zinc-400 border border-zinc-500"></span>
@@ -3427,15 +3427,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
                                     <div className="flex flex-col items-center gap-4">
-                                        <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-700/50 rounded-xl leading-none text-white bg-zinc-800 transition-colors shadow-lg">
+                                        <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-700 rounded-xl leading-none text-white bg-zinc-800 transition-colors shadow-lg">
                                             <span className="material-symbols-outlined !text-[18px]">settings</span>
                                         </button>
                                         <div className="flex flex-col items-center gap-2">
                                             <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover / Active Status</p>
                                             <div className="flex flex-wrap justify-center gap-1.5">
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                    <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-700/50"></span>
-                                                    bg-zinc-800 border-zinc-700/50
+                                                    <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-700"></span>
+                                                    bg-zinc-800 border-zinc-700
                                                 </span>
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                     <span className="w-2 h-2 rounded-sm bg-white border border-zinc-300"></span>
@@ -3445,15 +3445,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
                                     <div className="flex flex-col items-center gap-4">
-                                        <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-700/50 rounded-xl leading-none text-primary bg-zinc-900 shadow-lg transition-colors">
+                                        <button className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl leading-none shadow-lg transition-colors ${SurfaceBorderTokens.cardActionSelected}`}>
                                             <span className="material-symbols-outlined !text-[18px]">settings</span>
                                         </button>
                                         <div className="flex flex-col items-center gap-2">
                                             <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Selected Toggle Status</p>
                                             <div className="flex flex-wrap justify-center gap-1.5">
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                    <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700/50"></span>
-                                                    bg-zinc-900 border-zinc-700/50
+                                                    <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700"></span>
+                                                    bg-zinc-900 border-zinc-700
                                                 </span>
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                     <span className="w-2 h-2 rounded-sm bg-primary border border-primary/80"></span>
@@ -3463,15 +3463,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
                                     <div className="flex flex-col items-center gap-4">
-                                        <button disabled className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-700/50 rounded-xl leading-none text-zinc-600 bg-zinc-900 shadow-lg opacity-50 cursor-not-allowed">
+                                        <button disabled className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800 rounded-xl leading-none text-zinc-600 bg-zinc-900 shadow-lg opacity-50 cursor-not-allowed">
                                             <span className="material-symbols-outlined !text-[18px]">settings</span>
                                         </button>
                                         <div className="flex flex-col items-center gap-2">
                                             <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Disabled Status</p>
                                             <div className="flex flex-wrap justify-center gap-1.5">
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                    <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700/50"></span>
-                                                    bg-zinc-900 border-zinc-700/50
+                                                    <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-800"></span>
+                                                    bg-zinc-900 border-zinc-800
                                                 </span>
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                     <span className="w-2 h-2 rounded-sm bg-zinc-600 border border-zinc-700"></span>
@@ -5468,7 +5468,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-wrap items-start gap-6">
                                             <div className="space-y-2">
                                                 <div className="flex items-center gap-2">
-                                                    <div className="relative w-8 h-8 flex items-center justify-center border border-zinc-700/50 text-primary bg-zinc-900 rounded-xl">
+                                                    <div className={`relative w-8 h-8 flex items-center justify-center border rounded-xl ${SurfaceBorderTokens.cardActionSelected}`}>
                                                         <Pin className="w-[18px] h-[18px]" />
                                                         {!demoPinRemoved && (
                                                             <div className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 bg-zinc-900 border border-zinc-700 text-[9px] font-bold text-white rounded-full">
@@ -6252,16 +6252,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-xs text-zinc-400 mt-1">Bordered Variant Selected Toggle Status matches active Pin (dark zinc container with yellow glyph only, no yellow fill/border halo).</p>
                                     </div>
                                     <div className="flex items-center gap-1">
-                                        <span className="w-8 h-8 rounded-xl border border-zinc-800/80 text-zinc-400 flex items-center justify-center" title="Save to My Stack">
+                                        <span className={`w-8 h-8 rounded-xl border flex items-center justify-center ${SurfaceBorderTokens.cardActionIdle}`} title="Save to My Stack">
                                             <StackIcon className="!text-[18px]" />
                                         </span>
-                                        <span className="w-8 h-8 rounded-xl border border-zinc-800/80 text-zinc-400 flex items-center justify-center" title="Add to Markers">
+                                        <span className={`w-8 h-8 rounded-xl border flex items-center justify-center ${SurfaceBorderTokens.cardActionIdle}`} title="Add to Markers">
                                             <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
                                         </span>
-                                        <span className="w-8 h-8 rounded-xl border border-zinc-700/50 text-primary bg-zinc-900 flex items-center justify-center" title="Edit note">
+                                        <span className={`w-8 h-8 rounded-xl border flex items-center justify-center ${SurfaceBorderTokens.cardActionSelected}`} title="Edit note">
                                             <span className="material-symbols-outlined !text-[18px]">sticky_note_2</span>
                                         </span>
-                                        <span className="relative w-8 h-8 rounded-xl border border-zinc-700/50 text-primary bg-zinc-900 flex items-center justify-center" title="Pin #1">
+                                        <span className={`relative w-8 h-8 rounded-xl border flex items-center justify-center ${SurfaceBorderTokens.cardActionSelected}`} title="Pin #1">
                                             <Pin className="w-[18px] h-[18px]" />
                                             <span className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 bg-zinc-900 border border-zinc-700 text-[9px] font-bold text-white rounded-full">1</span>
                                         </span>

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'reac
 import { Trash2 } from 'lucide-react';
 import { useContinuousDictation, combineDictationText } from '../../hooks/useContinuousDictation';
 import { INPUT_LIMITS } from '../../shared/inputLimits';
+import { SurfaceBorderTokens } from './surfaceTokens';
 
 export interface PersonalNoteComposerHandle {
   /** Stops active dictation, combines any pending interim transcript, and returns the final text. */
@@ -180,7 +181,7 @@ export const PersonalNoteComposer = React.forwardRef<
               valueRef.current = next;
               onChangeRef.current(next);
             }}
-            className={`block w-full rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-colors disabled:opacity-50 ${
+            className={`block w-full rounded-xl ${SurfaceBorderTokens.recessedInput} text-white text-sm leading-relaxed placeholder:text-zinc-500 transition-colors disabled:opacity-50 ${
               isCompact
                 ? 'min-h-[96px] pt-2.5 pb-12 pl-3 pr-10 resize-none'
                 : 'min-h-[112px] pt-3 pb-12 pl-3.5 pr-11 resize-y'

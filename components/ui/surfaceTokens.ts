@@ -18,4 +18,14 @@ export const SurfaceBorderTokens = {
   structuralDivider: 'border-zinc-800',
   menuDivider: 'border-t border-zinc-800',
   inlineHairline: 'border-zinc-700/80',
+  /** Deep Cuts card utility w-8 h-8 action button (idle state). */
+  cardActionIdle:
+    'border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800',
+  /** Deep Cuts card utility w-8 h-8 action button (active/populated toggle: Sticky Note, Pin). */
+  cardActionSelected:
+    'border-zinc-700 text-primary bg-zinc-900 hover:border-zinc-500 hover:bg-zinc-800',
+  /** Panel & Zine sticky toolbar structural bottom divider. */
+  panelHeaderDivider: 'border-b border-zinc-800',
+  /** Floating dark dropdown menu shell. */
+  dropdownPanel: 'rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black',
 } as const;

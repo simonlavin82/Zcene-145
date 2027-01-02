@@ -37,7 +37,7 @@ import { analyticsService } from '../services/analyticsService';
 import { trackCurationDraftStarted } from '../services/analyticsEvents';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, TypographyTokens, Checkbox, CanvasControlStyles, RailGhostButtonStyles, RailGhostButtonSelectedStyles, RailTooltip } from './ui/Primitives';
+import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, TypographyTokens, SurfaceBorderTokens, Checkbox, CanvasControlStyles, RailGhostButtonStyles, RailGhostButtonSelectedStyles, RailTooltip } from './ui/Primitives';
 import { HairlineRow } from './ui/HairlineRow';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
@@ -580,7 +580,7 @@ const DiscoveryFiltersPanel: React.FC<{
         <div
           className={
             compact
-              ? 'mt-2.5 pt-3 border-t border-zinc-800/80 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300'
+              ? `mt-2.5 pt-3 ${SurfaceBorderTokens.menuDivider} space-y-5 animate-in fade-in slide-in-from-top-2 duration-300`
               : 'mt-3 p-4 rounded-xl bg-zinc-800/30 border border-zinc-700/50 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300'
           }
         >
@@ -695,10 +695,10 @@ const DiscoveryFiltersPanel: React.FC<{
                   {selectedOrigins.map(country => (
                     <span
                       key={country}
-                      className={`inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-lg text-[11px] font-medium border ${
+                      className={`inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-lg text-[11px] font-medium ${
                         originMode === 'exclude'
-                          ? 'bg-red-950/40 border-red-800/50 text-red-200'
-                          : 'bg-zinc-900 border-zinc-700 text-zinc-200'
+                          ? 'border bg-red-950/40 border-red-800/50 text-red-200'
+                          : `${SurfaceBorderTokens.interactiveChrome} text-zinc-200`
                       }`}
                     >
                       {originMode === 'exclude' && <span className="text-red-400 font-mono text-[10px] shrink-0">−</span>}
@@ -739,7 +739,7 @@ const DiscoveryFiltersPanel: React.FC<{
                       handleAddOrigin(filteredCountries[0]);
                     }
                   }}
-                  className={`w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl pl-4 ${originQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
+                  className={`w-full h-10 ${SurfaceBorderTokens.recessedInput} rounded-xl pl-4 ${originQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 transition-all`}
                 />
                 {originQuery && (
                   <button
@@ -818,7 +818,7 @@ const DiscoveryFiltersPanel: React.FC<{
                       }
                     }
                   }}
-                  className={`w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl pl-4 ${genreQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
+                  className={`w-full h-10 ${SurfaceBorderTokens.recessedInput} rounded-xl pl-4 ${genreQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 transition-all`}
                 />
                 {genreQuery && (
                   <button
@@ -883,7 +883,7 @@ const DiscoveryFiltersPanel: React.FC<{
                       handleAddLabel(cleanedTypedLabel);
                     }
                   }}
-                  className={`w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl pl-4 ${labelQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
+                  className={`w-full h-10 ${SurfaceBorderTokens.recessedInput} rounded-xl pl-4 ${labelQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 transition-all`}
                 />
                 {labelQuery && (
                   <button
@@ -925,7 +925,7 @@ const DiscoveryFiltersPanel: React.FC<{
           ref={anchorPopoverPortalRef}
           data-testid={`anchor-popover-${activeDropdown}`}
           style={anchorDropdownStyle}
-          className="max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-2xl shadow-black/80 py-1.5 space-y-0.5"
+          className={`max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-2xl shadow-black/80 py-1.5 space-y-0.5`}
         >
           {activeDropdown === 'origin' && (
             filteredCountries.length > 0 ? (
@@ -953,7 +953,7 @@ const DiscoveryFiltersPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleAddGenre(trimmedGenreQuery)}
-                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors border-b border-zinc-800/80 cursor-pointer"
+                  className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors ${SurfaceBorderTokens.panelHeaderDivider} cursor-pointer`}
                 >
                   <span className="break-words">Use custom genre &ldquo;{trimmedGenreQuery}&rdquo;</span>
                 </button>
@@ -987,7 +987,7 @@ const DiscoveryFiltersPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleAddLabel(cleanedTypedLabel)}
-                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors border-b border-zinc-800/80 cursor-pointer"
+                  className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors ${SurfaceBorderTokens.panelHeaderDivider} cursor-pointer`}
                 >
                   <span className="break-words">Use custom label &ldquo;{cleanedTypedLabel}&rdquo;</span>
                 </button>
@@ -1224,7 +1224,7 @@ const LibraryDialog: React.FC<{
                         placeholder="Search your library..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className={`w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none font-normal ${InputSizes.md.magazineSearch}`}
+                        className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} text-white placeholder:text-zinc-500 font-normal ${InputSizes.md.magazineSearch}`}
                     />
                     {searchTerm && (
                         <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
@@ -1243,10 +1243,10 @@ const LibraryDialog: React.FC<{
                     <div className="static sm:relative shrink-0" ref={genrePopoverRef}>
                         <button
                             onClick={() => setIsGenreOpen(v => !v)}
-                            className={`flex items-center gap-2 rounded-xl border px-3 ${LayoutSizes.controlBar} text-xs font-medium transition-colors ${
+                            className={`flex items-center gap-2 rounded-xl px-3 ${LayoutSizes.controlBar} text-xs font-medium transition-colors ${
                                 selectedGenres.length > 0
-                                    ? 'border-primary/60 bg-primary/10 text-primary'
-                                    : 'border-zinc-700 bg-zinc-950 text-zinc-200'
+                                    ? 'border border-primary/60 bg-primary/10 text-primary'
+                                    : `${SurfaceBorderTokens.recessedWell} text-zinc-200`
                             }`}
                             aria-expanded={isGenreOpen}
                         >
@@ -1255,7 +1255,7 @@ const LibraryDialog: React.FC<{
                             <span className="material-symbols-outlined !text-[14px] transition-transform duration-200" style={{ transform: isGenreOpen ? 'rotate(180deg)' : '' }}>expand_more</span>
                         </button>
                         {isGenreOpen && uniqueGenres.length > 0 && (
-                            <div className="absolute top-full left-4 right-4 sm:left-auto sm:right-0 mt-2 sm:mt-1.5 w-auto sm:w-60 max-w-none rounded-xl border border-zinc-700 bg-zinc-950 z-20 flex flex-col p-1.5">
+                            <div className={`absolute top-full left-4 right-4 sm:left-auto sm:right-0 mt-2 sm:mt-1.5 w-auto sm:w-60 max-w-none rounded-xl ${SurfaceBorderTokens.recessedWell} z-20 flex flex-col p-1.5`}>
                                 <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-zinc-800 rounded-t-xl">
                                     <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Filter by Genre</span>
                                     {selectedGenres.length > 0 && (
@@ -3503,7 +3503,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const ArtistsPanelContent = (
     <div className="flex flex-col flex-1 bg-zinc-900 overflow-hidden relative min-h-0">
       {/* 1) Pinned Global Top Bar: SCENES header + Single Global Library / Import Library */}
-      <div className="shrink-0 px-4 py-2.5 border-b border-zinc-800/80 flex items-center justify-between gap-2 bg-zinc-900 z-20">
+      <div className={`shrink-0 px-4 py-2.5 ${SurfaceBorderTokens.panelHeaderDivider} flex items-center justify-between gap-2 bg-zinc-900 z-20`}>
         <h3 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">
           Scenes
         </h3>
@@ -3512,7 +3512,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <button
               type="button"
               onClick={() => { openLibraryDialog(); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
-              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-[color,background-color,border-color,transform] touch-manipulation text-[11px] font-medium leading-none cursor-pointer active:scale-95 group"
+              className={`h-7 flex items-center gap-1.5 px-2.5 rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-300 hover:text-white transition-[color,background-color,border-color,transform] touch-manipulation text-[11px] font-medium leading-none cursor-pointer active:scale-95 group`}
               title="Open Music Library"
             >
               <span className="material-symbols-outlined !text-[14px]">queue_music</span>
@@ -3525,7 +3525,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <button
               type="button"
               onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
-              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-[color,background-color,border-color,transform] touch-manipulation text-[11px] font-medium leading-none cursor-pointer active:scale-95"
+              className={`h-7 flex items-center gap-1.5 px-2.5 rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-300 hover:text-white transition-[color,background-color,border-color,transform] touch-manipulation text-[11px] font-medium leading-none cursor-pointer active:scale-95`}
               title="Import Music Library"
             >
               <span className="material-symbols-outlined !text-[14px]">upload</span>
@@ -3943,7 +3943,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     >
                       <div className={`min-w-0 ${isCardExpanded && isOverflowOpen ? 'overflow-visible' : 'overflow-hidden'}`}>
                         {isCardExpanded && (
-                          <div className="min-w-0 px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2 cursor-default">
+                          <div className={`min-w-0 px-3 pb-3 pt-1 ${SurfaceBorderTokens.menuDivider} space-y-2 cursor-default`}>
                             <div ref={seedInputContainerRef} className="relative pt-1.5 min-w-0">
                               <form onSubmit={handleAddFromSearch} className="relative min-w-0">
                                 <input
@@ -4203,7 +4203,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       {!isGuest && (
         <div
           data-testid="roots-pinned-cta-footer"
-          className="shrink-0 border-t border-zinc-800/80 bg-zinc-900 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+5rem)] md:pb-3 z-20"
+          className={`shrink-0 ${SurfaceBorderTokens.menuDivider} bg-zinc-900 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+5rem)] md:pb-3 z-20`}
         >
           <Button
             ref={createZceneBtnRef}
@@ -4241,7 +4241,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 zIndex: 90,
               }
             }
-            className="max-h-64 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-2xl py-1 divide-y divide-zinc-800/40 pointer-events-auto"
+            className={`max-h-64 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-2xl py-1 divide-y divide-zinc-800/40 pointer-events-auto`}
           >
             {combinedSuggestions.length > 0 ? (
               <>
@@ -4255,7 +4255,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleSelectSeedArtist(trimmedTypedArtist)}
                     onMouseEnter={() => setHighlightedSeedIndex(0)}
-                    className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary transition-colors border-b border-zinc-800/80 cursor-pointer ${
+                    className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary transition-colors ${SurfaceBorderTokens.panelHeaderDivider} cursor-pointer ${
                       highlightedSeedIndex === 0 ? 'bg-zinc-800' : 'hover:bg-zinc-800'
                     }`}
                   >
@@ -4637,7 +4637,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   {hasMenuItemsAboveRemove && (
                     <div
                       data-testid="scene-menu-remove-divider"
-                      className="my-2 border-t border-zinc-800/80"
+                      className={`my-2 ${SurfaceBorderTokens.menuDivider}`}
                     />
                   )}
                   <button
@@ -4970,7 +4970,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       setSceneToRename(null);
                     }
                   }}
-                  className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none" 
+                  className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500`} 
                 />
               </ModalBody>
 

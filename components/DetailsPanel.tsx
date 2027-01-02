@@ -34,7 +34,7 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, TypographyTokens, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, StickyNotePopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, TypographyTokens, SurfaceBorderTokens, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, StickyNotePopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
 import { normalizeEntityNoteKey, normalizeEntityNoteText } from '../shared/entityNotes';
 import { resolveMarkerInkToken } from '../shared/markerInkTokens';
 import {
@@ -1929,7 +1929,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         onAddToStack(node);
                         onOpenStackDrawer?.();
                     }}
-                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-[color,background-color,border-color,transform] duration-200 touch-manipulation hover:border-zinc-700 active:scale-95 leading-none cursor-pointer text-zinc-400 hover:text-white hover:bg-zinc-800"
+                    className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl transition-[color,background-color,border-color,transform] duration-200 touch-manipulation active:scale-95 leading-none cursor-pointer ${SurfaceBorderTokens.cardActionIdle}`}
                     title="Save to My Stack"
                 >
                     <StackIcon className="!text-[18px]" />
@@ -1938,7 +1938,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             {isArtistNode && details && (
                 <button
                     onClick={() => handleAddToTaste(node, details)}
-                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-[color,background-color,border-color,transform] duration-200 touch-manipulation hover:border-zinc-700 hover:bg-zinc-800 active:scale-95 leading-none text-zinc-400 hover:text-white"
+                    className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl transition-[color,background-color,border-color,transform] duration-200 touch-manipulation active:scale-95 leading-none ${SurfaceBorderTokens.cardActionIdle}`}
                     title="Add to Markers"
                 >
                     <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
@@ -1960,8 +1960,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         }}
                         className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none cursor-pointer ${
                             hasEntityNote
-                                ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:border-zinc-500 hover:bg-zinc-800'
-                                : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
+                                ? SurfaceBorderTokens.cardActionSelected
+                                : SurfaceBorderTokens.cardActionIdle
                         }`}
                         title={isGuest ? 'View note' : hasEntityNote ? 'Edit note' : 'Add note'}
                     >
@@ -2002,8 +2002,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     }
                 }}
                 className={`relative w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none ${isPinned
-                    ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:border-zinc-500 hover:bg-zinc-800'
-                    : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
+                    ? SurfaceBorderTokens.cardActionSelected
+                    : SurfaceBorderTokens.cardActionIdle
                     }`}
                 title={
                     !isPinned
@@ -3477,7 +3477,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                 const qaTargetName = getArtistDisplayName(details, node);
                                                                                 return qaTargetName ? `Ask Deep Web about ${qaTargetName}...` : 'Ask Deep Web anything...';
                                                                             })()}
-                                                                            className="flex-1 w-full h-full bg-zinc-950 border border-zinc-700 pt-2.5 pb-12 pl-4 pr-11 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-primary transition-all rounded-xl resize-none scrollbar-thin scrollbar-thumb-zinc-700"
+                                                                            className={`flex-1 w-full h-full ${SurfaceBorderTokens.recessedInput} pt-2.5 pb-12 pl-4 pr-11 text-sm text-white placeholder:text-zinc-500 transition-all rounded-xl resize-none scrollbar-thin scrollbar-thumb-zinc-700`}
                                                                         />
                                                                         {displayedChatInput && (
                                                                             <button
@@ -3578,7 +3578,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                     }
                                                                                     setIsConnectionMenuOpen(prev => !prev);
                                                                                 }}
-                                                                                className="w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors text-xs text-zinc-300 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                                                                                className={`w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 ${SurfaceBorderTokens.interactiveChrome} hover:text-white transition-colors text-xs text-zinc-300 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50`}
                                                                             >
                                                                                 <span className="truncate">What is the connection to...</span>
                                                                                 <span
@@ -3595,12 +3595,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                     aria-label="Select artist to compare"
                                                                                     className={`absolute left-0 ${
                                                                                         connectionMenuFlipUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-                                                                                    } z-[70] min-w-60 w-max max-w-full rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl antialiased`}
+                                                                                    } z-[70] min-w-60 w-max max-w-full rounded-xl ${SurfaceBorderTokens.recessedWell} shadow-2xl antialiased`}
                                                                                 >
                                                                                     <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5 rounded-xl bg-zinc-950 scrollbar-thin scrollbar-thumb-zinc-800">
                                                                                         {connectionDropdownGroups.map((group, groupIdx) => (
                                                                                             <div key={group.label}>
-                                                                                                {groupIdx > 0 && <div className="border-t border-zinc-800/80 my-1.5" />}
+                                                                                                {groupIdx > 0 && <div className={`${SurfaceBorderTokens.menuDivider} my-1.5`} />}
                                                                                                 <div className="px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
                                                                                                     {group.label}
                                                                                                 </div>
@@ -3659,9 +3659,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                         }
                                                                                     }}
                                                                                     disabled={isChatLoading}
-                                                                                    className={`px-4 py-1.5 border transition-colors text-xs rounded-full disabled:opacity-50 text-left flex items-center gap-1 ${isClicked
-                                                                                        ? 'bg-zinc-950 border-zinc-800 text-zinc-600 cursor-default'
-                                                                                        : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-white'
+                                                                                    className={`px-4 py-1.5 transition-colors text-xs rounded-full disabled:opacity-50 text-left flex items-center gap-1 ${isClicked
+                                                                                        ? 'border bg-zinc-950 border-zinc-800 text-zinc-600 cursor-default'
+                                                                                        : `${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white`
                                                                                         }`}
                                                                                 >
                                                                                     {chip}
@@ -4188,7 +4188,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                         placeholder={defaultTitle || 'Add scene name...'}
                         value={draftTitle}
                         onChange={(e) => setDraftTitle(e.target.value.slice(0, effectiveMaxLength))}
-                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 text-white font-bold text-lg lg:text-2xl p-3 pr-12 placeholder:text-zinc-600 focus:ring-1 focus:ring-primary focus:outline-none"
+                        className={`w-full rounded-xl ${SurfaceBorderTokens.recessedInput} text-white font-bold text-lg lg:text-2xl p-3 pr-12 placeholder:text-zinc-600`}
                     />
                     {draftTitle && (
                         <button
@@ -5196,7 +5196,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                     data-testid={`zine-slot-swap-left-${sectionKey}-${slotIndex}`}
                     onClick={() => prevIdx !== null && onSwapSlots(slotIndex, prevIdx)}
                     title="Move image to previous block"
-                    className="w-7 h-7 rounded-lg border border-zinc-700/80 bg-zinc-900 text-zinc-300 hover:text-white hover:border-zinc-500 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-xs font-mono transition-colors cursor-pointer"
+                    className={`w-7 h-7 rounded-lg ${SurfaceBorderTokens.interactiveChrome} text-zinc-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-xs font-mono transition-colors cursor-pointer`}
                 >
                     ←
                 </button>
@@ -5206,7 +5206,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                     data-testid={`zine-slot-swap-right-${sectionKey}-${slotIndex}`}
                     onClick={() => nextIdx !== null && onSwapSlots(slotIndex, nextIdx)}
                     title="Move image to next block"
-                    className="w-7 h-7 rounded-lg border border-zinc-700/80 bg-zinc-900 text-zinc-300 hover:text-white hover:border-zinc-500 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-xs font-mono transition-colors cursor-pointer"
+                    className={`w-7 h-7 rounded-lg ${SurfaceBorderTokens.interactiveChrome} text-zinc-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-xs font-mono transition-colors cursor-pointer`}
                 >
                     →
                 </button>
@@ -8881,7 +8881,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             {isSmallScreen ? (
                 <div
                     data-testid="zine-toolbar-mobile"
-                    className={`relative flex-shrink-0 z-[60] transition-all duration-300 print:hidden ${isMagazineViewOpen ? `bg-transparent ${LayoutSizes.topHeader} border-b border-zinc-700/50` : 'bg-zinc-900 h-0 overflow-hidden border-transparent'}`}
+                    className={`relative flex-shrink-0 z-[60] transition-all duration-300 print:hidden ${isMagazineViewOpen ? `bg-transparent ${LayoutSizes.topHeader} ${SurfaceBorderTokens.panelHeaderDivider}` : 'bg-zinc-900 h-0 overflow-hidden border-transparent'}`}
                 >
                     <div className={`${LayoutSizes.shellRailX} gap-2 flex items-center justify-between h-full`}>
                         <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -8987,7 +8987,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 isMagazineViewOpen ? (
                     <div
                         data-testid="zine-toolbar-desktop"
-                        className={`${LayoutSizes.topHeader} flex-shrink-0 border-b border-zinc-700/50 bg-transparent z-[60] relative ${LayoutSizes.shellRailX} print:hidden`}
+                        className={`${LayoutSizes.topHeader} flex-shrink-0 ${SurfaceBorderTokens.panelHeaderDivider} bg-transparent z-[60] relative ${LayoutSizes.shellRailX} print:hidden`}
                     >
                         <div className="w-full h-full flex items-center justify-between relative">
                             <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -9178,7 +9178,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     {!isMagazineViewOpen && filteredAndSortedNodes.length > 0 && !isGlobalLoading && (
                         <div
                             data-testid="deep-cuts-pagination-bar"
-                            className="relative z-50 flex justify-between items-center w-full px-4 py-0.5 md:py-2 border-b border-zinc-700/50 bg-zinc-900 flex-shrink-0 gap-3"
+                            className={`relative z-50 flex justify-between items-center w-full px-4 py-0.5 md:py-2 ${SurfaceBorderTokens.panelHeaderDivider} bg-zinc-900 flex-shrink-0 gap-3`}
                         >
                             {filteredAndSortedNodes.length > 1 && (
                                 <>

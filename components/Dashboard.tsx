@@ -16,7 +16,7 @@ import { PROFILE_COLORS } from './SharedModals';
 import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
-import { Button, ToolbarSearch, LayoutSizes, TypographyTokens, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
+import { Button, ToolbarSearch, LayoutSizes, TypographyTokens, SurfaceBorderTokens, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 import { getDefaultCrateColorForBucket, packCratesForRecentGrid } from '../utils/cratePacking';
@@ -604,7 +604,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 Duplicate
               </button>
             )}
-            <div className="border-t border-zinc-800/80 my-2" />
+            <div className={`${SurfaceBorderTokens.menuDivider} my-2`} />
             <button
               onClick={() => {
                 setActiveMenuId(null);
@@ -1313,7 +1313,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                     }
                   }
                 }}
-                className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none" 
+                className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500`} 
               />
             </ModalBody>
 

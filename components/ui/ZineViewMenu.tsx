@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { SurfaceBorderTokens } from './surfaceTokens';
 
 export type ZineSortBy = 'default' | 'az' | 'za' | 'lineage' | 'sound';
 export type ZineTypeFilter = 'all' | 'artist' | 'label';
@@ -234,7 +235,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         })}
       </div>
 
-      {hasAnyFilterSection && <div className="my-2 border-t border-zinc-800/80" />}
+      {hasAnyFilterSection && <div className={`my-2 ${SurfaceBorderTokens.menuDivider}`} />}
 
       {isMultiScene && (
         <div className="space-y-0.5">
@@ -290,7 +291,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
 
       {isMultiScene && overlaps.length > 0 && (
         <>
-          <div className="my-2 border-t border-zinc-800/80" />
+          <div className={`my-2 ${SurfaceBorderTokens.menuDivider}`} />
           <div className="space-y-0.5">
             <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
               Cross-Scenes
@@ -348,7 +349,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
 
       {showTypeFilter && (
         <>
-          {isMultiScene && <div className="my-2 border-t border-zinc-800/80" />}
+          {isMultiScene && <div className={`my-2 ${SurfaceBorderTokens.menuDivider}`} />}
           <div className="space-y-0.5">
             <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
               Type
@@ -393,9 +394,9 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         inlinePreview ? 'mt-2' : 'absolute left-0 top-full mt-1.5 z-[70]'
       } ${
         hasAnyFilterSection ? 'w-72' : 'w-60'
-      } rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black pointer-events-auto text-left antialiased flex flex-col`}
+      } ${SurfaceBorderTokens.dropdownPanel} pointer-events-auto text-left antialiased flex flex-col`}
     >
-      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-zinc-800/80 rounded-t-xl bg-brand-black shrink-0">
+      <div className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${SurfaceBorderTokens.panelHeaderDivider} rounded-t-xl bg-brand-black shrink-0`}>
         <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 whitespace-nowrap">
           {hasAnyFilterSection ? 'Filter & Sort' : 'Sort Order'}
         </span>
@@ -437,12 +438,12 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         aria-expanded={isOpen}
         title={triggerTitle}
         aria-label={triggerTitle}
-        className={`relative h-9 rounded-xl border text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none ${
+        className={`relative h-9 rounded-xl text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none ${
           isMobile ? 'max-w-full min-w-0' : 'max-w-[220px]'
         } ${
           hasAnyActive
-            ? 'border-primary/60 text-primary bg-primary/10 hover:bg-primary/15'
-            : 'border-zinc-700 text-zinc-300 bg-zinc-950 hover:border-zinc-600 hover:text-white'
+            ? 'border border-primary/60 text-primary bg-primary/10 hover:bg-primary/15'
+            : `${SurfaceBorderTokens.recessedWell} text-zinc-300 hover:border-zinc-600 hover:text-white`
         }`}
       >
         <span className="flex items-center gap-1.5 min-w-0">
