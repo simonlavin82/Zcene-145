@@ -217,7 +217,7 @@ const IconDisplay: React.FC<{
   implementation: string;
   overrideIconClass?: string;
 }> = ({ icon, name, pxSize, description, implementation, overrideIconClass = "!text-[20px]" }) => (
-    <div className="flex items-start gap-4 p-4 border border-zinc-700/50 rounded-none hover:border-zinc-500 transition-colors bg-zinc-900/20 zcene-print-keep">
+    <div className={`flex items-start gap-4 p-4 border ${SurfaceBorderTokens.structuralDivider} rounded-none hover:border-zinc-500 transition-colors bg-zinc-900/20 zcene-print-keep`}>
         <div className={`text-zinc-300 w-12 h-12 flex items-center justify-center bg-zinc-800 rounded-none flex-shrink-0 print-preserve-surface [&_.material-symbols-outlined]:${overrideIconClass} [&_svg]:w-5 [&_svg]:h-5`}>
             {icon}
         </div>
@@ -826,7 +826,7 @@ interface TypographyScaleRowProps {
 }
 
 const TypographyScaleRow: React.FC<TypographyScaleRowProps> = ({ role, sample, className, classSpec, pixelSize, weight, usage }) => (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start border-b border-zinc-700/50 pb-6 last:border-0 last:pb-0 hover:bg-zinc-800/20 transition-colors p-2 -mx-2 rounded-none">
+    <div className={`grid grid-cols-1 md:grid-cols-12 gap-4 items-start ${SurfaceBorderTokens.panelHeaderDivider} pb-6 last:border-0 last:pb-0 hover:bg-zinc-800/20 transition-colors p-2 -mx-2 rounded-none`}>
         <div className="md:col-span-3">
             <h5 className="text-sm font-medium text-zinc-400">{role}</h5>
             <p className="text-xs text-zinc-500 mt-1 font-mono">{pixelSize} • {weight}</p>
@@ -844,13 +844,13 @@ const TypographyScaleRow: React.FC<TypographyScaleRowProps> = ({ role, sample, c
 );
 
 const SpacingExample: React.FC<{ title: string; gapClass: string; gapLabel: string; usage: string }> = ({ title, gapClass, gapLabel, usage }) => (
-    <div className="p-6 border border-zinc-700/50 rounded-none bg-zinc-900/30 flex flex-col h-full hover:border-primary/20 transition-colors">
+    <div className={`p-6 border ${SurfaceBorderTokens.structuralDivider} rounded-none bg-zinc-900/30 flex flex-col h-full hover:border-primary/20 transition-colors`}>
         <div className="flex items-baseline justify-between mb-4 border-b border-zinc-700 pb-2">
             <h4 className="text-base font-medium text-zinc-200">{title}</h4>
             <code className="text-xs text-zinc-500 font-mono">{gapLabel}</code>
         </div>
         <p className="text-sm text-zinc-400 mb-6 flex-grow">{usage}</p>
-        <div className={`flex ${gapClass} p-4 rounded-none border border-dashed border-zinc-700/50 bg-zinc-950 relative overflow-hidden mt-auto`}>
+        <div className={`flex ${gapClass} p-4 rounded-none border border-dashed border-zinc-700 bg-zinc-950 relative overflow-hidden mt-auto`}>
              <div className="absolute inset-0 opacity-10 pointer-events-none bg-[repeating-linear-gradient(45deg,#F6E468_0,#F6E468_1px,transparent_0,transparent_50%)] bg-[length:10px_10px]"></div>
              <div className="h-14 flex-1 bg-zinc-800 rounded-none border border-zinc-600 flex flex-col items-center justify-center relative z-10 shadow-sm min-w-0">
                 <span className="text-xs text-zinc-400 font-medium truncate px-2">A</span>
@@ -1555,7 +1555,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </p>
                             
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                                <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-2xl flex flex-col gap-4">
+                                <div className={`p-6 bg-zinc-900 border ${SurfaceBorderTokens.structuralDivider} rounded-2xl flex flex-col gap-4`}>
                                     <div className="h-16 w-16 bg-primary rounded-2xl flex items-center justify-center text-brand-black font-semibold">16px</div>
                                     <div>
                                         <h4 className="text-sm font-semibold text-white uppercase tracking-widest">Structural (rounded-2xl)</h4>
@@ -1568,7 +1568,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </ul>
                                     </div>
                                 </div>
-                                <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-2xl flex flex-col gap-4">
+                                <div className={`p-6 bg-zinc-900 border ${SurfaceBorderTokens.structuralDivider} rounded-2xl flex flex-col gap-4`}>
                                     <div className="h-16 w-16 bg-primary rounded-xl flex items-center justify-center text-brand-black font-semibold">12px</div>
                                     <div>
                                         <h4 className="text-sm font-semibold text-white uppercase tracking-widest">Tactile Interactive (rounded-xl)</h4>
@@ -1581,7 +1581,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </ul>
                                     </div>
                                 </div>
-                                <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-2xl flex flex-col gap-4">
+                                <div className={`p-6 bg-zinc-900 border ${SurfaceBorderTokens.structuralDivider} rounded-2xl flex flex-col gap-4`}>
                                     <div className="h-16 w-16 bg-primary rounded-lg flex items-center justify-center text-brand-black font-semibold">6px / 8px</div>
                                     <div>
                                         <h4 className="text-sm font-semibold text-white uppercase tracking-widest">Concentric Inner (6px / 8px)</h4>
@@ -1980,14 +1980,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <img
                                         src="/zcene-media-artwork-1024.png"
                                         alt="Zcene OS Media Artwork 1024x1024"
-                                        className="h-12 w-12 rounded-xl border border-zinc-700/80 object-cover"
+                                        className="h-12 w-12 rounded-xl border border-zinc-700 object-cover"
                                     />
                                     <p className="text-xs text-zinc-500 font-mono">OS Media Artwork (1024x1024 Dark Safe-Zone)</p>
                                 </div>
                             </div>
                             
                             <div className="space-y-6 pt-8 border-t border-zinc-800">
-                                <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-700/50">
+                                <div className={`flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border ${SurfaceBorderTokens.structuralDivider}`}>
                                     <div className="flex items-center h-9">
                                         <ZceneLogo className="h-8 w-auto text-primary" />
                                     </div>
@@ -2688,7 +2688,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Block 3: Project Metrics & Status (2 Compact Cards) */}
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4 zcene-print-keep">
+                                <div className={`flex flex-col p-5 border ${SurfaceBorderTokens.structuralDivider} rounded-xl bg-zinc-900/20 space-y-4 zcene-print-keep`}>
                                     <div className="flex items-center justify-between gap-2">
                                         <h4 className="font-medium text-white">Crates Flat-Card Hairline Metrics</h4>
                                         <code className="text-[10px] font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">&lt;ProjectCardMetricRows /&gt;</code>
@@ -2708,7 +2708,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </p>
                                 </div>
 
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4 zcene-print-keep">
+                                <div className={`flex flex-col p-5 border ${SurfaceBorderTokens.structuralDivider} rounded-xl bg-zinc-900/20 space-y-4 zcene-print-keep`}>
                                     <div className="flex items-center justify-between gap-2">
                                         <h4 className="font-medium text-white">Project Lifecycle Statuses</h4>
                                         <code className="text-[10px] font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">&lt;ProjectStatusBadge /&gt;</code>
@@ -3884,21 +3884,21 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 Standardized counters rendered via <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;ContextualIndicator /&gt;</code> in headers, utility bars, Anchors drawers, and primary CTAs. All three sizes follow strict monochrome Action / Passive color logic with proportional rounded-square radii (~25% to 30% corner ratio) so Small, Medium, and Large share the same crisp silhouette instead of collapsing into circles.
                             </p>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                                 <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-xl flex flex-col items-center gap-4">
+                                 <div className={`p-6 bg-zinc-900 border ${SurfaceBorderTokens.structuralDivider} rounded-xl flex flex-col items-center gap-4`}>
                                     <ContextualIndicator size="lg" state="action">12</ContextualIndicator>
                                     <div className="text-center">
                                         <p className="text-sm font-medium text-white">Large (32px)</p>
                                         <p className="text-xs text-zinc-500 mt-1">Action State | rounded-lg (8px)</p>
                                     </div>
                                  </div>
-                                 <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-xl flex flex-col items-center gap-4">
+                                 <div className={`p-6 bg-zinc-900 border ${SurfaceBorderTokens.structuralDivider} rounded-xl flex flex-col items-center gap-4`}>
                                     <ContextualIndicator size="md" state="action">8</ContextualIndicator>
                                     <div className="text-center">
                                         <p className="text-sm font-medium text-white">Medium (20px)</p>
                                         <p className="text-xs text-zinc-500 mt-1">Action State | rounded-md (6px)</p>
                                     </div>
                                  </div>
-                                 <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-xl flex flex-col items-center gap-4">
+                                 <div className={`p-6 bg-zinc-900 border ${SurfaceBorderTokens.structuralDivider} rounded-xl flex flex-col items-center gap-4`}>
                                     <ContextualIndicator size="sm" state="passive">3</ContextualIndicator>
                                     <div className="text-center">
                                         <p className="text-sm font-medium text-white">Small (18px)</p>
@@ -4017,7 +4017,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="space-y-3 max-w-[360px] mx-auto">
                                                 <div className="space-y-1.5">
                                                     <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Standard: &lt;ModalFooter&gt;</span>
-                                                    <div className="rounded-xl overflow-hidden border border-zinc-700/80">
+                                                    <div className={`rounded-xl overflow-hidden border ${SurfaceBorderTokens.structuralDivider}`}>
                                                         <ModalFooter className="border-t-0 sm:rounded-b-none">
                                                             <Button type="button" variant="ghost" size="md" className="!px-4 whitespace-nowrap">Cancel</Button>
                                                             <Button type="button" variant="primary" size="md" className="whitespace-nowrap">Confirm</Button>
@@ -4026,7 +4026,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </div>
                                                 <div className="space-y-1.5">
                                                     <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Split Utility: &lt;ModalFooter leftAction=&#123;&lt;ModalFooterLink&gt;&#125;&gt;</span>
-                                                    <div className="rounded-xl overflow-hidden border border-zinc-700/80">
+                                                    <div className={`rounded-xl overflow-hidden border ${SurfaceBorderTokens.structuralDivider}`}>
                                                         <ModalFooter
                                                             className="border-t-0 sm:rounded-b-none"
                                                             leftAction={<ModalFooterLink>Token Pricing</ModalFooterLink>}
@@ -5581,7 +5581,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     Zcene uses a fully custom Checkbox built with Tailwind <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">peer</code> utilities over a visually hidden native input to maintain accessibility while enforcing brand styling.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 bg-zinc-900/30 p-8 rounded-2xl border border-zinc-800">
-                                    <div className="space-y-4 p-4 bg-zinc-900/60 rounded-xl border border-zinc-700/50 h-fit">
+                                    <div className={`space-y-4 p-4 bg-zinc-900/60 rounded-xl border ${SurfaceBorderTokens.structuralDivider} h-fit`}>
                                         <Checkbox label="Default unchecked state" />
                                         <Checkbox checked readOnly label="Checked state" />
                                         <Checkbox disabled label="Disabled state" className="opacity-50 pointer-events-none" />
@@ -6315,7 +6315,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="space-y-6">
                                     <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visual Anatomy</h3>
                                     <div className="p-8 bg-zinc-950 rounded-xl border border-zinc-800 flex flex-col items-center justify-center gap-6">
-                                        <div className="relative z-50 flex justify-between items-center w-full max-w-sm px-4 py-0.5 md:py-2 border border-zinc-700/50 bg-zinc-900 rounded-xl gap-3">
+                                        <div className={`relative z-50 flex justify-between items-center w-full max-w-sm px-4 py-0.5 md:py-2 border ${SurfaceBorderTokens.structuralDivider} bg-zinc-900 rounded-xl gap-3`}>
                                             <button className="relative before:absolute before:-inset-x-1.5 before:-top-0.5 before:-bottom-2.5 before:content-[''] md:before:hidden w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-xl transition-colors">
                                                 <span className="material-symbols-outlined !text-[18px]">chevron_left</span>
                                             </button>
@@ -9222,7 +9222,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <img
                                 src="/zcene-media-artwork-1024.png"
                                 alt="Zcene OS Media Artwork 1024x1024"
-                                className="w-14 h-14 rounded-xl border border-zinc-700/80 shrink-0 object-cover"
+                                className="w-14 h-14 rounded-xl border border-zinc-700 shrink-0 object-cover"
                             />
                             <div className="space-y-1.5 min-w-0">
                                 <h4 className="text-sm font-medium text-white">OS Media Session &amp; Lock-Screen Artwork</h4>

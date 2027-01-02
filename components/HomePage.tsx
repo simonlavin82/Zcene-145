@@ -10,7 +10,7 @@ import HeroBackgroundGraph from './HeroBackgroundGraph';
 import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import ArtistFeatureVisual from './ArtistFeatureVisual';
 import { GlobalFooter } from './GlobalFooter';
-import { LayoutSizes, Pill } from './ui/Primitives';
+import { LayoutSizes, TypographyTokens, SurfaceBorderTokens, Pill } from './ui/Primitives';
 import { AccountMenu, type AccountMenuNavTarget } from './AccountMenu';
 import { analyticsService } from '../services/analyticsService';
 import {
@@ -173,11 +173,11 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
         <section className="flex items-center justify-center min-h-screen text-center relative">
             <div className="container mx-auto px-4 py-32 sm:px-6 lg:px-8">
                 <div className="w-full max-w-4xl mx-auto space-y-8">
-                    <h1 className="text-4xl sm:text-5xl md:text-7xl font-medium tracking-tighter text-white">
+                    <h1 className={TypographyTokens.landingHero}>
                         <span className="whitespace-nowrap">Be the Author of Your</span><br />
                         <span className="text-primary whitespace-nowrap">Own Music Discovery</span>
                     </h1>
-                    <h2 className="text-xl md:text-2xl text-zinc-400 max-w-3xl mx-auto">
+                    <h2 className={`${TypographyTokens.landingLead} max-w-3xl mx-auto`}>
                         Zcene lets you explore music through an interactive <span className="text-white">visual connections map</span>, revealing deep relationships across genres, labels, scenes and eras.
                     </h2>
                     <div className="flex flex-col items-center gap-4">
@@ -279,7 +279,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
         {/* Support Section (Background Dark) */}
         <section id="support" className="py-20 sm:py-32 bg-background-dark">
           <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <h2 className="text-3xl sm:text-5xl font-medium text-white tracking-tight mb-4">Official Merchandise & Support</h2>
+            <h2 className={`${TypographyTokens.landingSection} text-white mb-4`}>Official Merchandise & Support</h2>
             <h3 className="text-zinc-400 max-w-xl mx-auto mb-12 text-base">
               Zcene is built <span className="text-white font-medium">independently and 100% ad-free</span>. Order an exclusive made-to-order T-shirt or fuel the server engine directly.
             </h3>
@@ -317,7 +317,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                         <p className="text-zinc-400 text-base leading-relaxed">
                             Represent the community with exclusive, high-quality Black & White Zcene T-shirts, made to order.
                         </p>
-                        <div className="text-xs text-zinc-400 space-y-2 bg-zinc-950/70 p-4 border border-zinc-800/80">
+                        <div className={`text-xs text-zinc-400 space-y-2 bg-zinc-950/70 p-4 border ${SurfaceBorderTokens.structuralDivider}`}>
                             <p className="font-semibold text-zinc-300 uppercase tracking-wider text-[10px]">How to Order:</p>
                             <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-relaxed">
                                 <li>Contact us with your size (S-XXL), color (Black/White), and delivery location.</li>
@@ -346,7 +346,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                 </div>
             </div>
 
-            <div className="mt-20 border-t border-zinc-700/50 pt-12">
+            <div className={`mt-20 ${SurfaceBorderTokens.menuDivider} pt-12`}>
                 <div className="text-zinc-500 text-xs text-center">
                     <div 
                         className="mx-auto flex justify-center items-center lg:hidden cursor-pointer" 
@@ -408,7 +408,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
         <section className="py-20 sm:py-32 bg-primary">
              <div className="container mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="text-brand-black text-center space-y-6">
-                    <h2 className="text-3xl sm:text-5xl font-medium tracking-tight">Ready to See Music Differently?</h2>
+                    <h2 className={TypographyTokens.landingSection}>Ready to See Music Differently?</h2>
                     <h3 className="text-base text-black/70 max-w-xl mx-auto">
                         Experience a <span className="font-bold text-brand-black">more immersive</span> way to discover music. Start exploring your Zcene now.
                     </h3>

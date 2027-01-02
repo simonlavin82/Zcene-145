@@ -8,7 +8,7 @@ import Markdown from 'react-markdown';
 import { Terminal, ChevronDown, ChevronRight } from 'lucide-react';
 import { BACKEND_REGRESSION_RUNBOOK } from '../docs/backend-regression-runbook';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
-import { Pill, Checkbox, Button, Callout, TypographyTokens } from './ui/Primitives';
+import { Pill, Checkbox, Button, Callout, TypographyTokens, SurfaceBorderTokens } from './ui/Primitives';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { extractBlockArtistChips, buildGoogleImagesSearchUrl, partitionBlockIndicesIntoThreeColumns, estimateEditorialBlockHeight } from './DetailsPanel';
 import { normalizeZineTitle } from '../shared/multiSceneUtils';
@@ -480,7 +480,7 @@ const DiscoveryFlowDiagram: React.FC = () => (
 );
 
 const AsyncHydrationDiagram: React.FC = () => (
-    <div className="bg-zinc-900/30 p-6 rounded-xl border border-zinc-700/50 mb-8 zcene-print-keep">
+    <div className={`bg-zinc-900/30 p-6 rounded-xl border ${SurfaceBorderTokens.structuralDivider} mb-8 zcene-print-keep`}>
         <h3 className="text-zinc-200 font-medium text-sm mb-4 uppercase tracking-wider">Async Hydration Decoupling</h3>
         <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
@@ -806,7 +806,7 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
     }, []);
 
     return (
-        <div className="bg-zinc-900/30 rounded-xl border border-zinc-700/50 mb-6 p-5 zcene-print-keep">
+        <div className={`bg-zinc-900/30 rounded-xl border ${SurfaceBorderTokens.structuralDivider} mb-6 p-5 zcene-print-keep`}>
             <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary !text-[18px]">verified</span>
@@ -902,10 +902,10 @@ const GenreCoverageMatrix: React.FC = () => {
     return (
         <div
             data-testid="engine-genre-coverage-matrix"
-            className="bg-zinc-900/30 rounded-xl border border-zinc-700/50 mb-8 overflow-hidden"
+            className={`bg-zinc-900/30 rounded-xl border ${SurfaceBorderTokens.structuralDivider} mb-8 overflow-hidden`}
         >
             {/* Header */}
-            <div className="p-5 bg-zinc-900/50 border-b border-zinc-700/50 flex flex-wrap items-center justify-between gap-3">
+            <div className={`p-5 bg-zinc-900/50 ${SurfaceBorderTokens.panelHeaderDivider} flex flex-wrap items-center justify-between gap-3`}>
                 <div className="flex items-center gap-2.5 min-w-0">
                     <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">library_music</span>
                     <span className="text-zinc-200 font-medium text-sm uppercase tracking-wider">
@@ -925,7 +925,7 @@ const GenreCoverageMatrix: React.FC = () => {
             </div>
 
             {/* Sub-bar: CLI Command & Client-Side Filter */}
-            <div className="px-5 py-3 bg-zinc-950/50 border-b border-zinc-800/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className={`px-5 py-3 bg-zinc-950/50 ${SurfaceBorderTokens.panelHeaderDivider} flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3`}>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
                     <code className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-primary font-mono text-[11px]">
                         {GENRE_COVERAGE_META.command}
@@ -945,7 +945,7 @@ const GenreCoverageMatrix: React.FC = () => {
                         data-testid="engine-genre-filter-input"
                         placeholder="Filter genre, subgenre, or artist..."
                         aria-label="Filter genre coverage matrix"
-                        className="w-full h-8 rounded-lg border border-zinc-700 bg-zinc-950 pl-8 pr-8 text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-primary"
+                        className={`w-full h-8 rounded-lg ${SurfaceBorderTokens.recessedInput} pl-8 pr-8 text-xs text-zinc-200 placeholder:text-zinc-500`}
                     />
                     {filterQuery && (
                         <button
@@ -1014,7 +1014,7 @@ const GenreCoverageMatrix: React.FC = () => {
                                                 {uniqueIsos.map((iso) => (
                                                     <span
                                                         key={iso}
-                                                        className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700/80 text-[10px] font-mono text-zinc-300"
+                                                        className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-[10px] font-mono text-zinc-300"
                                                     >
                                                         {iso}
                                                     </span>
@@ -1059,7 +1059,7 @@ const GenreCoverageMatrix: React.FC = () => {
                                     {uniqueIsos.map((iso) => (
                                         <span
                                             key={iso}
-                                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700/80 text-[10px] font-mono text-zinc-400"
+                                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-[10px] font-mono text-zinc-400"
                                         >
                                             {iso}
                                         </span>
@@ -1085,7 +1085,7 @@ const GenreCoverageMatrix: React.FC = () => {
 const RunbookAccordion: React.FC = () => {
     const [isOpen, setIsOpen] = useState(true);
     return (
-        <div className="bg-zinc-900/30 rounded-xl border border-zinc-700/50 mb-8 overflow-hidden">
+        <div className={`bg-zinc-900/30 rounded-xl border ${SurfaceBorderTokens.structuralDivider} mb-8 overflow-hidden`}>
             <button 
                 type="button"
                 onClick={() => setIsOpen(!isOpen)}
@@ -1102,7 +1102,7 @@ const RunbookAccordion: React.FC = () => {
             </button>
             <div
                 data-testid="engine-runbook-body"
-                className={isOpen ? 'p-6 border-t border-zinc-700/50' : 'hidden print:block p-6 border-t border-zinc-700/50'}
+                className={isOpen ? `p-6 ${SurfaceBorderTokens.menuDivider}` : `hidden print:block p-6 ${SurfaceBorderTokens.menuDivider}`}
             >
                 <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-zinc-950 prose-pre:border prose-pre:border-zinc-800">
                     <Markdown>{BACKEND_REGRESSION_RUNBOOK}</Markdown>
@@ -1250,7 +1250,7 @@ const GoLiveSecurityChecklist: React.FC<{ isAdmin: boolean; user: any }> = ({ is
 
     return (
         <div className="space-y-6" data-testid="golive-checklist-panel">
-            <div className="p-5 rounded-xl border border-zinc-700/60 bg-zinc-900/50 space-y-4">
+            <div className={`p-5 rounded-xl border ${SurfaceBorderTokens.structuralDivider} bg-zinc-900/50 space-y-4`}>
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div>
                         <h3 className="text-sm font-medium text-white">Automated Code Gates</h3>
@@ -1278,7 +1278,7 @@ const GoLiveSecurityChecklist: React.FC<{ isAdmin: boolean; user: any }> = ({ is
                 </div>
             </div>
 
-            <div className="p-5 rounded-xl border border-zinc-700/60 bg-zinc-900/50 space-y-4">
+            <div className={`p-5 rounded-xl border ${SurfaceBorderTokens.structuralDivider} bg-zinc-900/50 space-y-4`}>
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div>
                         <h3 className="text-sm font-medium text-white">Interactive Ops &amp; Legal Sign-Off</h3>
@@ -1385,8 +1385,8 @@ export const EnginePage: React.FC<SourcePageProps> = ({
     });
 
     const CodeBlock: React.FC<{ title: string; content: string }> = ({ title: blockTitle, content }) => (
-        <div className="rounded-xl border border-zinc-700/50 bg-zinc-900/50 overflow-hidden mb-6">
-            <div className="bg-zinc-800/50 px-5 py-3 border-b border-zinc-700/50 flex justify-between items-center">
+        <div className={`rounded-xl border ${SurfaceBorderTokens.structuralDivider} bg-zinc-900/50 overflow-hidden mb-6`}>
+            <div className={`bg-zinc-800/50 px-5 py-3 ${SurfaceBorderTokens.panelHeaderDivider} flex justify-between items-center`}>
                 <h4 className="text-zinc-200 font-medium text-xs tracking-wider uppercase">{blockTitle}</h4>
                 <span className="text-zinc-500 text-[10px] font-mono">Contract / Constants</span>
             </div>
@@ -1471,7 +1471,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
             }
         >
                     {/* Header Banner */}
-                    <div className="mb-8 border-b border-zinc-700/60 pb-6">
+                    <div className={`mb-8 ${SurfaceBorderTokens.panelHeaderDivider} pb-6`}>
                         <div className="flex items-start justify-between gap-4 mb-2">
                             <div className="flex items-center gap-3 flex-wrap min-w-0">
                                 <h1 className={TypographyTokens.destinationTitle}>Engine</h1>
@@ -1557,7 +1557,7 @@ LOCKED SEMANTIC TOPOLOGY & ZERO READ-ONLY WRITES (Rule 21):
 - Desktop Legend-Aware Auto-Panning (MusicGraph.tsx): computeDesktopSafeCameraBand + live legendRef height measurement feed topObstructionHeight into computeCameraFraming (Option A vertical safety cap + downward ty shift clearing collapsed and expanded Legend bars), startTracking, resolveNodeTargetCanvasPos, handleSnippetEntityNavigate, and Smart Camera Follow Scenario C (topPanThreshold with 72px neighbor headroom), leaving mobile/compact and manual pan/zoom untouched.
 - Zoom-Adaptive Atlas Scene Labels (MusicGraph.tsx): Multi-scene-only (curatedScenesCount >= 2, omitting 0-node editorial bridges) direct-DOM HTML overlay (pointer-events-none, print:hidden, z-[5]) projecting Title Case labels (customName > curatedSceneName > title > Scene N) with neutral zinc circular numbered badges (dashed border on isAutoBridge) anchored at cluster visual center above minY - 28px (-10px screen lift). Viewport-relative smoothstep fade against referenceFocusK (1.0 at <=0.56, 0.0 at >=0.78 across desktop and mobile), legend-top fade clearance, responsive maxWidth with <64px badge-only fallback for narrow 5-scene mobile panoramas, and suppression on hover/snippet/lens/search/Zine/mobile card while keeping desktop non-passive selectedNode visible when zoomed out.
 - Unified Floating Audio Pill, 4-Way 30s Preview Sync & Chirp 3: HD Zine Audio Narration (AudioPreviewPlayer.tsx, FloatingAudioPill.tsx, itunesPreviewService.ts, zineAudioService.ts, synthesizeZineAudio.ts, storage.rules, errorTranslationLayer.ts, Header.tsx): Singleton GlobalAudioController enforces strict mutual exclusion between 30s iTunes previews and per-chapter Zine narration (starting a preview pauses narration with a resume bookmark; starting narration stops any preview; outbound YouTube/Bandcamp links pause playback with the pill preserved for resume; pagehide, dismiss, and Save as PDF / beforeprint stop playback) and drives the globally portaled FloatingAudioPill (z-[1060], print:hidden, rounded-2xl p-2 concentric shell, governed text-xs/text-[10px] scale, --zcene-audio-pill-offset mobile clearance, Spinner xs/sm primary tone). Shared resolveHeroPreviewTarget, GlobalAudioController loadingPreview tokens (beginPreviewLoading/endPreviewLoading), and reactive subscribePreviewCacheUpdates provide 4-way live sync across Map Snippet thumbnails, Deep Cuts Hero artwork, matching Selected Works rows, and FloatingAudioPill for playing, pausing, loading, countdowns, and confirmed no-preview states (slash-circle badge only on Hero and Map Snippet; slash-circle plus No preview label on Selected Works). Both Hero and Map Snippet operate strictly lazy-on-tap with zero mount/hover fetches and zero Firestore writes on /z/:id shared views. Progress hairline provides interactive tap/drag/keyboard seeking (GlobalAudioController.seek, role="slider", release-commit drag scrubbing, invisible vertical touch halo, h-[2px] -> h-[3px] hover emphasis). 30s previews never auto-advance at clip end; manual Next Artist Preview skip (setPreviewDeckContext + nextPreviewArtist) walks the active Ordering A + pinned-first artist deck (skipping Labels, bounded lookahead <= 3 uncached iTunes probes, forceActionState=true spotlight sync preserving Zine View and active mobile CONNECTIONS/ROOTS tabs without firing Deep Cuts Opened, iOS NotAllowedError retry state, hidden outside active projects, at end of deck, or on Selected Works album tracks). On-demand narration uses Google Cloud Text-to-Speech Chirp 3: HD (en-US-Chirp3-HD-Charon) with pure shared/zineAudioText.ts sanitization (curated body only, Personal Notes excluded, <= 4,500-byte UTF-8 chunks), SHA-256 content-hashed Storage caching (storage.rules allow get only on /zine-audio/{voiceId}/{sha256}.mp3, firebaseStorageDownloadTokens UUID backfill on cache hits), server-only ttsDailyUsage/{uid} 15/day cap with paid-account eligibility and server-side curated Zine text verification after Step 1 cache hit (Admin exempt, rollback on TTS error, GDPR deleteUserAccount sweep), non-blocking zero-PII cold-synthesis receipts in adminLedger/system/ttsSyntheses/{eventId} ($30.00/1M Unicode code points, Admin-read/server-write-only in firestore.rules, purged in execute_v49_clean_reset.cjs, rolled into Admin-only Discovery Ledger P&L Card 2 kpi-tts-audio-line), /z/:id guest cache-only streaming, calm "Scene N · Title" chapter labels, and audio-specific error toasts via translateAudioNarrationError. Toggling Header Ready Chime from Off to On immediately previews the two-note chime without interrupting active audio.
-- Deep Cut Sticky Notes (v50.13, shared/entityNotes.ts, PersonalNoteComposer.tsx, StickyNotePopover.tsx, DetailsPanel.tsx, App.tsx, firestore.rules, index.css): Adds optional per-entity sleeve notes (entityNotes?: Record<string, string>) keyed by canonical un-namespaced entity ID (280-char plain-text cap, 200 notes/project, decoupled from pinnedNodes and Zine Chirp 3: HD audio). Renders Material Symbol sticky_note_2 strictly as [Stack] [Marker] [Sticky Note] [Pin] on Artist cards and [Stack] [Sticky Note] [Pin] on Label cards using Bordered Variant Selected Toggle Status (border-zinc-700/50 text-primary bg-zinc-900, matching active Pin with zero yellow fill/border halo; owner muted outline when empty; shared /z/:id strictly hidden when empty and yellow glyph when populated). Portaled StickyNotePopover (z-[10050], print:hidden) unifies Owner mode directly onto shared PersonalNoteComposer (variant="compact", 0/280 counter, continuous voice dictation with detached-target portal guard, flushAndStop on Save, stopDiscard on Cancel/Remove/Escape/outside tap/unmount, flex-wrap compact footer, slim header without redundant icon or header X, block textarea pb-12 + right-2.5 bottom-2.5 stop-button inset parity, far-left borderless Trash2 icon (yielding cleanly to Listening... while recording, keeping strictly Cancel and Save on the right), empty-save-removes UX, dirty-draft/listening scroll protection) and renders a slim 0-write /z/:id read-only card (NOTE + single X, Save to edit / Sign in to save & add notes nudge). Full mutual exclusion with MarkerInkPopover / PinSlotPopover / ArtworkSwitcherPopover, Find in zine... search matching, immediate mergeFields persistence guarded by isSavingDocRef, Dashboard /crates share parity, pruneEntityNotes on scene removal/fork, firestore.rules map/size validation (keys().size() <= 55), formalized Design System #note-composer section, and top-right rounded warm-yellow .zine-print-sticky-note PDF boxes inside zine-expanded-header (#fefce8, 1px solid #ca8a04, max-width: 72mm).
+- Deep Cut Sticky Notes (v50.13, shared/entityNotes.ts, PersonalNoteComposer.tsx, StickyNotePopover.tsx, DetailsPanel.tsx, App.tsx, firestore.rules, index.css): Adds optional per-entity sleeve notes (entityNotes?: Record<string, string>) keyed by canonical un-namespaced entity ID (280-char plain-text cap, 200 notes/project, decoupled from pinnedNodes and Zine Chirp 3: HD audio). Renders Material Symbol sticky_note_2 strictly as [Stack] [Marker] [Sticky Note] [Pin] on Artist cards and [Stack] [Sticky Note] [Pin] on Label cards using Bordered Variant Selected Toggle Status (SurfaceBorderTokens.cardActionSelected (border-zinc-700 text-primary bg-zinc-900), matching active Pin with zero yellow fill/border halo; owner muted outline when empty; shared /z/:id strictly hidden when empty and yellow glyph when populated). Portaled StickyNotePopover (z-[10050], print:hidden) unifies Owner mode directly onto shared PersonalNoteComposer (variant="compact", 0/280 counter, continuous voice dictation with detached-target portal guard, flushAndStop on Save, stopDiscard on Cancel/Remove/Escape/outside tap/unmount, flex-wrap compact footer, slim header without redundant icon or header X, block textarea pb-12 + right-2.5 bottom-2.5 stop-button inset parity, far-left borderless Trash2 icon (yielding cleanly to Listening... while recording, keeping strictly Cancel and Save on the right), empty-save-removes UX, dirty-draft/listening scroll protection) and renders a slim 0-write /z/:id read-only card (NOTE + single X, Save to edit / Sign in to save & add notes nudge). Full mutual exclusion with MarkerInkPopover / PinSlotPopover / ArtworkSwitcherPopover, Find in zine... search matching, immediate mergeFields persistence guarded by isSavingDocRef, Dashboard /crates share parity, pruneEntityNotes on scene removal/fork, firestore.rules map/size validation (keys().size() <= 55), formalized Design System #note-composer section, and top-right rounded warm-yellow .zine-print-sticky-note PDF boxes inside zine-expanded-header (#fefce8, 1px solid #ca8a04, max-width: 72mm).
 - Header, Sign-In CTAs, AccountMenu & AccountModal UX Cleanup (v50.14, AccountMenu.tsx, AccountModal.tsx, Header.tsx, HomePage.tsx, GraphPage.tsx, DetailsPanel.tsx, CookieConsent.tsx, Dialog.tsx, services/firebase.ts, App.tsx): Replaces duplicated Header/HomePage profile dropdowns and external Google avatars with unified AccountMenu using a monochrome circular initials monogram (w-9 h-9 rounded-full, zero photoURL, zero yellow ring, zero green dot), SIGNED IN AS eyebrow, and 3 compact groups (7 neutral rows standard / 8 Admin; Top Up Tokens styled neutrally without yellow highlight or duplicate balance pill; zero Instagram, Ready Chime, Restart Walkthrough, or Delete Account in dropdown). Replaces signed-out empty guest avatars with a direct white Design System Sign in button (rounded-xl, zero doorway icon), forces Google account chooser (prompt: select_account), adds a ghost utility overflow menu on signed-out /z/:id boards only (Help, Terms & Privacy, Cookie Settings, plus Share above a divider on mobile), updates Cookie Settings copy to "in the footer or menu", removes legacy Merch & Support from the landing header while preserving #support, and strips doorway icons from Sign in to save CTAs in GraphPage and DetailsPanel. Houses Profile & Wallet (quiet neutral Token Balance row without Top Up link), middot-free Your Collection counts, Preferences (Ready Chime switch, Walkthrough progress + Restart, Cookie Settings Manage), and non-Admin Danger Zone (Delete Account hand-off) inside scrollable Dialog-based AccountModal with ARIA/Escape/Tab-trap accessibility and zero new backend endpoints.
 - Phase 2 Failure Recovery, Curator Voice & Alert Visibility (processCurationJob.ts, tokenWallet.ts, notifyAdminOnCurationFailure.ts, errorTranslationLayer.ts, SharedModals.tsx, HelpPage.tsx): Unified 100% session-refund policy refunds settlement plus credited pre-flight tokens whenever a paid curation session cannot deliver the full requested Zcene (preserving completed scenes on the house; 0T bundled Bridge degradation stays 0T). Overhauls CurationFailureModal and byte-identical errorTranslationLayer.ts files to US English curator voice with zero em-dashes, Explore Zcene partial CTA, and Failed Artist / Preserved Scenes interpolation. Adds Failed Artist, Preserved Scenes, and Technical Detail to adminLedger/system/curationFailures and Resend admin alert emails.`} 
                         />

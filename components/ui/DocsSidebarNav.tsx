@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ModalBackdrop, ModalContainer, ModalHeader } from './Dialog';
 import { LayoutSizes } from './layoutTokens';
+import { SurfaceBorderTokens } from './surfaceTokens';
 
 export interface DocsNavItem {
   id: string;
@@ -344,7 +345,7 @@ export const DocsMobileBreadcrumbBar: React.FC<DocsMobileBreadcrumbBarProps> = (
       aria-haspopup="dialog"
       aria-label={triggerAriaLabel}
       data-testid={triggerTestId}
-      className="flex-1 w-full min-w-0 h-9 px-3 rounded-xl border border-zinc-700/80 bg-zinc-900 hover:bg-zinc-800/90 hover:border-zinc-600 text-zinc-200 flex items-center justify-between gap-2 transition-colors active:scale-[0.99] cursor-pointer"
+      className={`flex-1 w-full min-w-0 h-9 px-3 rounded-xl ${SurfaceBorderTokens.interactiveChrome} text-zinc-200 flex items-center justify-between gap-2 transition-colors active:scale-[0.99] cursor-pointer`}
     >
       <span className="flex items-center gap-2 min-w-0">
         <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">toc</span>

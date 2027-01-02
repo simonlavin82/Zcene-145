@@ -9,7 +9,7 @@ import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUti
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
-import { Button, ToolbarSearch, LayoutSizes, TypographyTokens } from './ui/Primitives';
+import { Button, ToolbarSearch, LayoutSizes, TypographyTokens, SurfaceBorderTokens } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
@@ -231,7 +231,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                 Restore (0T)
               </button>
             )}
-            <div className="border-t border-zinc-800/80 my-2" />
+            <div className={`${SurfaceBorderTokens.menuDivider} my-2`} />
             <button
               onClick={() => {
                 setActiveMenuId(null);
