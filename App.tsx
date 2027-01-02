@@ -8,11 +8,13 @@ import { buildCompositeCanvasGraph, buildCanonicalDeduplicatedNodesFromScenes, c
 import { sanitizeSonicDna } from './shared/gravity';
 import {
   normalizeEntityNoteKey,
-  normalizeEntityNoteText,
   normalizeEntityNotes,
+  serializeEntityNote,
   areEntityNotesEqual,
   pruneEntityNotes,
+  type EntityNotesMap,
 } from './shared/entityNotes';
+import type { StickyNoteColorKey } from './shared/stickyNoteColors';
 import { INPUT_LIMITS, clampText } from './shared/inputLimits';
 import { generateGraphData, fetchNodeDetails, resolveArtistCandidatesViaAI } from './services/geminiService';
 import { serializePersistedChatHistories } from './services/qaContextBuilder';
@@ -1955,7 +1957,7 @@ const App: React.FC = () => {
   const [activeNodeIds, setActiveNodeIds] = useState<string[]>([]);
   const [pinnedNodes, setPinnedNodes] = useState<Set<string>>(new Set());
   const [gravityRootOverrides, setGravityRootOverrides] = useState<Record<string, string>>({});
-  const [entityNotes, setEntityNotes] = useState<Record<string, string>>({});
+  const [entityNotes, setEntityNotes] = useState<EntityNotesMap>({});
   const [stack, setStack] = useState<StackItem[]>([]);
   const [lastViewedStackCount, setLastViewedStackCount] = useState<number>(0);
   const [requestedLedgerTab, setRequestedLedgerTab] = useState<{ tab: 'activity' | 'stack_archive'; nonce: number } | null>(null);
@@ -2569,7 +2571,7 @@ const App: React.FC = () => {
   const peekedNodeRef = useRef<Node | null>(null);
   const pinnedNodesRef = useRef<Set<string>>(new Set());
   const gravityRootOverridesRef = useRef<Record<string, string>>({});
-  const entityNotesRef = useRef<Record<string, string>>({});
+  const entityNotesRef = useRef<EntityNotesMap>({});
   const savingEchoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reorderWriteSeqRef = useRef<number>(0);
   const pendingUnconfirmedForkIdRef = useRef<string | null>(null);
@@ -6467,15 +6469,15 @@ const App: React.FC = () => {
     showToast(selection ? 'Album cover updated.' : 'Album cover reset to default.');
   }, [isGuest, user, seedArtists, isFirebaseReady, buildBaseProjectPayload, projectStatus, showToast]);
 
-  const handleSaveEntityNote = useCallback(async (nodeId: string, rawText: string | null) => {
+  const handleSaveEntityNote = useCallback(async (nodeId: string, rawText: string | null, rawColor?: StickyNoteColorKey) => {
     if (isGuest) return;
     const key = normalizeEntityNoteKey(nodeId);
     if (!key) return;
-    const cleaned = rawText === null ? undefined : normalizeEntityNoteText(rawText);
+    const serialized = rawText === null ? undefined : serializeEntityNote(rawText, rawColor);
     const current = normalizeEntityNotes(entityNotesRef.current);
-    const draftNext: Record<string, string> = { ...current };
-    if (cleaned) {
-      draftNext[key] = cleaned;
+    const draftNext: EntityNotesMap = { ...current };
+    if (serialized !== undefined) {
+      draftNext[key] = serialized;
     } else {
       delete draftNext[key];
     }

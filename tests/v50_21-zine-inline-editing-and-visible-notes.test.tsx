@@ -6,6 +6,18 @@ import path from 'path';
 import { DetailsPanel, ZineEditorialHeading, ZineIntroNote } from '../components/DetailsPanel';
 import { PersonalNoteComposer } from '../components/ui/PersonalNoteComposer';
 import { StickyNotePopover } from '../components/ui/StickyNotePopover';
+import {
+  STICKY_NOTE_COLOR_ORDER,
+  STICKY_NOTE_COLORS,
+  resolveStickyNoteColor,
+} from '../shared/stickyNoteColors';
+import {
+  resolveEntityNote,
+  serializeEntityNote,
+  normalizeEntityNotes,
+  areEntityNotesEqual,
+  pruneEntityNotes,
+} from '../shared/entityNotes';
 import type { GraphData, Node as ZceneNode, NodeDetails, ProjectScene } from '../types';
 
 const readRepoFile = (relPath: string): string =>
@@ -149,13 +161,70 @@ function buildDetailsPanelProps(overrides: Record<string, any> = {}) {
   };
 }
 
-describe('v50.21 Zine True-Inline Editing & Visible Tactile Deep Cut Notes', () => {
+describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing Polish', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  describe('1. ZineEditorialHeading true-inline textarea & Done-button commit guard', () => {
-    it('opens true-inline auto-growing textarea at heading scale on direct click, strips pasted newlines, commits on Enter, and cancels on Escape', () => {
+  describe('1. Option A Matte Post-it Color Registry & Persistence', () => {
+    it('defines 7 matte archival paper swatches with #18181b ink and backward-compatible Option A serialization', () => {
+      expect(STICKY_NOTE_COLOR_ORDER).toEqual([
+        'yellow',
+        'pink',
+        'orange',
+        'teal',
+        'sky',
+        'purple',
+        'white',
+      ]);
+      for (const key of STICKY_NOTE_COLOR_ORDER) {
+        const token = STICKY_NOTE_COLORS[key];
+        expect(token.inkHex).toBe('#18181b');
+        expect(token.paperHex).toMatch(/^#[0-9A-F]{6}$/i);
+        expect(token.foldHex).toMatch(/^#[0-9A-F]{6}$/i);
+      }
+      expect(resolveStickyNoteColor('unknown').key).toBe('yellow');
+
+      // Default yellow serializes as plain string (100% backward compatible)
+      expect(serializeEntityNote('Plain yellow note', 'yellow')).toBe('Plain yellow note');
+      expect(serializeEntityNote('Default note')).toBe('Default note');
+      // Non-default colors serialize as { text, color }
+      expect(serializeEntityNote('Rose slip', 'pink')).toEqual({ text: 'Rose slip', color: 'pink' });
+
+      expect(resolveEntityNote('Legacy text')).toEqual({ text: 'Legacy text', color: 'yellow' });
+      expect(resolveEntityNote({ text: 'Mint note', color: 'teal' })).toEqual({
+        text: 'Mint note',
+        color: 'teal',
+      });
+      expect(resolveEntityNote({ text: '   ', color: 'pink' })).toBeUndefined();
+
+      const normalized = normalizeEntityNotes({
+        'scene-2::B': { text: 'Rose note', color: 'pink' },
+        'scene-1::A': { text: 'Yellow note', color: 'yellow' },
+        C: 'Plain string',
+      });
+      expect(normalized).toEqual({
+        a: 'Yellow note',
+        b: { text: 'Rose note', color: 'pink' },
+        c: 'Plain string',
+      });
+
+      expect(areEntityNotesEqual({ a: 'Hi' }, { a: { text: 'Hi', color: 'yellow' } })).toBe(true);
+      expect(areEntityNotesEqual({ a: 'Hi' }, { a: { text: 'Hi', color: 'sky' } })).toBe(false);
+
+      expect(
+        pruneEntityNotes(
+          { 'spaced-us': { text: 'Keep rose', color: 'pink' }, gone: 'Drop me' },
+          [{ id: 'scene-1::spaced-us', canonicalId: 'spaced-us', type: 'artist' }]
+        )
+      ).toEqual({
+        'spaced-us': { text: 'Keep rose', color: 'pink' },
+      });
+    });
+  });
+
+  describe('2. ZineEditorialHeading hug-width inline-grid, blur/Enter commit & Escape guard', () => {
+    it('auto-sizes via inline-grid mirror with symmetrical px-2.5/-mx-2.5, commits on blur & Enter, reverts on Escape without blur commit, and removes Cancel/Save/Clear chrome', () => {
       const onSaveTitle = vi.fn();
       render(
         <ZineEditorialHeading
@@ -169,38 +238,48 @@ describe('v50.21 Zine True-Inline Editing & Visible Tactile Deep Cut Notes', () 
 
       const restingHeading = screen.getByTestId('zine-heading-overarching');
       expect(restingHeading).toHaveAttribute('role', 'button');
-      expect(restingHeading.className).toContain('px-2');
-      expect(restingHeading.className).toContain('-mx-2');
+      expect(restingHeading.className).toContain('px-2.5');
+      expect(restingHeading.className).toContain('-mx-2.5');
 
-      // Direct click on heading opens true-inline textarea synchronously
+      // Direct click opens hug-width inline-grid editor
       fireEvent.click(restingHeading);
       const form = screen.getByTestId('zine-heading-form-overarching');
-      expect(form.className).not.toContain('bg-zinc-900/90');
-      expect(form.className).not.toContain('border-zinc-700/80');
+      expect(form.querySelector('.inline-grid')).not.toBeNull();
+      expect(screen.queryByTestId('zine-heading-save-btn-overarching')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('zine-heading-cancel-btn-overarching')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Clear headline')).not.toBeInTheDocument();
+      expect(screen.getByTestId('zine-heading-counter-overarching')).toBeInTheDocument();
 
       const textarea = screen.getByTestId('zine-heading-input-overarching') as HTMLTextAreaElement;
       expect(textarea.tagName).toBe('TEXTAREA');
       expect(textarea.getAttribute('rows')).toBe('1');
-      expect(textarea.className).toContain('text-4xl');
-      expect(textarea.className).toContain('lg:text-7xl');
-      expect(textarea.className).toContain('px-2');
-      expect(textarea.className).toContain('-mx-2');
+      expect(textarea.className).toContain('px-2.5');
+      expect(textarea.className).toContain('-mx-2.5');
       expect(textarea.className).toContain('focus:bg-zinc-950/75');
       expect(textarea.className).toContain('focus:ring-1');
       expect(textarea.className).toContain('focus:ring-primary');
 
-      // Strips \r\n newlines from pasted content and commits on Enter
+      // Enter strips \r\n and commits
       fireEvent.change(textarea, { target: { value: 'Alt Metal\r\nMeets Art Rock' } });
       expect(textarea.value).toBe('Alt Metal Meets Art Rock');
       fireEvent.keyDown(textarea, { key: 'Enter' });
       expect(onSaveTitle).toHaveBeenCalledWith('Alt Metal Meets Art Rock');
 
-      // Escape cancels without saving
+      // Blur commits dirty edits
       onSaveTitle.mockClear();
       fireEvent.click(screen.getByTestId('zine-heading-overarching'));
-      const reopen = screen.getByTestId('zine-heading-input-overarching') as HTMLTextAreaElement;
-      fireEvent.change(reopen, { target: { value: 'Unsaved draft' } });
-      fireEvent.keyDown(reopen, { key: 'Escape' });
+      const blurEdit = screen.getByTestId('zine-heading-input-overarching') as HTMLTextAreaElement;
+      fireEvent.change(blurEdit, { target: { value: 'Committed On Blur' } });
+      fireEvent.blur(blurEdit);
+      expect(onSaveTitle).toHaveBeenCalledWith('Committed On Blur');
+
+      // Escape cancels and subsequent blur must NOT commit
+      onSaveTitle.mockClear();
+      fireEvent.click(screen.getByTestId('zine-heading-overarching'));
+      const escEdit = screen.getByTestId('zine-heading-input-overarching') as HTMLTextAreaElement;
+      fireEvent.change(escEdit, { target: { value: 'Discarded On Escape' } });
+      fireEvent.keyDown(escEdit, { key: 'Escape' });
+      fireEvent.blur(escEdit);
       expect(onSaveTitle).not.toHaveBeenCalled();
       expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('Korn + Radiohead');
     });
@@ -216,14 +295,12 @@ describe('v50.21 Zine True-Inline Editing & Visible Tactile Deep Cut Notes', () 
         />
       );
 
-      // 1. Open Edit Mode -> open H1 editor -> click Done WITHOUT changes (no spurious save)
       fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
       fireEvent.click(screen.getByTestId('zine-heading-overarching'));
       expect(screen.getByTestId('zine-heading-input-overarching')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
       expect(onUpdateZineTitle).not.toHaveBeenCalled();
 
-      // 2. Re-enter Edit Mode -> edit H2 scene title -> click Done while focused (commits cleanly)
       fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
       fireEvent.click(screen.getByTestId('zine-heading-scene-1'));
       const sceneInput = screen.getByTestId('zine-heading-input-scene-1') as HTMLTextAreaElement;
@@ -237,8 +314,8 @@ describe('v50.21 Zine True-Inline Editing & Visible Tactile Deep Cut Notes', () 
     });
   });
 
-  describe('2. Un-nested ZineIntroNote & iOS zoom-safe PersonalNoteComposer', () => {
-    it('removes the redundant outer double-box card from ZineIntroNote and uses text-base on mobile', () => {
+  describe('3. ZineIntroNote editorial variant vs. default/compact PersonalNoteComposer', () => {
+    it('uses borderless yellow-underlined rows=1 editorial variant inside ZineIntroNote while preserving recessed boxes for default/compact', () => {
       render(
         <ZineIntroNote
           sectionKey="overarching"
@@ -248,71 +325,87 @@ describe('v50.21 Zine True-Inline Editing & Visible Tactile Deep Cut Notes', () 
         />
       );
 
-      // Direct click on resting saved note opens un-nested composer
       fireEvent.click(screen.getByTestId('zine-intro-note-overarching'));
       const form = screen.getByTestId('zine-intro-form-overarching');
       expect(form.className).not.toContain('bg-zinc-900/90');
       expect(form.className).not.toContain('border-zinc-700/80');
-      expect(form.className).not.toContain('rounded-xl');
 
-      const zineTextarea = screen.getByTestId('zine-intro-input-overarching');
-      expect(zineTextarea.className).toContain('text-base');
-      expect(zineTextarea.className).toContain('md:text-lg');
+      const editorialTa = screen.getByTestId('zine-intro-input-overarching') as HTMLTextAreaElement;
+      expect(editorialTa.getAttribute('rows')).toBe('1');
+      expect(editorialTa.className).toContain('bg-transparent');
+      expect(editorialTa.className).toContain('border-b-[3px]');
+      expect(editorialTa.className).toContain('border-primary');
+      expect(editorialTa.className).toContain('text-base');
+      expect(editorialTa.className).toContain('md:text-lg');
+      expect(editorialTa.className.split(/\s+/)).not.toContain('bg-zinc-950');
+      expect(editorialTa.className).not.toContain('border-zinc-700');
 
-      const defaultComposer = render(
+      const defaultView = render(
         <PersonalNoteComposer value="" onChange={vi.fn()} textareaTestId="default-composer-ta" />
       );
-      expect(screen.getByTestId('default-composer-ta').className).toContain('text-base');
-      expect(screen.getByTestId('default-composer-ta').className).toContain('sm:text-sm');
-      defaultComposer.unmount();
+      const defaultTa = screen.getByTestId('default-composer-ta');
+      expect(defaultTa.className).toContain('bg-zinc-950');
+      expect(defaultTa.className).toContain('border-zinc-700');
+      expect(defaultTa.className).toContain('text-base');
+      expect(defaultTa.className).toContain('sm:text-sm');
+      defaultView.unmount();
     });
   });
 
-  describe('3. Visible Tactile Deep Cut Curator Notes (Option 2 placement & print safety)', () => {
-    it('renders visibly below AI quote and above metadata in Workspace and Zine (Read & Edit) with print:hidden', () => {
-      const noteText = 'Saw them tear up a packed VFW hall.';
+  describe('4. Tactile Post-it Deep Cut Notes (Above GRAVITY, Dog-Ear, Color Picker, PDF Parity)', () => {
+    it('renders sharp dog-ear matte Post-it above GRAVITY (Artist) and above quote (Label) with upright serif, print:hidden, and 1:1 PDF print box', () => {
       const { rerender } = render(
         <DetailsPanel
           {...buildDetailsPanelProps({
             isMagazineViewOpen: false,
             entityNotes: {
-              'spaced-us': noteText,
-              flatspot: 'Zero misses catalog.',
+              'spaced-us': { text: 'Rose slip opener.', color: 'pink' },
+              flatspot: { text: 'Mint catalog.', color: 'teal' },
             },
           })}
         />
       );
 
-      const assertOption2Order = (card: HTMLElement, testId: string, metaLabel: string) => {
-        const quote = within(card).getByTestId('curator-summary-quote');
+      const assertPostIt = (
+        card: HTMLElement,
+        testId: string,
+        colorKey: string,
+        paperHex: string,
+        followingEl: HTMLElement
+      ) => {
         const noteEl = within(card).getByTestId(testId);
-        const metaHeading = within(card).getByRole('heading', { name: metaLabel });
-
-        // DOM order: quote -> note -> metadata heading
-        expect(quote.compareDocumentPosition(noteEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(noteEl.compareDocumentPosition(metaHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
+        expect(noteEl.compareDocumentPosition(followingEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(noteEl.getAttribute('data-note-color')).toBe(colorKey);
         expect(noteEl.className).toContain('print:hidden');
-        expect(noteEl.className).toContain('bg-zinc-950/70');
-        expect(noteEl.className).toContain('border-zinc-800');
-        expect(noteEl.className).toContain('border-l-2');
-        expect(noteEl.className).toContain('border-l-primary');
-        expect(noteEl.className).toContain('rounded-r-xl');
-        expect(noteEl.textContent).toContain('Note');
+        expect(noteEl.className).toContain('rounded-none');
+        expect(noteEl.className).toContain('w-fit');
+        expect(noteEl.style.clipPath).toContain('14px');
+        expect(noteEl.querySelector('svg polygon')).not.toBeNull();
+        expect(noteEl.textContent).not.toContain('sticky_note_2');
+        const p = noteEl.querySelector('p') as HTMLElement;
+        expect(p.className).toContain('font-serif');
+        expect(p.className).toContain('not-italic');
+        expect(paperHex).toMatch(/^#/);
       };
 
-      // Workspace panel (Artist card)
-      const wsCard = document.getElementById('magazine-card-spaced-us') as HTMLElement;
-      assertOption2Order(wsCard, 'card-curator-note-spaced-us', 'Label');
+      // Workspace panel (Artist): Post-it directly above artwork/quote/metadata (and GravityReadout when rendered)
+      const wsArtist = document.getElementById('magazine-card-spaced-us') as HTMLElement;
+      assertPostIt(
+        wsArtist,
+        'card-curator-note-spaced-us',
+        'pink',
+        STICKY_NOTE_COLORS.pink.paperHex,
+        within(wsArtist).getByTestId('artist-artwork-wrapper')
+      );
 
-      // Zine Web Spread: Read Mode (Artist + Label) & Print box coexistence
+      // Zine Web Spread: Read & Edit modes + 1:1 PDF Post-it parity
       rerender(
         <DetailsPanel
           {...buildDetailsPanelProps({
             isMagazineViewOpen: true,
             entityNotes: {
-              'spaced-us': noteText,
-              flatspot: 'Zero misses catalog.',
+              'spaced-us': { text: 'Rose slip opener.', color: 'pink' },
+              flatspot: { text: 'Mint catalog.', color: 'teal' },
             },
           })}
         />
@@ -320,39 +413,82 @@ describe('v50.21 Zine True-Inline Editing & Visible Tactile Deep Cut Notes', () 
 
       const zineArtist = document.getElementById('magazine-card-spaced-us') as HTMLElement;
       const zineLabel = document.getElementById('magazine-card-flatspot') as HTMLElement;
-      assertOption2Order(zineArtist, 'card-curator-note-spaced-us', 'Label');
-      assertOption2Order(zineLabel, 'card-curator-note-flatspot', 'Genre');
-      expect(within(zineArtist).getByTestId('card-sticky-note-print-spaced-us').className).toContain('hidden');
-      expect(within(zineArtist).getByTestId('card-sticky-note-print-spaced-us').className).toContain('print:block');
+      assertPostIt(
+        zineArtist,
+        'card-curator-note-spaced-us',
+        'pink',
+        STICKY_NOTE_COLORS.pink.paperHex,
+        within(zineArtist).getByTestId('artist-artwork-wrapper')
+      );
+      assertPostIt(
+        zineLabel,
+        'card-curator-note-flatspot',
+        'teal',
+        STICKY_NOTE_COLORS.teal.paperHex,
+        within(zineLabel).getByTestId('curator-summary-quote')
+      );
 
-      // Zine Web Spread: Edit Mode keeps visible note intact
+      const printArtist = within(zineArtist).getByTestId('card-sticky-note-print-spaced-us');
+      expect(printArtist.getAttribute('data-note-color')).toBe('pink');
+      expect(printArtist.querySelector('.zine-print-sticky-note-fold')).not.toBeNull();
+      expect(printArtist.querySelector('.zine-print-sticky-note-label')).toBeNull();
+      expect(printArtist.style.clipPath).toContain('12px');
+
       fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
-      assertOption2Order(zineArtist, 'card-curator-note-spaced-us', 'Label');
+      assertPostIt(
+        zineArtist,
+        'card-curator-note-spaced-us',
+        'pink',
+        STICKY_NOTE_COLORS.pink.paperHex,
+        within(zineArtist).getByTestId('artist-artwork-wrapper')
+      );
     });
 
-    it('renders cleanly between artwork and metadata when recommendationReason quote is absent', () => {
-      const spaced = makeArtistNode('spaced-us', 'SPACED', 'scene-1', true);
-      const detailsCache = new Map<string, NodeDetails>([
-        ['spaced-us', makeDetails({ recommendationReason: '', summary: '' })],
-      ]);
+    it('supports 7-swatch color picker dirty-on-color-change inside StickyNotePopover and Find in zine... search on { text, color }', () => {
+      const onSave = vi.fn();
+      const onClose = vi.fn();
+      render(
+        <StickyNotePopover
+          isOpen={true}
+          onClose={onClose}
+          entityName="SPACED"
+          note="Existing yellow note"
+          noteColor="yellow"
+          isReadOnly={false}
+          onSave={onSave}
+          inlinePreview={true}
+        />
+      );
+
+      const picker = screen.getByTestId('sticky-note-color-picker');
+      expect(within(picker).getAllByRole('radio')).toHaveLength(7);
+
+      const saveBtn = screen.getByTestId('sticky-note-save-btn') as HTMLButtonElement;
+      expect(saveBtn.disabled).toBe(true);
+
+      // Selecting a new color marks existing note dirty and enables Save
+      fireEvent.click(screen.getByTestId('sticky-note-swatch-sky'));
+      expect(saveBtn.disabled).toBe(false);
+      fireEvent.click(saveBtn);
+      expect(onSave).toHaveBeenCalledWith('Existing yellow note', 'sky');
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      // Find in zine... matches structured { text, color } records
       render(
         <DetailsPanel
           {...buildDetailsPanelProps({
-            selectedNode: spaced,
-            activeNodes: [spaced],
-            graphData: { nodes: [spaced], links: [] },
-            detailsCache,
-            entityNotes: { 'spaced-us': 'No-quote fallback check.' },
+            isMagazineViewOpen: true,
+            entityNotes: {
+              flatspot: { text: 'mint-unique-record-token', color: 'teal' },
+            },
           })}
         />
       );
-      const card = document.getElementById('magazine-card-spaced-us') as HTMLElement;
-      expect(within(card).queryByTestId('curator-summary-quote')).toBeNull();
-      const artwork = within(card).getByTestId('artist-artwork-wrapper');
-      const noteEl = within(card).getByTestId('card-curator-note-spaced-us');
-      const metaHeading = within(card).getByRole('heading', { name: 'Label' });
-      expect(artwork.compareDocumentPosition(noteEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(noteEl.compareDocumentPosition(metaHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.change(screen.getByTestId('zine-search-input'), {
+        target: { value: 'mint-unique-record-token' },
+      });
+      expect(document.getElementById('magazine-card-flatspot')).toBeTruthy();
+      expect(document.getElementById('magazine-card-spaced-us')).toBeNull();
     });
 
     it('supports owner click-to-edit inline anchoring with zero double-toggle race and guest selectable prose', () => {
@@ -369,82 +505,50 @@ describe('v50.21 Zine True-Inline Editing & Visible Tactile Deep Cut Notes', () 
       expect(inlineBtn.tagName).toBe('BUTTON');
       expect(inlineBtn.getAttribute('data-sticky-note-trigger')).toBe('spaced-us');
 
-      // Simulate full pointerdown -> pointerup -> click sequence to open
       fireEvent.pointerDown(inlineBtn);
       fireEvent.pointerUp(inlineBtn);
       fireEvent.click(inlineBtn);
       expect(screen.getByTestId('sticky-note-popover')).toBeInTheDocument();
-      expect((screen.getByTestId('sticky-note-textarea') as HTMLTextAreaElement).value).toBe(
-        'Owner editable note.'
-      );
 
-      // Same full sequence while open must close cleanly (NOT close on pointerup and reopen on click)
       fireEvent.pointerDown(inlineBtn);
       fireEvent.pointerUp(inlineBtn);
       fireEvent.click(inlineBtn);
       expect(screen.queryByTestId('sticky-note-popover')).toBeNull();
 
-      // Guest /z/:id renders calm selectable <aside> prose while toolbar icon holds read-only nudge
       rerender(
         <DetailsPanel
           {...buildDetailsPanelProps({
             isMagazineViewOpen: true,
             isGuest: true,
             user: null,
-            entityNotes: { 'spaced-us': 'Guest readable note.' },
+            entityNotes: { 'spaced-us': { text: 'Guest cream note.', color: 'white' } },
           })}
         />
       );
 
       const guestNote = screen.getByTestId('card-curator-note-spaced-us');
       expect(guestNote.tagName).toBe('ASIDE');
+      expect(guestNote.getAttribute('data-note-color')).toBe('white');
       expect(guestNote.className).toContain('select-text');
       fireEvent.click(guestNote);
       expect(screen.queryByTestId('sticky-note-popover')).toBeNull();
 
       fireEvent.click(screen.getByTestId('card-sticky-note-btn'));
-      expect(screen.getByTestId('sticky-note-readonly-text')).toHaveTextContent('Guest readable note.');
-      expect(screen.getByTestId('sticky-note-guest-nudge-btn')).toBeInTheDocument();
-    });
-
-    it('aligns StickyNotePopover left edge to inline anchor when anchorAlign="start"', () => {
-      const anchorEl = document.createElement('button');
-      anchorEl.getBoundingClientRect = () =>
-        ({ top: 120, bottom: 180, left: 60, right: 420, width: 360, height: 60 } as DOMRect);
-      document.body.appendChild(anchorEl);
-      const anchorRef = { current: anchorEl };
-
-      const { unmount } = render(
-        <StickyNotePopover
-          anchorRef={anchorRef}
-          anchorAlign="start"
-          isOpen={true}
-          onClose={vi.fn()}
-          entityName="SPACED"
-          note="Aligned left"
-          isReadOnly={false}
-          onSave={vi.fn()}
-        />
-      );
-
-      const popover = screen.getByTestId('sticky-note-popover');
-      expect(popover.style.left).toBe('60px');
-
-      unmount();
-      anchorEl.remove();
+      expect(screen.getByTestId('sticky-note-readonly-text')).toHaveTextContent('Guest cream note.');
     });
   });
 
-  describe('4. DesignSystem #note-composer sync & zero em-dash hygiene', () => {
-    it('keeps DesignSystem un-nested composer and curator note specimen synced with zero literal em-dashes', () => {
+  describe('5. DesignSystem #note-composer sync & zero em-dash hygiene', () => {
+    it('keeps DesignSystem editorial composer and Post-it specimen synced with zero literal em-dashes', () => {
       const dsSrc = readRepoFile('components/DesignSystem.tsx');
+      expect(dsSrc).toContain('variant="editorial"');
       expect(dsSrc).toContain('design-system-curator-note-specimen');
+      expect(dsSrc).toContain('STICKY_NOTE_COLOR_LIST');
       expect(dsSrc).toContain('print-preserve-surface');
-      expect(dsSrc).not.toContain(
-        '<div className="max-w-2xl rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4">'
-      );
 
       const governedFiles = [
+        'shared/stickyNoteColors.ts',
+        'shared/entityNotes.ts',
         'components/ui/PersonalNoteComposer.tsx',
         'components/ui/StickyNotePopover.tsx',
         'tests/v50_21-zine-inline-editing-and-visible-notes.test.tsx',

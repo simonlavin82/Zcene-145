@@ -7,6 +7,11 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { View, Project } from '../types';
 import { computeLiveSceneDuplicateState } from '../shared/multiSceneUtils';
+import {
+  STICKY_NOTE_COLOR_LIST,
+  resolveStickyNoteColor,
+  type StickyNoteColorKey,
+} from '../shared/stickyNoteColors';
 import * as d3 from 'd3';
 import { ZceneLogo, InstagramIcon, ZceneAbbreviatedLogo, FaviconLogo, LegendSymbol, SortControls, Spinner, HelpIcon, MicIcon, StackIcon, LibraryIcon, VisibilityIcon, VisibilityOffIcon, LoadingSpinner, DETAIL_THINKING_STEPS, GRAPH_THINKING_STEPS, BandcampIcon, TokenIcon, ZceneTokenIcon } from './Icons';
 import { ZceneSplashLockup, SPLASH_SURFACE_STYLE } from './SplashScreen';
@@ -1252,6 +1257,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('default');
     const [demoPinSlot, setDemoPinSlot] = useState<number>(3);
     const [demoStickyNote, setDemoStickyNote] = useState<string>('Saw them open for SPACED, unreal live energy.');
+    const [demoStickyNoteColor, setDemoStickyNoteColor] = useState<StickyNoteColorKey>('yellow');
     const [demoInlinePersonalNote, setDemoInlinePersonalNote] = useState<string>('My new favorite band');
     const [demoPinRemoved, setDemoPinRemoved] = useState<boolean>(false);
 
@@ -6214,14 +6220,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 Single governed plain-text note authoring primitive shared across Zine/Scene Personal Notes (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">variant=&quot;default&quot;</code>, 600 chars), <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">CurationPersonalNoteModal</code>, and per-entity Deep Cut Sticky Notes (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">variant=&quot;compact&quot;</code>, 280 chars).
                             </p>
 
-                            {/* Specimen 1: Full Inline Composer (600 chars) */}
+                            {/* Specimen 1: Editorial Inline Composer (600 chars) */}
                             <div className="p-6 sm:p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800 space-y-6">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
-                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Full Inline Composer (Zine &amp; Scene Notes)</h3>
-                                    <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">variant=&quot;default&quot; · 0/600</span>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Editorial Inline Composer (Zine &amp; Scene Notes)</h3>
+                                    <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">variant=&quot;editorial&quot; · 0/600</span>
                                 </div>
                                 <div className="max-w-2xl">
                                     <PersonalNoteComposer
+                                        variant="editorial"
                                         value={demoInlinePersonalNote}
                                         onChange={setDemoInlinePersonalNote}
                                         maxLength={600}
@@ -6245,47 +6252,98 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            {/* Specimen 2: Visible Deep Cut Curator Note (Option 2 placement) */}
-                            <div className="p-6 sm:p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800 space-y-6 print-preserve-surface" data-testid="design-system-curator-note-specimen">
-                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
-                                    <div>
-                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visible Deep Cut Curator Note</h3>
-                                        <p className="text-xs text-zinc-400 mt-1">Renders below the italicized AI quote and above the metadata grid (preserving 3-column Zine alignment) with print:hidden so Save as PDF keeps its dedicated top-right note box.</p>
-                                    </div>
-                                    <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">print:hidden · 0/280</span>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                                    <div className="space-y-2">
-                                        <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Owner Interactive (Click to edit)</p>
-                                        <button
-                                            type="button"
-                                            className="block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 hover:bg-zinc-900/90 hover:border-zinc-700 hover:border-l-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors cursor-pointer touch-manipulation"
-                                        >
-                                            <div className="flex items-center gap-1.5 mb-1">
-                                                <span className="material-symbols-outlined !text-[14px] leading-none text-primary">sticky_note_2</span>
-                                                <span className="text-[10px] font-mono uppercase tracking-widest text-primary">Note</span>
+                            {/* Specimen 2: Visible Deep Cut Post-it Note */}
+                            {(() => {
+                                const demoPostItToken = resolveStickyNoteColor(demoStickyNoteColor);
+                                const demoPostItStyle: React.CSSProperties = {
+                                    backgroundColor: demoPostItToken.paperHex,
+                                    color: demoPostItToken.inkHex,
+                                    clipPath: 'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%)',
+                                };
+                                const demoDogEar = (
+                                    <svg
+                                        aria-hidden="true"
+                                        viewBox="0 0 14 14"
+                                        className="pointer-events-none absolute top-0 right-0 w-[14px] h-[14px]"
+                                        style={{ filter: 'drop-shadow(-1px 1px 1px rgba(0, 0, 0, 0.18))' }}
+                                    >
+                                        <polygon points="0,0 0,14 14,14" fill={demoPostItToken.foldHex} />
+                                    </svg>
+                                );
+                                return (
+                                    <div className="p-6 sm:p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800 space-y-6 print-preserve-surface" data-testid="design-system-curator-note-specimen">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
+                                            <div>
+                                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visible Deep Cut Post-it Note</h3>
+                                                <p className="text-xs text-zinc-400 mt-1">Renders above GRAVITY (directly below scene/root/library pills) as a sharp-cornered hug-width matte paper slip with a 14px 45° dog-ear fold, upright serif ink (#18181b), and print:hidden paired with a 1:1 top-right PDF Post-it.</p>
                                             </div>
-                                            <p className="text-sm leading-relaxed text-zinc-200 font-sans whitespace-pre-wrap break-words">
-                                                {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
-                                            </p>
-                                        </button>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Shared /z/:id Read-Only (Selectable prose)</p>
-                                        <aside className="block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 select-text">
-                                            <div className="flex items-center gap-1.5 mb-1">
-                                                <span className="material-symbols-outlined !text-[14px] leading-none text-primary">sticky_note_2</span>
-                                                <span className="text-[10px] font-mono uppercase tracking-widest text-primary">Note</span>
+                                            <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">print:hidden · 7 matte papers</span>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="Preview Post-it paper color">
+                                            {STICKY_NOTE_COLOR_LIST.map((swatch) => {
+                                                const isSelected = demoStickyNoteColor === swatch.key;
+                                                return (
+                                                    <button
+                                                        key={swatch.key}
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={isSelected}
+                                                        title={swatch.label}
+                                                        onClick={() => setDemoStickyNoteColor(swatch.key)}
+                                                        style={{ backgroundColor: swatch.paperHex }}
+                                                        className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center relative cursor-pointer transition-transform hover:scale-110 active:scale-95 before:absolute before:inset-[-4px] before:content-[''] ${
+                                                            isSelected
+                                                                ? 'ring-2 ring-white ring-offset-2 ring-offset-zinc-950 scale-105'
+                                                                : 'opacity-90 hover:opacity-100'
+                                                        }`}
+                                                    >
+                                                        {isSelected && (
+                                                            <span
+                                                                className="material-symbols-outlined !text-[13px] font-bold leading-none"
+                                                                style={{ color: swatch.inkHex }}
+                                                            >
+                                                                check
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                );
+                                            })}
+                                            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 ml-1">
+                                                {demoPostItToken.label} ({demoPostItToken.paperHex})
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                                            <div className="space-y-2">
+                                                <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Owner Interactive (Click to edit)</p>
+                                                <button
+                                                    type="button"
+                                                    style={demoPostItStyle}
+                                                    className="relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[filter] cursor-pointer touch-manipulation"
+                                                >
+                                                    {demoDogEar}
+                                                    <p className="font-serif not-italic font-normal text-sm leading-snug whitespace-pre-wrap break-words">
+                                                        {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
+                                                    </p>
+                                                </button>
                                             </div>
-                                            <p className="text-sm leading-relaxed text-zinc-200 font-sans whitespace-pre-wrap break-words">
-                                                {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
-                                            </p>
-                                        </aside>
+                                            <div className="space-y-2">
+                                                <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Shared /z/:id Read-Only (Selectable prose)</p>
+                                                <aside
+                                                    style={demoPostItStyle}
+                                                    className="relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] select-text"
+                                                >
+                                                    {demoDogEar}
+                                                    <p className="font-serif not-italic font-normal text-sm leading-snug whitespace-pre-wrap break-words">
+                                                        {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
+                                                    </p>
+                                                </aside>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
+                                );
+                            })()}
 
-                            {/* Specimen 2: Compact Deep Cut Sticky Note Popover (280 chars) */}
+                            {/* Specimen 3: Compact Deep Cut Sticky Note Popover (280 chars) */}
                             <div className="p-6 sm:p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800 space-y-6">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
                                     <div>
@@ -6316,8 +6374,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             onClose={() => {}}
                                             entityName="SPACED"
                                             note={demoStickyNote}
+                                            noteColor={demoStickyNoteColor}
                                             isReadOnly={false}
-                                            onSave={(next) => setDemoStickyNote(next || '')}
+                                            onSave={(next, color) => {
+                                                setDemoStickyNote(next || '');
+                                                if (color) {
+                                                    setDemoStickyNoteColor(color);
+                                                } else if (next) {
+                                                    setDemoStickyNoteColor('yellow');
+                                                }
+                                            }}
                                             inlinePreview={true}
                                             popoverTestId="design-system-sticky-note-owner"
                                         />
@@ -6339,7 +6405,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-zinc-800/80 text-xs text-zinc-400 leading-relaxed">
                                     <p><strong className="text-zinc-200">Slim Headers:</strong> Owner mode shows <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">NOTE</code> + <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">0/280</code> (no header <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">×</code> clashing with inline clear). Read-Only mode shows <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">NOTE</code> + single <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">×</code>.</p>
                                     <p><strong className="text-zinc-200">Dictation &amp; Portal Safety:</strong> Detached-target guard and <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">stopPropagation</code> protect clear/mic taps. <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Save</code> runs <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">flushAndStop()</code>; <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Cancel</code>, <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Remove</code>, <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Escape</code>, outside tap, and unmount run <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">stopDiscard()</code>.</p>
-                                    <p><strong className="text-zinc-200">Insets &amp; Destructive Hierarchy:</strong> Textarea uses <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">block</code> + <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">pb-12</code> with <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">right-2.5 bottom-2.5</code> matching Q&amp;A dictation parity. Footer keeps strictly <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Cancel</code> and <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Save</code> on the right and a quiet far-left borderless <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Trash2</code> (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">text-zinc-500 hover:text-red-400</code>) that yields cleanly to <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Listening...</code> while recording. In PDF export, populated notes print as a top-right rounded sticky-note box (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">#fefce8</code>, <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">1px solid #ca8a04</code>, <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">max-width: 72mm</code>) beside the Artist or Label title.</p>
+                                    <p><strong className="text-zinc-200">Insets &amp; Destructive Hierarchy:</strong> Textarea uses <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">block</code> + <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">pb-12</code> with <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">right-2.5 bottom-2.5</code> matching Q&amp;A dictation parity. Footer keeps strictly <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Cancel</code> and <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Save</code> on the right and a quiet far-left borderless <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Trash2</code> (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">text-zinc-500 hover:text-red-400</code>) that yields cleanly to <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Listening...</code> while recording. In PDF export, populated notes print as a matching sharp dog-ear matte Post-it (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">max-width: 72mm</code>, upright serif dark ink) beside the Artist or Label title with zero NOTE kicker or rounded borders.</p>
                                 </div>
                             </div>
                         </div>

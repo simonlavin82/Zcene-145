@@ -2757,20 +2757,13 @@ describe('DetailsPanel', () => {
             const input = screen.getByTestId('zine-heading-input-overarching') as HTMLInputElement;
             expect(input.value).toBe('Dashboard Confessional + Rocking Horse Winner + American Football');
 
-            // Change to custom editorial headline
+            // Change to custom editorial headline and commit via Enter (true inline, no Cancel/Save bar)
             fireEvent.change(input, {
                 target: { value: '90s Emo Crossover: From Midwest Math Rock to Bedroom Acoustics' },
             });
-            const headingSaveBtn = screen.getByTestId('zine-heading-save-btn-overarching');
-            expect(headingSaveBtn).toHaveTextContent('Save');
-            expect(headingSaveBtn).toHaveAttribute('aria-label', 'Save overarching headline');
-            expect(headingSaveBtn.className).toContain('h-8');
-            expect(headingSaveBtn.className).toContain('rounded-xl');
-            expect(screen.getByTestId('zine-heading-cancel-btn-overarching')).toHaveAttribute(
-                'aria-label',
-                'Cancel editing overarching headline'
-            );
-            fireEvent.click(headingSaveBtn);
+            expect(screen.queryByTestId('zine-heading-save-btn-overarching')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('zine-heading-cancel-btn-overarching')).not.toBeInTheDocument();
+            fireEvent.keyDown(input, { key: 'Enter' });
 
             expect(onUpdateZineTitle).toHaveBeenCalledWith(
                 'overarching',
@@ -2871,10 +2864,10 @@ describe('DetailsPanel', () => {
             fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
             fireEvent.click(screen.getByTestId('zine-heading-edit-btn-overarching'));
             expect(screen.getByTestId('zine-heading-input-overarching')).toHaveAttribute('maxLength', '120');
-            fireEvent.click(screen.getByTestId('zine-heading-cancel-btn-overarching'));
+            fireEvent.keyDown(screen.getByTestId('zine-heading-input-overarching'), { key: 'Escape' });
             fireEvent.click(screen.getByTestId('zine-heading-edit-btn-scene-1'));
             expect(screen.getByTestId('zine-heading-input-scene-1')).toHaveAttribute('maxLength', '40');
-            fireEvent.click(screen.getByTestId('zine-heading-cancel-btn-scene-1'));
+            fireEvent.keyDown(screen.getByTestId('zine-heading-input-scene-1'), { key: 'Escape' });
 
             // 3. Legacy single-scene doc with NO curatedSceneName and NO customName: hides SCENE 1 pill & H2 in Reading Mode, shows + Add Scene Name in Edit Mode
             rerender(
@@ -3665,7 +3658,7 @@ describe('DetailsPanel', () => {
                 expect(screen.queryByLabelText('Clear caption')).not.toBeInTheDocument();
             });
 
-            it('renders clear (×) button on Headline input and resets draft title on tap', () => {
+            it('keeps true-inline Headline free of cramped Clear (×) button and reverts on Escape', () => {
                 render(<DetailsPanel {...baseProps()} />);
 
                 // Enter edit mode
@@ -3675,15 +3668,14 @@ describe('DetailsPanel', () => {
                 const editTitleBtn = screen.getByTestId('zine-heading-edit-btn-overarching');
                 fireEvent.click(editTitleBtn);
 
-                const headlineInput = screen.getByTestId('zine-heading-input-overarching') as HTMLInputElement;
-                expect(headlineInput.value).not.toBe('');
-
-                const clearHeadlineBtn = screen.getByLabelText('Clear headline');
-                expect(clearHeadlineBtn).toBeInTheDocument();
-
-                fireEvent.click(clearHeadlineBtn);
-                expect(headlineInput.value).toBe('');
+                const headlineInput = screen.getByTestId('zine-heading-input-overarching') as HTMLTextAreaElement;
+                const initialTitle = headlineInput.value;
+                expect(initialTitle).not.toBe('');
                 expect(screen.queryByLabelText('Clear headline')).not.toBeInTheDocument();
+
+                fireEvent.change(headlineInput, { target: { value: 'Temporary Draft' } });
+                fireEvent.keyDown(headlineInput, { key: 'Escape' });
+                expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent(initialTitle);
             });
 
             it('provides one-tap Paste on empty Photo Slot URL input, swaps cleanly with Clear (×), and handles empty or blocked clipboard', async () => {
@@ -4229,8 +4221,9 @@ describe('DetailsPanel', () => {
                     expect(form.textContent).not.toMatch(/Dedication/i);
 
                     const textarea = screen.getByTestId('zine-intro-input-scene-1') as HTMLTextAreaElement;
-                    expect(textarea.rows).toBe(4);
-                    expect(textarea.className).toContain('min-h-[112px]');
+                    expect(textarea.rows).toBe(1);
+                    expect(textarea.className).toContain('border-b-[3px]');
+                    expect(textarea.className).toContain('border-primary');
                     expect(textarea.placeholder).toBe('A memory, a gig, or a quick intro for your Zine...');
 
                     // Start dictation, produce both final and interim text, then click Clear (×)

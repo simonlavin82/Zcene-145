@@ -338,7 +338,7 @@ export interface Project {
   activeNodes: string[];
   pinnedNodes?: string[];
   gravityRootOverrides?: Record<string, string>;
-  entityNotes?: Record<string, string>;
+  entityNotes?: Record<string, string | { text: string; color?: 'yellow' | 'pink' | 'orange' | 'teal' | 'sky' | 'purple' | 'white' }>;
   chatHistories?: string | null;   // JSON Map; nullified on Stage 2 compaction
   discoveryFilters?: string; // JSON
   lastViewedStackCount?: number;

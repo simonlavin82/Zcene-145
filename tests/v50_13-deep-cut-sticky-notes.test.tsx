@@ -850,7 +850,9 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       expect(artistPrint.className).toContain('print:block');
       expect(artistPrint.className).toContain('zine-print-keep');
       expect(artistPrint.className).toContain('zine-print-sticky-note');
-      expect(artistPrint.querySelector('.zine-print-sticky-note-label')).not.toBeNull();
+      expect(artistPrint.getAttribute('data-note-color')).toBe('yellow');
+      expect(artistPrint.querySelector('.zine-print-sticky-note-fold')).not.toBeNull();
+      expect(artistPrint.querySelector('.zine-print-sticky-note-label')).toBeNull();
       expect(artistPrint.querySelector('.zine-print-sticky-note-body')?.textContent).toBe('Unreal Buffalo hardcore opener.');
       const artistHeader = artistPrint.closest('[data-testid="zine-expanded-header"]') as HTMLElement | null;
       expect(artistHeader).not.toBeNull();
@@ -858,7 +860,9 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
 
       const labelPrint = screen.getByTestId('card-sticky-note-print-flatspot');
       expect(labelPrint.className).toContain('zine-print-sticky-note');
-      expect(labelPrint.querySelector('.zine-print-sticky-note-label')).not.toBeNull();
+      expect(labelPrint.getAttribute('data-note-color')).toBe('yellow');
+      expect(labelPrint.querySelector('.zine-print-sticky-note-fold')).not.toBeNull();
+      expect(labelPrint.querySelector('.zine-print-sticky-note-label')).toBeNull();
       expect(labelPrint.querySelector('.zine-print-sticky-note-body')?.textContent).toBe('Relentless modern hardcore label.');
       const labelHeader = labelPrint.closest('[data-testid="zine-expanded-header"]') as HTMLElement | null;
       expect(labelHeader).not.toBeNull();
@@ -875,12 +879,12 @@ describe('v50.13 Deep Cut Sticky Notes', () => {
       expect(cssSrc).toContain('.zine-print-root .zine-print-card-header-with-note');
       expect(cssSrc).toContain('display: flex !important;');
       expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note');
-      expect(cssSrc).toContain('background-color: #fefce8 !important;');
-      expect(cssSrc).toContain('border: 1px solid #ca8a04 !important;');
-      expect(cssSrc).toContain('border-radius: 6pt !important;');
+      expect(cssSrc).toContain('background-color: var(--postit-bg, #EFE3A1) !important;');
+      expect(cssSrc).toContain('border-radius: 0 !important;');
       expect(cssSrc).toContain('print-color-adjust: exact !important;');
-      expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note-label');
+      expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note-fold');
       expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-note-body');
+      expect(cssSrc).not.toContain('.zine-print-sticky-note-label');
       expect(cssSrc).not.toContain('border-left-color: #ca8a04 !important;');
     });
 

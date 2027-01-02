@@ -24,8 +24,9 @@ export interface PersonalNoteComposerProps {
   placeholder?: string;
   autoFocus?: boolean;
   disabled?: boolean;
-  variant?: 'default' | 'compact';
+  variant?: 'default' | 'compact' | 'editorial';
   textareaSizeClass?: string;
+  middleSlot?: React.ReactNode;
   onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
   textareaTestId?: string;
   counterTestId?: string;
@@ -61,6 +62,7 @@ export const PersonalNoteComposer = React.forwardRef<
       disabled = false,
       variant = 'default',
       textareaSizeClass = 'text-base sm:text-sm',
+      middleSlot,
       onKeyDown,
       textareaTestId,
       counterTestId,
@@ -74,6 +76,7 @@ export const PersonalNoteComposer = React.forwardRef<
     ref
   ) => {
     const isCompact = variant === 'compact';
+    const isEditorial = variant === 'editorial';
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const valueRef = useRef(value);
     valueRef.current = value;
@@ -116,11 +119,11 @@ export const PersonalNoteComposer = React.forwardRef<
       const el = textareaRef.current;
       if (!el) return;
       el.style.height = 'auto';
-      const minH = isCompact ? 96 : 112;
-      const maxH = isCompact ? 184 : 280;
+      const minH = isEditorial ? 42 : isCompact ? 96 : 112;
+      const maxH = isEditorial ? 260 : isCompact ? 184 : 280;
       const nextHeight = Math.min(maxH, Math.max(minH, el.scrollHeight));
       el.style.height = `${nextHeight}px`;
-    }, [displayedValue, isCompact]);
+    }, [displayedValue, isCompact, isEditorial]);
 
     useImperativeHandle(
       ref,
@@ -147,10 +150,14 @@ export const PersonalNoteComposer = React.forwardRef<
       onChangeRef.current('');
     };
 
-    const showFooterRow = Boolean(footerRight) || Boolean(onRemove && !disabled) || noteDictation.isListening;
+    const showFooterRow =
+      Boolean(footerRight) ||
+      Boolean(onRemove && !disabled) ||
+      noteDictation.isListening ||
+      (isEditorial && !disabled && (noteDictation.isSupported || Boolean(displayedValue)));
 
     return (
-      <div className={`${isCompact ? 'space-y-2.5' : 'space-y-3'}${className ? ` ${className}` : ''}`}>
+      <div className={`${isCompact || isEditorial ? 'space-y-2.5' : 'space-y-3'}${className ? ` ${className}` : ''}`}>
         {showHeader && (
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
@@ -169,7 +176,7 @@ export const PersonalNoteComposer = React.forwardRef<
             ref={textareaRef}
             autoFocus={autoFocus}
             disabled={disabled}
-            rows={isCompact ? 3 : 4}
+            rows={isEditorial ? 1 : isCompact ? 3 : 4}
             maxLength={maxLength}
             data-testid={textareaTestId}
             placeholder={placeholder}
@@ -183,13 +190,17 @@ export const PersonalNoteComposer = React.forwardRef<
               valueRef.current = next;
               onChangeRef.current(next);
             }}
-            className={`block w-full rounded-xl ${SurfaceBorderTokens.recessedInput} text-white ${textareaSizeClass} leading-relaxed placeholder:text-zinc-500 transition-colors disabled:opacity-50 ${
-              isCompact
-                ? 'min-h-[96px] pt-2.5 pb-12 pl-3 pr-10 resize-none'
-                : 'min-h-[112px] pt-3 pb-12 pl-3.5 pr-11 resize-y'
-            }`}
+            className={
+              isEditorial
+                ? `block w-full bg-transparent focus:bg-zinc-950/50 border-0 border-b-[3px] border-primary rounded-t-lg rounded-b-none px-2 -mx-2 pt-1 pb-2.5 text-white ${textareaSizeClass} leading-relaxed placeholder:text-zinc-500 transition-colors focus:outline-none resize-none overflow-hidden disabled:opacity-50`
+                : `block w-full rounded-xl ${SurfaceBorderTokens.recessedInput} text-white ${textareaSizeClass} leading-relaxed placeholder:text-zinc-500 transition-colors disabled:opacity-50 ${
+                    isCompact
+                      ? 'min-h-[96px] pt-2.5 pb-12 pl-3 pr-10 resize-none'
+                      : 'min-h-[112px] pt-3 pb-12 pl-3.5 pr-11 resize-y'
+                  }`
+            }
           />
-          {displayedValue && !disabled && (
+          {!isEditorial && displayedValue && !disabled && (
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
@@ -204,7 +215,7 @@ export const PersonalNoteComposer = React.forwardRef<
               <span className="material-symbols-outlined !text-[18px]">close</span>
             </button>
           )}
-          {noteDictation.isSupported && !disabled && (
+          {!isEditorial && noteDictation.isSupported && !disabled && (
             <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1">
               <button
                 type="button"
@@ -234,11 +245,12 @@ export const PersonalNoteComposer = React.forwardRef<
             </div>
           )}
         </div>
+        {middleSlot}
         {showFooterRow && (
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
-            <div className="min-h-[32px] flex items-center">
+            <div className="min-h-[32px] flex items-center gap-1">
               {noteDictation.isListening ? (
-                <span className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5">
+                <span className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5 mr-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                   Listening...
                 </span>
@@ -258,6 +270,48 @@ export const PersonalNoteComposer = React.forwardRef<
                   <Trash2 className="w-[16px] h-[16px]" strokeWidth={1.9} />
                 </button>
               ) : null}
+              {isEditorial && noteDictation.isSupported && !disabled && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    noteDictation.toggle();
+                  }}
+                  className={`w-8 h-8 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
+                    noteDictation.isListening
+                      ? 'bg-red-500/15 border border-red-500/50 text-red-400 hover:bg-red-500/25'
+                      : 'text-zinc-400 hover:text-white hover:bg-zinc-800/80'
+                  }`}
+                  title={noteDictation.isListening ? 'Stop voice input' : 'Voice input'}
+                  aria-label={noteDictation.isListening ? 'Stop dictation' : 'Start dictation'}
+                >
+                  {noteDictation.isListening ? (
+                    <span
+                      className="material-symbols-outlined !text-[18px]"
+                      style={{ fontVariationSettings: "'FILL' 1" }}
+                    >
+                      stop
+                    </span>
+                  ) : (
+                    <span className="material-symbols-outlined !text-[20px]">mic</span>
+                  )}
+                </button>
+              )}
+              {isEditorial && displayedValue && !disabled && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleClear();
+                  }}
+                  className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-colors cursor-pointer"
+                  title={clearAriaLabel}
+                  aria-label={clearAriaLabel}
+                >
+                  <span className="material-symbols-outlined !text-[18px]">close</span>
+                </button>
+              )}
             </div>
             {footerRight && <div className="flex items-center gap-2 ml-auto">{footerRight}</div>}
           </div>

@@ -8,6 +8,8 @@ import { searchStaticArtistCatalog } from '../services/staticArtistCatalog';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { GraphData, Node, ParsedArtist, View, NodeDetails, Link, ChatMessage, StackItem, DiscoveryFilters, UserTaste, CanvasNodeRef, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ERA_MIN_BOUND, ERA_MAX_BOUND, CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT } from '../types';
+import type { EntityNotesMap } from '../shared/entityNotes';
+import type { StickyNoteColorKey } from '../shared/stickyNoteColors';
 import { User, db } from '../services/firebase';
 import { collection, getDocs, limit, query } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
@@ -182,8 +184,8 @@ interface GraphPageProps {
   curationCompleteFocusSignal?: { sceneId: string; timestamp: number };
   gravityRootOverrides?: Record<string, string>;
   onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
-  entityNotes?: Record<string, string>;
-  onSaveEntityNote?: (nodeId: string, text: string | null) => void;
+  entityNotes?: EntityNotesMap;
+  onSaveEntityNote?: (nodeId: string, text: string | null, color?: StickyNoteColorKey) => void;
   onSwapArtistArtwork?: (
     nodeId: string,
     canonicalId: string,

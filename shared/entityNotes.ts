@@ -1,7 +1,26 @@
 import { INPUT_LIMITS } from './inputLimits';
 import { stripSceneNamespace } from './multiSceneUtils';
+import {
+  DEFAULT_STICKY_NOTE_COLOR,
+  normalizeStickyNoteColor,
+  type StickyNoteColorKey,
+} from './stickyNoteColors';
 
 export const MAX_ENTITY_NOTES_PER_PROJECT = 200;
+
+export interface EntityNoteRecord {
+  text: string;
+  color?: StickyNoteColorKey;
+}
+
+export type EntityNoteValue = string | EntityNoteRecord;
+
+export type EntityNotesMap = Record<string, EntityNoteValue>;
+
+export interface ResolvedEntityNote {
+  text: string;
+  color: StickyNoteColorKey;
+}
 
 /**
  * Normalizes a raw node or entity identifier into a canonical un-namespaced
@@ -33,35 +52,76 @@ export function normalizeEntityNoteText(raw: unknown): string | undefined {
 }
 
 /**
- * Normalizes and deterministically key-sorts an `entityNotes` map
- * (`canonicalEntityId -> plain-text sticky note`), dropping invalid/empty entries
- * and capping at MAX_ENTITY_NOTES_PER_PROJECT.
+ * Resolves either a legacy plain-string note or a structured `{ text, color? }` note record
+ * into canonical `{ text, color }`. Returns undefined when empty or invalid.
  */
-export function normalizeEntityNotes(raw: unknown): Record<string, string> {
+export function resolveEntityNote(raw: unknown): ResolvedEntityNote | undefined {
+  if (typeof raw === 'string') {
+    const text = normalizeEntityNoteText(raw);
+    return text ? { text, color: DEFAULT_STICKY_NOTE_COLOR } : undefined;
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const text = normalizeEntityNoteText((raw as { text?: unknown }).text);
+    if (!text) return undefined;
+    const color = normalizeStickyNoteColor((raw as { color?: unknown }).color);
+    return { text, color };
+  }
+  return undefined;
+}
+
+/**
+ * Serializes a note using Option A backward-compatible format:
+ * - Default `yellow` persists as a plain string.
+ * - Non-default colors persist as `{ text, color }`.
+ */
+export function serializeEntityNote(
+  rawText: unknown,
+  rawColor?: unknown
+): EntityNoteValue | undefined {
+  const text = normalizeEntityNoteText(rawText);
+  if (!text) return undefined;
+  const color = normalizeStickyNoteColor(rawColor);
+  if (color === DEFAULT_STICKY_NOTE_COLOR) {
+    return text;
+  }
+  return { text, color };
+}
+
+/**
+ * Normalizes and deterministically key-sorts an `entityNotes` map
+ * (`canonicalEntityId -> plain-text string | { text, color }`), dropping invalid/empty
+ * entries and capping at MAX_ENTITY_NOTES_PER_PROJECT.
+ */
+export function normalizeEntityNotes(raw: unknown): EntityNotesMap {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const deduped = new Map<string, string>();
+  const deduped = new Map<string, EntityNoteValue>();
   for (const [rawKey, rawVal] of Object.entries(raw as Record<string, unknown>)) {
     const key = normalizeEntityNoteKey(rawKey);
-    const val = normalizeEntityNoteText(rawVal);
-    if (!key || !val) continue;
-    deduped.set(key, val);
+    const resolved = resolveEntityNote(rawVal);
+    if (!key || !resolved) continue;
+    const serialized = serializeEntityNote(resolved.text, resolved.color);
+    if (serialized !== undefined) {
+      deduped.set(key, serialized);
+    }
   }
   const sortedEntries = Array.from(deduped.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
     .slice(0, MAX_ENTITY_NOTES_PER_PROJECT);
-  const result: Record<string, string> = {};
+  const result: EntityNotesMap = {};
   for (const [k, v] of sortedEntries) {
     result[k] = v;
   }
   return result;
 }
 
+export const sanitizeEntityNotes = normalizeEntityNotes;
+
 /**
- * Compares two `entityNotes` maps for canonical equality.
+ * Compares two `entityNotes` maps for canonical equality across both text and color.
  */
 export function areEntityNotesEqual(
-  a?: Record<string, string> | null,
-  b?: Record<string, string> | null
+  a?: EntityNotesMap | null,
+  b?: EntityNotesMap | null
 ): boolean {
   const normA = normalizeEntityNotes(a);
   const normB = normalizeEntityNotes(b);
@@ -70,19 +130,23 @@ export function areEntityNotesEqual(
   if (keysA.length !== keysB.length) return false;
   for (let i = 0; i < keysA.length; i++) {
     const key = keysA[i];
-    if (key !== keysB[i] || normA[key] !== normB[key]) return false;
+    if (key !== keysB[i]) return false;
+    const resA = resolveEntityNote(normA[key]);
+    const resB = resolveEntityNote(normB[key]);
+    if (!resA || !resB) return false;
+    if (resA.text !== resB.text || resA.color !== resB.color) return false;
   }
   return true;
 }
 
 /**
  * Prunes sticky notes whose entities no longer exist in any surviving scene node.
- * Preserves notes for artists or labels that survive in another scene.
+ * Preserves notes (including color) for artists or labels that survive in another scene.
  */
 export function pruneEntityNotes(
-  notes: Record<string, string> | null | undefined,
+  notes: EntityNotesMap | null | undefined,
   survivingNodes: ReadonlyArray<{ id?: string; canonicalId?: string; type?: string }> | null | undefined
-): Record<string, string> {
+): EntityNotesMap {
   const normalized = normalizeEntityNotes(notes);
   if (!survivingNodes || survivingNodes.length === 0) return {};
   const keys = Object.keys(normalized);
@@ -98,7 +162,7 @@ export function pruneEntityNotes(
     if (idKey) survivingKeys.add(idKey);
   }
 
-  const result: Record<string, string> = {};
+  const result: EntityNotesMap = {};
   for (const key of keys) {
     if (survivingKeys.has(key)) {
       result[key] = normalized[key];

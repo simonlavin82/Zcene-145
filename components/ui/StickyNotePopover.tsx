@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { INPUT_LIMITS } from '../../shared/inputLimits';
 import { normalizeEntityNoteText } from '../../shared/entityNotes';
+import {
+  DEFAULT_STICKY_NOTE_COLOR,
+  STICKY_NOTE_COLOR_LIST,
+  normalizeStickyNoteColor,
+  type StickyNoteColorKey,
+} from '../../shared/stickyNoteColors';
 import { PersonalNoteComposer, type PersonalNoteComposerHandle } from './PersonalNoteComposer';
 import { Button } from './Primitives';
 
@@ -17,9 +23,10 @@ export interface StickyNotePopoverProps {
   onClose: () => void;
   entityName: string;
   note: string;
+  noteColor?: StickyNoteColorKey;
   isReadOnly: boolean;
   isSignedIn?: boolean;
-  onSave?: (nextText: string | null) => void;
+  onSave?: (nextText: string | null, nextColor?: StickyNoteColorKey) => void;
   onRequestSaveClone?: () => void;
   inlinePreview?: boolean;
   popoverTestId?: string;
@@ -39,6 +46,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
   onClose,
   entityName,
   note,
+  noteColor = DEFAULT_STICKY_NOTE_COLOR,
   isReadOnly,
   isSignedIn = false,
   onSave,
@@ -50,8 +58,10 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
   const composerRef = useRef<PersonalNoteComposerHandle | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const normalizedSaved = normalizeEntityNoteText(note) || '';
+  const savedColor = normalizeStickyNoteColor(noteColor);
   const [draft, setDraft] = useState<string>(note || '');
   const [displayedDraft, setDisplayedDraft] = useState<string>(note || '');
+  const [draftColor, setDraftColor] = useState<StickyNoteColorKey>(savedColor);
   const [isListening, setIsListening] = useState<boolean>(false);
   const wasOpenRef = useRef(false);
 
@@ -59,18 +69,21 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
     if (isOpen && !wasOpenRef.current) {
       setDraft(note || '');
       setDisplayedDraft(note || '');
+      setDraftColor(savedColor);
       setIsListening(false);
     } else if (!isOpen) {
       setDraft(note || '');
       setDisplayedDraft(note || '');
+      setDraftColor(savedColor);
       setIsListening(false);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, note]);
+  }, [isOpen, note, savedColor]);
 
   const normalizedDisplayed = normalizeEntityNoteText(displayedDraft) || '';
   const hasExistingNote = normalizedSaved.length > 0;
-  const isDirty = !isReadOnly && normalizedDisplayed !== normalizedSaved;
+  const isColorDirty = hasExistingNote && draftColor !== savedColor;
+  const isDirty = !isReadOnly && (normalizedDisplayed !== normalizedSaved || isColorDirty);
   // UX refinement 1: clearing an existing note to empty/whitespace keeps Save enabled to remove it cleanly.
   const canSave = isDirty && (hasExistingNote || normalizedDisplayed.length > 0);
 
@@ -287,12 +300,20 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
   const handleSubmit = () => {
     const finalText = composerRef.current?.flushAndStop() ?? displayedDraft;
     const normalizedFinal = normalizeEntityNoteText(finalText) || '';
+    const finalColorDirty = hasExistingNote && draftColor !== savedColor;
     const canSubmitFinal =
-      normalizedFinal !== normalizedSaved && (hasExistingNote || normalizedFinal.length > 0);
+      (normalizedFinal !== normalizedSaved || finalColorDirty) &&
+      (hasExistingNote || normalizedFinal.length > 0);
     if (!canSubmitFinal) return;
     setDraft(normalizedFinal);
     setDisplayedDraft(normalizedFinal);
-    onSave?.(normalizedFinal.length > 0 ? normalizedFinal : null);
+    if (normalizedFinal.length === 0) {
+      onSave?.(null);
+    } else if (draftColor === DEFAULT_STICKY_NOTE_COLOR) {
+      onSave?.(normalizedFinal);
+    } else {
+      onSave?.(normalizedFinal, draftColor);
+    }
     onCloseRef.current();
   };
 
@@ -398,6 +419,49 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
           onRemove={hasExistingNote ? handleRemove : undefined}
           removeAriaLabel="Remove note"
           removeTestId="sticky-note-remove-btn"
+          middleSlot={
+            <div
+              data-testid="sticky-note-color-picker"
+              role="radiogroup"
+              aria-label="Note paper color"
+              className="flex items-center gap-2 py-0.5"
+            >
+              {STICKY_NOTE_COLOR_LIST.map((swatch) => {
+                const isSelected = draftColor === swatch.key;
+                return (
+                  <button
+                    key={swatch.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    data-testid={`sticky-note-swatch-${swatch.key}`}
+                    aria-label={`Set note color to ${swatch.label}`}
+                    title={swatch.label}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDraftColor(swatch.key);
+                    }}
+                    style={{ backgroundColor: swatch.paperHex }}
+                    className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center relative cursor-pointer transition-transform hover:scale-110 active:scale-95 before:absolute before:inset-[-4px] before:content-[''] ${
+                      isSelected
+                        ? 'ring-2 ring-white ring-offset-1 ring-offset-zinc-950 scale-105'
+                        : 'opacity-90 hover:opacity-100'
+                    }`}
+                  >
+                    {isSelected && (
+                      <span
+                        className="material-symbols-outlined !text-[12px] font-bold leading-none"
+                        style={{ color: swatch.inkHex }}
+                      >
+                        check
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          }
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
               e.preventDefault();

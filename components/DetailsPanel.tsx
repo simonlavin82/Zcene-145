@@ -35,7 +35,8 @@ import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
 import { Pill, Input, InputSizes, LayoutSizes, TypographyTokens, SurfaceBorderTokens, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, StickyNotePopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
-import { normalizeEntityNoteKey, normalizeEntityNoteText } from '../shared/entityNotes';
+import { normalizeEntityNoteKey, resolveEntityNote, type EntityNoteValue, type EntityNotesMap } from '../shared/entityNotes';
+import { DEFAULT_STICKY_NOTE_COLOR, resolveStickyNoteColor, type StickyNoteColorKey } from '../shared/stickyNoteColors';
 import { resolveMarkerInkToken } from '../shared/markerInkTokens';
 import {
     evaluateOriginMarkerMatch,
@@ -771,12 +772,12 @@ interface NodeDetailsCardProps {
         canonicalId: string,
         selection: { imageUrl: string; heroItunesCollectionId: number } | null
     ) => void;
-    entityNote?: string;
+    entityNote?: EntityNoteValue;
     isStickyNoteOpen?: boolean;
     stickyNoteAnchor?: 'icon' | 'inline';
     onToggleStickyNote?: (anchor?: 'icon' | 'inline') => void;
     onCloseStickyNote?: () => void;
-    onSaveEntityNote?: (text: string | null) => void;
+    onSaveEntityNote?: (text: string | null, color?: StickyNoteColorKey) => void;
     pendingZineSectionAnchor?: { sceneKey: string; timestamp: number } | null;
     onClearPendingZineSectionAnchor?: () => void;
 }
@@ -940,7 +941,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const [inkPopoverState, setInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
     const stickyNoteBtnRef = useRef<HTMLButtonElement | null>(null);
     const inlineNoteTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const cleanEntityNote = normalizeEntityNoteText(entityNote) || '';
+    const resolvedEntityNote = resolveEntityNote(entityNote);
+    const cleanEntityNote = resolvedEntityNote?.text || '';
+    const entityNoteColorKey: StickyNoteColorKey = resolvedEntityNote?.color ?? DEFAULT_STICKY_NOTE_COLOR;
+    const entityNoteToken = resolveStickyNoteColor(entityNoteColorKey);
     const hasEntityNote = cleanEntityNote.length > 0;
     const nodeCanonicalKey = stripSceneNamespace(node.canonicalId || node.id);
     const useInlineStickyNoteAnchor = stickyNoteAnchor === 'inline' && !isGuest && hasEntityNote;
@@ -1978,9 +1982,14 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         onClose={() => onCloseStickyNote?.()}
                         entityName={getArtistDisplayName(details, node)}
                         note={cleanEntityNote}
+                        noteColor={entityNoteColorKey}
                         isReadOnly={isGuest}
                         isSignedIn={Boolean(user)}
-                        onSave={(nextText) => onSaveEntityNote?.(nextText)}
+                        onSave={(nextText, nextColor) =>
+                            nextColor && nextColor !== DEFAULT_STICKY_NOTE_COLOR
+                                ? onSaveEntityNote?.(nextText, nextColor)
+                                : onSaveEntityNote?.(nextText)
+                        }
                         onRequestSaveClone={onAuthRequest}
                     />
                 </>
@@ -2507,9 +2516,22 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         {showStickyNotePrintBox && (
                                             <aside
                                                 data-testid={`card-sticky-note-print-${nodeCanonicalKey}`}
-                                                className="hidden print:block zine-print-keep zine-print-sticky-note"
+                                                data-note-color={entityNoteColorKey}
+                                                style={{
+                                                    ['--postit-bg' as any]: entityNoteToken.paperHex,
+                                                    ['--postit-ink' as any]: entityNoteToken.inkHex,
+                                                    ['--postit-border' as any]: entityNoteToken.printBorderHex,
+                                                    clipPath: 'polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%)',
+                                                }}
+                                                className="hidden print:block relative zine-print-keep zine-print-sticky-note"
                                             >
-                                                <p className="zine-print-sticky-note-label">Note</p>
+                                                <svg
+                                                    aria-hidden="true"
+                                                    viewBox="0 0 12 12"
+                                                    className="zine-print-sticky-note-fold"
+                                                >
+                                                    <polygon points="0,0 0,12 12,12" fill={entityNoteToken.foldHex} />
+                                                </svg>
                                                 <p className="zine-print-sticky-note-body">{cleanEntityNote}</p>
                                             </aside>
                                         )}
@@ -2871,8 +2893,66 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             );
                         })() : null;
 
+                        const curatorNoteBlock = (isArtistNode || isLabelNode) && hasEntityNote ? (() => {
+                            const postItStyle: React.CSSProperties = {
+                                backgroundColor: entityNoteToken.paperHex,
+                                color: entityNoteToken.inkHex,
+                                clipPath: 'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%)',
+                            };
+                            const noteInner = (
+                                <>
+                                    <svg
+                                        aria-hidden="true"
+                                        viewBox="0 0 14 14"
+                                        className="pointer-events-none absolute top-0 right-0 w-[14px] h-[14px]"
+                                        style={{ filter: 'drop-shadow(-1px 1px 1px rgba(0, 0, 0, 0.18))' }}
+                                    >
+                                        <polygon points="0,0 0,14 14,14" fill={entityNoteToken.foldHex} />
+                                    </svg>
+                                    <p className="font-serif not-italic font-normal text-sm leading-snug whitespace-pre-wrap break-words">
+                                        {cleanEntityNote}
+                                    </p>
+                                </>
+                            );
+                            if (isGuest) {
+                                return (
+                                    <aside
+                                        data-testid={`card-curator-note-${nodeCanonicalKey}`}
+                                        data-note-color={entityNoteColorKey}
+                                        aria-label={`Note for ${getArtistDisplayName(details, node)}`}
+                                        style={postItStyle}
+                                        className="print:hidden relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] select-text"
+                                    >
+                                        {noteInner}
+                                    </aside>
+                                );
+                            }
+                            return (
+                                <button
+                                    ref={inlineNoteTriggerRef}
+                                    type="button"
+                                    data-testid={`card-curator-note-${nodeCanonicalKey}`}
+                                    data-note-color={entityNoteColorKey}
+                                    data-sticky-note-trigger={nodeCanonicalKey}
+                                    aria-haspopup="dialog"
+                                    aria-expanded={Boolean(isStickyNoteOpen)}
+                                    aria-label={`Edit note for ${getArtistDisplayName(details, node)}`}
+                                    title="Click to edit note"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onToggleStickyNote?.('inline');
+                                    }}
+                                    style={postItStyle}
+                                    className="print:hidden relative block w-fit max-w-full text-left rounded-none pl-3.5 pr-6 py-2 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[filter] cursor-pointer touch-manipulation"
+                                >
+                                    {noteInner}
+                                </button>
+                            );
+                        })() : null;
+
                         return (
                         <div className={`space-y-6 text-zinc-300 ${isStaticMockup || isFullScreenMode ? 'pb-0' : 'pb-16'}`}>
+                            {curatorNoteBlock}
                             {gravityBlock}
                             {artworkBlock}
                             <div className="space-y-6">
@@ -2915,54 +2995,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         </p>
                                     </div>
                                 ) : null;
-
-                                const curatorNoteBlock = (isArtistNode || isLabelNode) && hasEntityNote ? (() => {
-                                    const noteInner = (
-                                        <>
-                                            <div className="flex items-center gap-1.5 mb-1">
-                                                <span className="material-symbols-outlined !text-[14px] leading-none text-primary">
-                                                    sticky_note_2
-                                                </span>
-                                                <span className="text-[10px] font-mono uppercase tracking-widest text-primary">
-                                                    Note
-                                                </span>
-                                            </div>
-                                            <p className="text-sm leading-relaxed text-zinc-200 font-sans whitespace-pre-wrap break-words">
-                                                {cleanEntityNote}
-                                            </p>
-                                        </>
-                                    );
-                                    if (isGuest) {
-                                        return (
-                                            <aside
-                                                data-testid={`card-curator-note-${nodeCanonicalKey}`}
-                                                aria-label={`Note for ${getArtistDisplayName(details, node)}`}
-                                                className="print:hidden block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 select-text"
-                                            >
-                                                {noteInner}
-                                            </aside>
-                                        );
-                                    }
-                                    return (
-                                        <button
-                                            ref={inlineNoteTriggerRef}
-                                            type="button"
-                                            data-testid={`card-curator-note-${nodeCanonicalKey}`}
-                                            data-sticky-note-trigger={nodeCanonicalKey}
-                                            aria-haspopup="dialog"
-                                            aria-expanded={Boolean(isStickyNoteOpen)}
-                                            aria-label={`Edit note for ${getArtistDisplayName(details, node)}`}
-                                            title="Click to edit note"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                onToggleStickyNote?.('inline');
-                                            }}
-                                            className="print:hidden block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 hover:bg-zinc-900/90 hover:border-zinc-700 hover:border-l-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors cursor-pointer touch-manipulation"
-                                        >
-                                            {noteInner}
-                                        </button>
-                                    );
-                                })() : null;
 
                                 const memberSeen = new Set<string>();
                                 const canCollapseMembers =
@@ -3087,7 +3119,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     return renderMarkerScope(
                                 <>
                                 {quoteBlock}
-                                {curatorNoteBlock}
                                 <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
                                     <div className="min-w-0 overflow-visible">
@@ -3162,7 +3193,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 return renderMarkerScope(
                                 <>
                                 {quoteBlock}
-                                {curatorNoteBlock}
                                 <div className="grid grid-cols-3 gap-x-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked) */}
                                     <div className="min-w-0 overflow-visible">
@@ -4151,6 +4181,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     const [draftTitle, setDraftTitle] = useState((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
     const draftTitleRef = useRef(draftTitle);
     draftTitleRef.current = draftTitle;
+    const isEscapingRef = useRef(false);
     const inputRef = useRef<HTMLTextAreaElement>(null);
 
     const resizeTextarea = useCallback(() => {
@@ -4184,6 +4215,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     }, [isEditorOpen, resizeTextarea]);
 
     const handleOpenEdit = () => {
+        isEscapingRef.current = false;
         const initialDraft = (cleanCustom || defaultTitle).slice(0, effectiveMaxLength);
         draftTitleRef.current = initialDraft;
         flushSync(() => {
@@ -4296,9 +4328,16 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                 onSubmit={handleSubmit}
                 data-testid={`zine-heading-form-${sectionKey}`}
                 data-zine-anchor={`heading:${sectionKey}`}
-                className={`${headingSpacingClasses} max-w-full space-y-2.5`}
+                className={`${headingSpacingClasses} max-w-full`}
             >
-                <div className="relative">
+                <div className="inline-grid grid-cols-1 max-w-full min-w-[8ch] align-top">
+                    <span
+                        aria-hidden="true"
+                        style={{ wordBreak: 'break-word' }}
+                        className={`${headingTextClasses} col-start-1 row-start-1 invisible whitespace-pre-wrap px-2.5 py-1 -mx-2.5 -my-1 pointer-events-none`}
+                    >
+                        {(draftTitle || defaultTitle || 'Add scene name...') + '\u200b'}
+                    </span>
                     <textarea
                         ref={inputRef}
                         rows={1}
@@ -4312,6 +4351,13 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                             draftTitleRef.current = singleLine;
                             setDraftTitle(singleLine);
                         }}
+                        onBlur={() => {
+                            if (isEscapingRef.current) {
+                                isEscapingRef.current = false;
+                                return;
+                            }
+                            commitIfDirty();
+                        }}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                                 e.preventDefault();
@@ -4319,53 +4365,21 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                             } else if (e.key === 'Escape') {
                                 e.preventDefault();
                                 e.stopPropagation();
+                                isEscapingRef.current = true;
                                 cancelEdit();
                             }
                         }}
                         style={{ wordBreak: 'break-word' }}
-                        className={`${headingTextClasses} block w-full resize-none overflow-hidden bg-transparent px-2 py-1 -mx-2 -my-1 pr-11 rounded-xl border border-transparent focus:bg-zinc-950/75 focus:ring-1 focus:ring-primary focus:outline-none placeholder:text-zinc-600 transition-colors`}
+                        className={`${headingTextClasses} col-start-1 row-start-1 block w-full resize-none overflow-hidden bg-transparent px-2.5 py-1 -mx-2.5 -my-1 rounded-xl border border-transparent focus:bg-zinc-950/75 focus:ring-1 focus:ring-primary focus:outline-none placeholder:text-zinc-600 transition-colors`}
                     />
-                    {draftTitle && (
-                        <button
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                                draftTitleRef.current = '';
-                                setDraftTitle('');
-                                inputRef.current?.focus();
-                            }}
-                            className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                            aria-label="Clear headline"
-                        >
-                            <span className="material-symbols-outlined !text-[20px]">close</span>
-                        </button>
-                    )}
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span className="text-[10px] font-mono text-zinc-500 tabular-nums">
+                <div className="mt-1.5 flex items-center">
+                    <span
+                        data-testid={`zine-heading-counter-${sectionKey}`}
+                        className="text-[10px] font-mono text-zinc-500 tabular-nums"
+                    >
                         {draftTitle.length}/{effectiveMaxLength}
                     </span>
-                    <div className="flex items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            data-testid={`zine-heading-cancel-btn-${sectionKey}`}
-                            aria-label={`Cancel editing ${sectionKey} headline`}
-                            onClick={cancelEdit}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            size="sm"
-                            data-testid={`zine-heading-save-btn-${sectionKey}`}
-                            aria-label={`Save ${sectionKey} headline`}
-                        >
-                            Save
-                        </Button>
-                    </div>
                 </div>
             </form>
         );
@@ -4403,7 +4417,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                 handleOpenEdit();
             }
         },
-        className: `${headingTextClasses} cursor-text rounded-xl px-2 py-1 -mx-2 -my-1 border border-transparent hover:bg-zinc-900/50 hover:border-zinc-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors`,
+        className: `${headingTextClasses} cursor-text rounded-xl px-2.5 py-1 -mx-2.5 -my-1 border border-transparent hover:bg-zinc-900/50 hover:border-zinc-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors`,
         style: { wordBreak: 'break-word' as const },
     };
     return (
@@ -4664,6 +4678,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
             >
                 <PersonalNoteComposer
                     ref={composerRef}
+                    variant="editorial"
                     value={draftIntro}
                     onChange={setDraftIntro}
                     maxLength={INPUT_LIMITS.ZINE_INTRO}
@@ -5882,8 +5897,8 @@ interface DetailsPanelProps {
     onCollapsedStepNode?: (node: Node) => void;
     gravityRootOverrides?: Record<string, string>;
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
-    entityNotes?: Record<string, string>;
-    onSaveEntityNote?: (nodeId: string, text: string | null) => void;
+    entityNotes?: EntityNotesMap;
+    onSaveEntityNote?: (nodeId: string, text: string | null, color?: StickyNoteColorKey) => void;
     onSwapArtistArtwork?: (
         nodeId: string,
         canonicalId: string,
@@ -7466,7 +7481,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             const query = magazineSearchQuery.toLowerCase().trim();
             result = result.filter(node => {
                 const details = detailsCache.get(node.id) || detailsCache.get(node.id.toLowerCase()) || detailsCache.get(normalizeArtistId(node.id));
-                const noteText = entityNotes?.[normalizeEntityNoteKey(node.canonicalId || node.id)] || '';
+                const noteText = resolveEntityNote(entityNotes?.[normalizeEntityNoteKey(node.canonicalId || node.id)])?.text || '';
                 return (
                     getArtistDisplayName(details, node).toLowerCase().includes(query) ||
                     details?.details?.genre?.toLowerCase().includes(query) ||
@@ -10204,7 +10219,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     stickyNoteAnchor={activeStickyNote?.nodeKey === cardNoteKey ? activeStickyNote.anchor : 'icon'}
                                                     onToggleStickyNote={(anchor = 'icon') => handleToggleStickyNoteForNode(cardNoteKey, anchor)}
                                                     onCloseStickyNote={() => setActiveStickyNote((prev) => (prev?.nodeKey === cardNoteKey ? null : prev))}
-                                                    onSaveEntityNote={(nextText) => onSaveEntityNote?.(cardNoteKey, nextText)}
+                                                    onSaveEntityNote={(nextText, nextColor) =>
+                                                        nextColor && nextColor !== DEFAULT_STICKY_NOTE_COLOR
+                                                            ? onSaveEntityNote?.(cardNoteKey, nextText, nextColor)
+                                                            : onSaveEntityNote?.(cardNoteKey, nextText)
+                                                    }
                                                 />
                                             </div>
                                         );

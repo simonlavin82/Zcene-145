@@ -565,38 +565,39 @@
     }
 
     .zine-print-root .zine-print-sticky-note {
+      position: relative !important;
       width: fit-content !important;
-      min-width: 38mm !important;
+      min-width: 32mm !important;
       max-width: 72mm !important;
       flex-shrink: 0 !important;
-      background-color: #fefce8 !important;
-      border: 1px solid #ca8a04 !important;
-      border-radius: 6pt !important;
-      padding: 6pt 8pt !important;
-      color: #18181b !important;
+      background-color: var(--postit-bg, #EFE3A1) !important;
+      border: none !important;
+      border-radius: 0 !important;
+      padding: 6pt 14pt 6pt 8pt !important;
+      color: var(--postit-ink, #18181b) !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       break-inside: avoid;
       page-break-inside: avoid;
     }
 
-    .zine-print-root .zine-print-sticky-note-label {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 7pt !important;
-      font-weight: 600 !important;
-      letter-spacing: 0.16em !important;
-      line-height: 1.2 !important;
-      text-transform: uppercase;
-      color: #854d0e !important;
-      margin: 0 0 3pt 0 !important;
+    .zine-print-root .zine-print-sticky-note-fold {
+      position: absolute !important;
+      top: 0 !important;
+      right: 0 !important;
+      width: 12px !important;
+      height: 12px !important;
+      pointer-events: none !important;
     }
 
     .zine-print-root .zine-print-sticky-note-body {
-      font-size: 8.5pt !important;
-      line-height: 1.38 !important;
-      color: #18181b !important;
+      font-family: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif !important;
+      font-style: normal !important;
+      font-size: 9pt !important;
+      line-height: 1.35 !important;
+      color: var(--postit-ink, #18181b) !important;
       margin: 0 !important;
-      white-space: pre-line !important;
+      white-space: pre-wrap !important;
       overflow-wrap: anywhere !important;
     }
 
