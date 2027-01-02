@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, isSceneCuratedOrCompleted, isZeroNodeEditorialBridge, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, resolveSceneSeedList, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
@@ -773,7 +773,8 @@ interface NodeDetailsCardProps {
     ) => void;
     entityNote?: string;
     isStickyNoteOpen?: boolean;
-    onToggleStickyNote?: () => void;
+    stickyNoteAnchor?: 'icon' | 'inline';
+    onToggleStickyNote?: (anchor?: 'icon' | 'inline') => void;
     onCloseStickyNote?: () => void;
     onSaveEntityNote?: (text: string | null) => void;
     pendingZineSectionAnchor?: { sceneKey: string; timestamp: number } | null;
@@ -933,14 +934,16 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
     isEditingZine = false, zineSpotlightMarkerId = null, boardSharedMembersIndex: propSharedMembersIndex, onSwapArtistArtwork,
-    entityNote = '', isStickyNoteOpen = false, onToggleStickyNote, onCloseStickyNote, onSaveEntityNote
+    entityNote = '', isStickyNoteOpen = false, stickyNoteAnchor = 'icon', onToggleStickyNote, onCloseStickyNote, onSaveEntityNote
 }) => {
     const [soloMarkerId, setSoloMarkerId] = useState<string | null>(null);
     const [inkPopoverState, setInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
     const stickyNoteBtnRef = useRef<HTMLButtonElement | null>(null);
+    const inlineNoteTriggerRef = useRef<HTMLButtonElement | null>(null);
     const cleanEntityNote = normalizeEntityNoteText(entityNote) || '';
     const hasEntityNote = cleanEntityNote.length > 0;
     const nodeCanonicalKey = stripSceneNamespace(node.canonicalId || node.id);
+    const useInlineStickyNoteAnchor = stickyNoteAnchor === 'inline' && !isGuest && hasEntityNote;
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
             onAuthRequest?.();
@@ -1951,12 +1954,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         type="button"
                         data-testid="card-sticky-note-btn"
                         data-has-note={hasEntityNote ? 'true' : 'false'}
+                        data-sticky-note-trigger={nodeCanonicalKey}
                         aria-haspopup="dialog"
                         aria-expanded={Boolean(isStickyNoteOpen)}
                         aria-label={isGuest ? 'View note' : hasEntityNote ? 'Edit note' : 'Add note'}
                         onClick={(e) => {
                             e.stopPropagation();
-                            onToggleStickyNote?.();
+                            onToggleStickyNote?.('icon');
                         }}
                         className={`w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none cursor-pointer ${
                             hasEntityNote
@@ -1968,7 +1972,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         <span className="material-symbols-outlined !text-[18px]">sticky_note_2</span>
                     </button>
                     <StickyNotePopover
-                        anchorRef={stickyNoteBtnRef}
+                        anchorRef={useInlineStickyNoteAnchor ? inlineNoteTriggerRef : stickyNoteBtnRef}
+                        anchorAlign={useInlineStickyNoteAnchor ? 'start' : 'end'}
                         isOpen={Boolean(isStickyNoteOpen)}
                         onClose={() => onCloseStickyNote?.()}
                         entityName={getArtistDisplayName(details, node)}
@@ -2911,6 +2916,54 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     </div>
                                 ) : null;
 
+                                const curatorNoteBlock = (isArtistNode || isLabelNode) && hasEntityNote ? (() => {
+                                    const noteInner = (
+                                        <>
+                                            <div className="flex items-center gap-1.5 mb-1">
+                                                <span className="material-symbols-outlined !text-[14px] leading-none text-primary">
+                                                    sticky_note_2
+                                                </span>
+                                                <span className="text-[10px] font-mono uppercase tracking-widest text-primary">
+                                                    Note
+                                                </span>
+                                            </div>
+                                            <p className="text-sm leading-relaxed text-zinc-200 font-sans whitespace-pre-wrap break-words">
+                                                {cleanEntityNote}
+                                            </p>
+                                        </>
+                                    );
+                                    if (isGuest) {
+                                        return (
+                                            <aside
+                                                data-testid={`card-curator-note-${nodeCanonicalKey}`}
+                                                aria-label={`Note for ${getArtistDisplayName(details, node)}`}
+                                                className="print:hidden block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 select-text"
+                                            >
+                                                {noteInner}
+                                            </aside>
+                                        );
+                                    }
+                                    return (
+                                        <button
+                                            ref={inlineNoteTriggerRef}
+                                            type="button"
+                                            data-testid={`card-curator-note-${nodeCanonicalKey}`}
+                                            data-sticky-note-trigger={nodeCanonicalKey}
+                                            aria-haspopup="dialog"
+                                            aria-expanded={Boolean(isStickyNoteOpen)}
+                                            aria-label={`Edit note for ${getArtistDisplayName(details, node)}`}
+                                            title="Click to edit note"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onToggleStickyNote?.('inline');
+                                            }}
+                                            className="print:hidden block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 hover:bg-zinc-900/90 hover:border-zinc-700 hover:border-l-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors cursor-pointer touch-manipulation"
+                                        >
+                                            {noteInner}
+                                        </button>
+                                    );
+                                })() : null;
+
                                 const memberSeen = new Set<string>();
                                 const canCollapseMembers =
                                     !isStaticMockup &&
@@ -3034,6 +3087,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     return renderMarkerScope(
                                 <>
                                 {quoteBlock}
+                                {curatorNoteBlock}
                                 <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
                                     <div className="min-w-0 overflow-visible">
@@ -3108,6 +3162,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 return renderMarkerScope(
                                 <>
                                 {quoteBlock}
+                                {curatorNoteBlock}
                                 <div className="grid grid-cols-3 gap-x-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked) */}
                                     <div className="min-w-0 overflow-visible">
@@ -4075,6 +4130,7 @@ interface ZineEditorialHeadingProps {
     maxLength?: number;
     isEditingZine: boolean;
     onSaveTitle?: (title: string | null) => void;
+    onRegisterCommit?: (commitFn: (() => void) | null) => void;
 }
 
 export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
@@ -4086,13 +4142,23 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     maxLength,
     isEditingZine,
     onSaveTitle,
+    onRegisterCommit,
 }) => {
     const effectiveMaxLength = maxLength ?? INPUT_LIMITS.ZINE_TITLE;
     const cleanCustom = normalizeZineTitle(customTitle) || '';
     const displayTitle = cleanCustom || defaultTitle;
     const [isEditorOpen, setIsEditorOpen] = useState(false);
     const [draftTitle, setDraftTitle] = useState((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
-    const inputRef = useRef<HTMLInputElement>(null);
+    const draftTitleRef = useRef(draftTitle);
+    draftTitleRef.current = draftTitle;
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+
+    const resizeTextarea = useCallback(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    }, []);
 
     useEffect(() => {
         if (!isEditingZine) {
@@ -4101,40 +4167,99 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     }, [isEditingZine]);
 
     useEffect(() => {
-        setDraftTitle((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
+        const nextBaseline = (cleanCustom || defaultTitle).slice(0, effectiveMaxLength);
+        setDraftTitle(nextBaseline);
+        draftTitleRef.current = nextBaseline;
     }, [cleanCustom, defaultTitle, effectiveMaxLength]);
 
+    useLayoutEffect(() => {
+        if (!isEditorOpen) return;
+        resizeTextarea();
+    }, [isEditorOpen, draftTitle, level, resizeTextarea]);
+
+    useEffect(() => {
+        if (!isEditorOpen || typeof window === 'undefined') return;
+        window.addEventListener('resize', resizeTextarea);
+        return () => window.removeEventListener('resize', resizeTextarea);
+    }, [isEditorOpen, resizeTextarea]);
+
     const handleOpenEdit = () => {
-        setDraftTitle((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
-        setIsEditorOpen(true);
-        setTimeout(() => {
-            if (inputRef.current) {
-                inputRef.current.focus();
-                inputRef.current.select();
-            }
-        }, 10);
+        const initialDraft = (cleanCustom || defaultTitle).slice(0, effectiveMaxLength);
+        draftTitleRef.current = initialDraft;
+        flushSync(() => {
+            setDraftTitle(initialDraft);
+            setIsEditorOpen(true);
+        });
+        if (inputRef.current) {
+            resizeTextarea();
+            inputRef.current.focus();
+            inputRef.current.select();
+        }
     };
 
     const handleReset = () => {
         setIsEditorOpen(false);
-        setDraftTitle(defaultTitle.slice(0, effectiveMaxLength));
+        const resetValue = defaultTitle.slice(0, effectiveMaxLength);
+        draftTitleRef.current = resetValue;
+        setDraftTitle(resetValue);
         onSaveTitle?.(null);
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        const normalized = normalizeZineTitle(draftTitle)?.slice(0, effectiveMaxLength).trim();
+    const cancelEdit = useCallback(() => {
+        const baseline = (cleanCustom || defaultTitle).slice(0, effectiveMaxLength);
+        draftTitleRef.current = baseline;
+        setIsEditorOpen(false);
+        setDraftTitle(baseline);
+    }, [cleanCustom, defaultTitle, effectiveMaxLength]);
+
+    const commitDraft = useCallback(() => {
+        const normalized = normalizeZineTitle(draftTitleRef.current)?.slice(0, effectiveMaxLength).trim();
         setIsEditorOpen(false);
         if (!normalized || (defaultTitle && normalized === defaultTitle)) {
             onSaveTitle?.(null);
         } else {
             onSaveTitle?.(normalized);
         }
+    }, [defaultTitle, effectiveMaxLength, onSaveTitle]);
+
+    const commitIfDirty = useCallback(() => {
+        const rawNormalized = normalizeZineTitle(draftTitleRef.current)?.slice(0, effectiveMaxLength).trim() || '';
+        const baseline = (cleanCustom || defaultTitle).slice(0, effectiveMaxLength).trim();
+        setIsEditorOpen(false);
+        if (rawNormalized === baseline) {
+            return;
+        }
+        if (!rawNormalized || (defaultTitle && rawNormalized === defaultTitle)) {
+            onSaveTitle?.(null);
+        } else {
+            onSaveTitle?.(rawNormalized);
+        }
+    }, [cleanCustom, defaultTitle, effectiveMaxLength, onSaveTitle]);
+
+    useEffect(() => {
+        if (!onRegisterCommit) return;
+        if (isEditorOpen) {
+            onRegisterCommit(commitIfDirty);
+        } else {
+            onRegisterCommit(null);
+        }
+        return () => {
+            onRegisterCommit(null);
+        };
+    }, [isEditorOpen, commitIfDirty, onRegisterCommit]);
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        commitDraft();
     };
 
-    const headingClasses = level === 'h1'
-        ? "text-4xl lg:text-7xl font-bold tracking-tighter text-white mb-6 lg:mb-8 leading-tight"
-        : "text-3xl lg:text-5xl font-bold tracking-tight text-white mb-5 lg:mb-6 leading-tight";
+    const headingTextClasses = level === 'h1'
+        ? 'text-4xl lg:text-7xl font-bold tracking-tighter text-white leading-tight'
+        : 'text-3xl lg:text-5xl font-bold tracking-tight text-white leading-tight';
+    const headingSpacingClasses = level === 'h1'
+        ? 'mb-6 lg:mb-8'
+        : 'mb-5 lg:mb-6';
+    const headingClasses = `${headingTextClasses} ${headingSpacingClasses}`;
 
     // Reading Mode or Guest Mode
     if (!isEditingZine || !onSaveTitle) {
@@ -4171,63 +4296,76 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                 onSubmit={handleSubmit}
                 data-testid={`zine-heading-form-${sectionKey}`}
                 data-zine-anchor={`heading:${sectionKey}`}
-                className="mb-8 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 max-w-3xl space-y-3"
+                className={`${headingSpacingClasses} max-w-full space-y-2.5`}
             >
-                <div className="flex items-center justify-end">
-                    <span className="text-[10px] font-mono text-zinc-500">
-                        {draftTitle.length}/{effectiveMaxLength}
-                    </span>
-                </div>
                 <div className="relative">
-                    <input
+                    <textarea
                         ref={inputRef}
+                        rows={1}
                         autoFocus
-                        type="text"
                         maxLength={effectiveMaxLength}
                         data-testid={`zine-heading-input-${sectionKey}`}
                         placeholder={defaultTitle || 'Add scene name...'}
                         value={draftTitle}
-                        onChange={(e) => setDraftTitle(e.target.value.slice(0, effectiveMaxLength))}
-                        className={`w-full rounded-xl ${SurfaceBorderTokens.recessedInput} text-white font-bold text-lg lg:text-2xl p-3 pr-12 placeholder:text-zinc-600`}
+                        onChange={(e) => {
+                            const singleLine = e.target.value.replace(/[\r\n]+/g, ' ').slice(0, effectiveMaxLength);
+                            draftTitleRef.current = singleLine;
+                            setDraftTitle(singleLine);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                commitDraft();
+                            } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                cancelEdit();
+                            }
+                        }}
+                        style={{ wordBreak: 'break-word' }}
+                        className={`${headingTextClasses} block w-full resize-none overflow-hidden bg-transparent px-2 py-1 -mx-2 -my-1 pr-11 rounded-xl border border-transparent focus:bg-zinc-950/75 focus:ring-1 focus:ring-primary focus:outline-none placeholder:text-zinc-600 transition-colors`}
                     />
                     {draftTitle && (
                         <button
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => {
+                                draftTitleRef.current = '';
                                 setDraftTitle('');
                                 inputRef.current?.focus();
                             }}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
                             aria-label="Clear headline"
                         >
                             <span className="material-symbols-outlined !text-[20px]">close</span>
                         </button>
                     )}
                 </div>
-                <div className="flex items-center justify-end gap-2 pt-1">
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        data-testid={`zine-heading-cancel-btn-${sectionKey}`}
-                        aria-label={`Cancel editing ${sectionKey} headline`}
-                        onClick={() => {
-                            setIsEditorOpen(false);
-                            setDraftTitle((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
-                        }}
-                    >
-                        Cancel
-                    </Button>
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        size="sm"
-                        data-testid={`zine-heading-save-btn-${sectionKey}`}
-                        aria-label={`Save ${sectionKey} headline`}
-                    >
-                        Save
-                    </Button>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[10px] font-mono text-zinc-500 tabular-nums">
+                        {draftTitle.length}/{effectiveMaxLength}
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            data-testid={`zine-heading-cancel-btn-${sectionKey}`}
+                            aria-label={`Cancel editing ${sectionKey} headline`}
+                            onClick={cancelEdit}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            data-testid={`zine-heading-save-btn-${sectionKey}`}
+                            aria-label={`Save ${sectionKey} headline`}
+                        >
+                            Save
+                        </Button>
+                    </div>
                 </div>
             </form>
         );
@@ -4251,7 +4389,23 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
         );
     }
 
-    // Edit Mode, Resting State: Heading + Edit/Reset buttons
+    // Edit Mode, Resting State: Directly clickable heading + Edit/Reset buttons
+    const restingHeadingProps = {
+        'data-testid': `zine-heading-${sectionKey}`,
+        'data-zine-anchor': `heading:${sectionKey}`,
+        role: 'button' as const,
+        tabIndex: 0,
+        title: 'Click to edit title',
+        onClick: handleOpenEdit,
+        onKeyDown: (e: React.KeyboardEvent<HTMLHeadingElement>) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleOpenEdit();
+            }
+        },
+        className: `${headingTextClasses} cursor-text rounded-xl px-2 py-1 -mx-2 -my-1 border border-transparent hover:bg-zinc-900/50 hover:border-zinc-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors`,
+        style: { wordBreak: 'break-word' as const },
+    };
     return (
         <div
             className="group mb-6 lg:mb-8"
@@ -4259,21 +4413,11 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
         >
             <div className="flex items-baseline flex-wrap gap-3">
                 {level === 'h1' ? (
-                    <h1
-                        data-testid={`zine-heading-${sectionKey}`}
-                        data-zine-anchor={`heading:${sectionKey}`}
-                        className={`${headingClasses} !mb-0`}
-                        style={{ wordBreak: 'break-word' }}
-                    >
+                    <h1 {...restingHeadingProps}>
                         {displayTitle}
                     </h1>
                 ) : (
-                    <h2
-                        data-testid={`zine-heading-${sectionKey}`}
-                        data-zine-anchor={`heading:${sectionKey}`}
-                        className={`${headingClasses} !mb-0`}
-                        style={{ wordBreak: 'break-word' }}
-                    >
+                    <h2 {...restingHeadingProps}>
                         {displayTitle}
                     </h2>
                 )}
@@ -4516,7 +4660,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
             <form
                 onSubmit={handleSubmit}
                 data-testid={`zine-intro-form-${sectionKey}`}
-                className="mb-8 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 max-w-2xl"
+                className="mb-8 max-w-2xl"
             >
                 <PersonalNoteComposer
                     ref={composerRef}
@@ -4524,6 +4668,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                     onChange={setDraftIntro}
                     maxLength={INPUT_LIMITS.ZINE_INTRO}
                     label="Personal Note"
+                    textareaSizeClass="text-base md:text-lg"
                     autoFocus
                     textareaTestId={`zine-intro-input-${sectionKey}`}
                     clearAriaLabel="Clear note"
@@ -4577,7 +4722,21 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                 <div className="space-y-3">
                     <p
                         data-testid={`zine-intro-note-${sectionKey}`}
-                        className="w-fit max-w-2xl pb-2.5 border-b-[3px] border-primary font-sans text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words"
+                        role="button"
+                        tabIndex={0}
+                        title="Click to edit note"
+                        onClick={() => {
+                            setDraftIntro(cleanIntro);
+                            setIsEditorOpen(true);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setDraftIntro(cleanIntro);
+                                setIsEditorOpen(true);
+                            }
+                        }}
+                        className="w-fit max-w-2xl pb-2.5 border-b-[3px] border-primary font-sans text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words cursor-text hover:bg-zinc-900/40 rounded-t-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
                     >
                         {cleanIntro}
                     </p>
@@ -5955,7 +6114,18 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
     const [zineSoloMarkerId, setZineSoloMarkerId] = useState<string | null>(null);
     const [zineInkPopoverState, setZineInkPopoverState] = useState<MarkerInkActivatePayload | null>(null);
-    const [activeStickyNoteNodeId, setActiveStickyNoteNodeId] = useState<string | null>(null);
+    const [activeStickyNote, setActiveStickyNote] = useState<{
+        nodeKey: string;
+        anchor: 'icon' | 'inline';
+    } | null>(null);
+    const zineHeadingCommittersRef = useRef<Map<string, () => void>>(new Map());
+    const registerZineHeadingCommit = useCallback((key: string, fn: (() => void) | null) => {
+        if (fn) {
+            zineHeadingCommittersRef.current.set(key, fn);
+        } else {
+            zineHeadingCommittersRef.current.delete(key);
+        }
+    }, []);
     const zineViewportTier = useZineViewportTier(isSmallScreen);
 
     const activeUserMarkers = useMemo(
@@ -5970,7 +6140,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             setZineSoloMarkerId(null);
             setZineInkPopoverState(null);
         }
-        setActiveStickyNoteNodeId(null);
+        setActiveStickyNote(null);
     }, [isMagazineViewOpen]);
 
     useEffect(() => {
@@ -5996,16 +6166,27 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         setZineSoloMarkerId((prev) => (prev === markerId ? null : markerId));
     }, []);
 
-    const handleToggleStickyNoteForNode = useCallback((noteKey: string) => {
-        const normalizedKey = normalizeEntityNoteKey(noteKey);
-        if (!normalizedKey) return;
-        setZineInkPopoverState(null);
-        setActiveStickyNoteNodeId((prev) => (prev === normalizedKey ? null : normalizedKey));
-    }, []);
+    const handleToggleStickyNoteForNode = useCallback(
+        (noteKey: string, anchor: 'icon' | 'inline' = 'icon') => {
+            const normalizedKey = normalizeEntityNoteKey(noteKey);
+            if (!normalizedKey) return;
+            setZineInkPopoverState(null);
+            setActiveStickyNote((prev) => {
+                if (prev && prev.nodeKey === normalizedKey) {
+                    if (prev.anchor === anchor || isGuest) {
+                        return null;
+                    }
+                    return { nodeKey: normalizedKey, anchor };
+                }
+                return { nodeKey: normalizedKey, anchor };
+            });
+        },
+        [isGuest]
+    );
 
     const handleZineMarkerInkActivate = useCallback(
         (payload: MarkerInkActivatePayload) => {
-            setActiveStickyNoteNodeId(null);
+            setActiveStickyNote(null);
             if (payload.markers.length === 1) {
                 const targetId = payload.markers[0].id;
                 if (zineSoloMarkerId === targetId) {
@@ -6271,7 +6452,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         setMagazineSortBy('default');
         setIsViewMenuOpen(false);
         setLocalGravityRootOverrides({});
-        setActiveStickyNoteNodeId(null);
+        setActiveStickyNote(null);
     }, [zineBoardResetKey]);
 
     useEffect(() => {
@@ -6535,6 +6716,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     } | null>(null);
 
     const handleToggleEditZine = useCallback(() => {
+        if (isEditingZine) {
+            zineHeadingCommittersRef.current.forEach((commit) => {
+                commit();
+            });
+        }
         const scrollEl =
             magazineScrollContainerRef.current ||
             (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
@@ -6626,7 +6812,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             wasAtBottom,
         };
         setIsEditingZine((prev) => !prev);
-    }, [isMagazineViewOpen]);
+    }, [isEditingZine, isMagazineViewOpen]);
 
     useLayoutEffect(() => {
         const anchor = pendingZineEditAnchorRef.current;
@@ -6711,7 +6897,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
     useEffect(() => {
         if (!isMagazineViewOpen) {
-            setActiveStickyNoteNodeId(null);
+            setActiveStickyNote(null);
         }
     }, [selectedNodeRawId, isMagazineViewOpen]);
     const selectedNodeCanonRaw = selectedNode ? stripSceneNamespace(selectedNode.canonicalId || selectedNode.id) : null;
@@ -9389,6 +9575,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         defaultTitle={projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(' / ') : 'Zine')}
                                         isEditingZine={isEditingZine}
                                         onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle('overarching', nextTitle) : undefined}
+                                        onRegisterCommit={(fn) => registerZineHeadingCommit('overarching', fn)}
                                     />
                                     </div>
                                     <ZineIntroNote
@@ -9594,6 +9781,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     maxLength={INPUT_LIMITS.SCENE_NAME}
                                                     isEditingZine={isEditingZine}
                                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(sceneKey, nextTitle) : undefined}
+                                                    onRegisterCommit={(fn) => registerZineHeadingCommit(sceneKey, fn)}
                                                 />
                                                 </div>
                                                 <ZineIntroNote
@@ -9706,6 +9894,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     maxLength={INPUT_LIMITS.ZINE_TITLE}
                                     isEditingZine={isEditingZine}
                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle('overarching', nextTitle) : undefined}
+                                    onRegisterCommit={(fn) => registerZineHeadingCommit('overarching', fn)}
                                 />
                                 </div>
                                 <ZineIntroNote
@@ -9744,6 +9933,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     maxLength={INPUT_LIMITS.SCENE_NAME}
                                     isEditingZine={isEditingZine}
                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(singleSceneKey, nextTitle) : undefined}
+                                    onRegisterCommit={(fn) => registerZineHeadingCommit(singleSceneKey, fn)}
                                 />
                                 </div>
                                 <ZineIntroNote
@@ -10010,9 +10200,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     boardSharedMembersIndex={boardSharedMembersIndex}
                                                     onSwapArtistArtwork={onSwapArtistArtwork}
                                                     entityNote={cardEntityNote}
-                                                    isStickyNoteOpen={activeStickyNoteNodeId === cardNoteKey}
-                                                    onToggleStickyNote={() => handleToggleStickyNoteForNode(cardNoteKey)}
-                                                    onCloseStickyNote={() => setActiveStickyNoteNodeId((prev) => (prev === cardNoteKey ? null : prev))}
+                                                    isStickyNoteOpen={activeStickyNote?.nodeKey === cardNoteKey}
+                                                    stickyNoteAnchor={activeStickyNote?.nodeKey === cardNoteKey ? activeStickyNote.anchor : 'icon'}
+                                                    onToggleStickyNote={(anchor = 'icon') => handleToggleStickyNoteForNode(cardNoteKey, anchor)}
+                                                    onCloseStickyNote={() => setActiveStickyNote((prev) => (prev?.nodeKey === cardNoteKey ? null : prev))}
                                                     onSaveEntityNote={(nextText) => onSaveEntityNote?.(cardNoteKey, nextText)}
                                                 />
                                             </div>

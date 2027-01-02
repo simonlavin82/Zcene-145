@@ -25,6 +25,7 @@ export interface PersonalNoteComposerProps {
   autoFocus?: boolean;
   disabled?: boolean;
   variant?: 'default' | 'compact';
+  textareaSizeClass?: string;
   onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
   textareaTestId?: string;
   counterTestId?: string;
@@ -59,6 +60,7 @@ export const PersonalNoteComposer = React.forwardRef<
       autoFocus = false,
       disabled = false,
       variant = 'default',
+      textareaSizeClass = 'text-base sm:text-sm',
       onKeyDown,
       textareaTestId,
       counterTestId,
@@ -181,7 +183,7 @@ export const PersonalNoteComposer = React.forwardRef<
               valueRef.current = next;
               onChangeRef.current(next);
             }}
-            className={`block w-full rounded-xl ${SurfaceBorderTokens.recessedInput} text-white text-sm leading-relaxed placeholder:text-zinc-500 transition-colors disabled:opacity-50 ${
+            className={`block w-full rounded-xl ${SurfaceBorderTokens.recessedInput} text-white ${textareaSizeClass} leading-relaxed placeholder:text-zinc-500 transition-colors disabled:opacity-50 ${
               isCompact
                 ? 'min-h-[96px] pt-2.5 pb-12 pl-3 pr-10 resize-none'
                 : 'min-h-[112px] pt-3 pb-12 pl-3.5 pr-11 resize-y'

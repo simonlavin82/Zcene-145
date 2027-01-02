@@ -12,6 +12,7 @@ const TAP_MOVE_THRESHOLD_PX = 8;
 
 export interface StickyNotePopoverProps {
   anchorRef?: React.RefObject<HTMLElement | null>;
+  anchorAlign?: 'start' | 'end';
   isOpen: boolean;
   onClose: () => void;
   entityName: string;
@@ -33,6 +34,7 @@ export interface StickyNotePopoverProps {
  */
 export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
   anchorRef,
+  anchorAlign = 'end',
   isOpen,
   onClose,
   entityName,
@@ -119,7 +121,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
       const popoverW = measured && measured.width > 0 ? measured.width : estW;
       const popoverH = measured && measured.height > 0 ? measured.height : estH;
 
-      let left = rect.right - popoverW;
+      let left = anchorAlign === 'start' ? rect.left : rect.right - popoverW;
       if (left < VIEWPORT_MARGIN) {
         left = Math.max(VIEWPORT_MARGIN, rect.left);
       }
@@ -148,7 +150,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
         return { top, left };
       });
     },
-    [anchorRef, inlinePreview, isReadOnly, closeDiscard]
+    [anchorRef, anchorAlign, inlinePreview, isReadOnly, closeDiscard]
   );
 
   useLayoutEffect(() => {
@@ -180,6 +182,7 @@ export const StickyNotePopover: React.FC<StickyNotePopoverProps> = ({
       if (anchorRef?.current?.contains(target)) return true;
       if (typeof (target as Element).closest === 'function') {
         if ((target as Element).closest('[data-sticky-note-popover="true"]')) return true;
+        if ((target as Element).closest('[data-sticky-note-trigger]')) return true;
       }
       return false;
     };

@@ -6220,13 +6220,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Full Inline Composer (Zine &amp; Scene Notes)</h3>
                                     <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">variant=&quot;default&quot; · 0/600</span>
                                 </div>
-                                <div className="max-w-2xl rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4">
+                                <div className="max-w-2xl">
                                     <PersonalNoteComposer
                                         value={demoInlinePersonalNote}
                                         onChange={setDemoInlinePersonalNote}
                                         maxLength={600}
                                         label="Personal Note"
                                         placeholder="A memory, a gig, or a quick intro for your Zine..."
+                                        textareaSizeClass="text-base md:text-lg"
                                         textareaTestId="design-system-inline-note-composer"
                                         onRemove={demoInlinePersonalNote ? () => setDemoInlinePersonalNote('') : undefined}
                                         removeAriaLabel="Remove note"
@@ -6241,6 +6242,46 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             </>
                                         }
                                     />
+                                </div>
+                            </div>
+
+                            {/* Specimen 2: Visible Deep Cut Curator Note (Option 2 placement) */}
+                            <div className="p-6 sm:p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800 space-y-6 print-preserve-surface" data-testid="design-system-curator-note-specimen">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
+                                    <div>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visible Deep Cut Curator Note</h3>
+                                        <p className="text-xs text-zinc-400 mt-1">Renders below the italicized AI quote and above the metadata grid (preserving 3-column Zine alignment) with print:hidden so Save as PDF keeps its dedicated top-right note box.</p>
+                                    </div>
+                                    <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">print:hidden · 0/280</span>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                                    <div className="space-y-2">
+                                        <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Owner Interactive (Click to edit)</p>
+                                        <button
+                                            type="button"
+                                            className="block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 hover:bg-zinc-900/90 hover:border-zinc-700 hover:border-l-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors cursor-pointer touch-manipulation"
+                                        >
+                                            <div className="flex items-center gap-1.5 mb-1">
+                                                <span className="material-symbols-outlined !text-[14px] leading-none text-primary">sticky_note_2</span>
+                                                <span className="text-[10px] font-mono uppercase tracking-widest text-primary">Note</span>
+                                            </div>
+                                            <p className="text-sm leading-relaxed text-zinc-200 font-sans whitespace-pre-wrap break-words">
+                                                {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
+                                            </p>
+                                        </button>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Shared /z/:id Read-Only (Selectable prose)</p>
+                                        <aside className="block w-full text-left bg-zinc-950/70 border border-zinc-800 border-l-2 border-l-primary rounded-r-xl px-3.5 py-2.5 select-text">
+                                            <div className="flex items-center gap-1.5 mb-1">
+                                                <span className="material-symbols-outlined !text-[14px] leading-none text-primary">sticky_note_2</span>
+                                                <span className="text-[10px] font-mono uppercase tracking-widest text-primary">Note</span>
+                                            </div>
+                                            <p className="text-sm leading-relaxed text-zinc-200 font-sans whitespace-pre-wrap break-words">
+                                                {demoStickyNote || 'Flatspot has not missed once in 5 years.'}
+                                            </p>
+                                        </aside>
+                                    </div>
                                 </div>
                             </div>
 
