@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { View } from '../types';
 import { User } from 'firebase/auth';
 import Header from './Header';
-import { LayoutSizes } from './ui/Primitives';
+import { LayoutSizes, TypographyTokens } from './ui/Primitives';
 import { GlobalFooter } from './GlobalFooter';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import {
@@ -76,7 +76,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
       data-testid="terms-page"
       className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-sans flex flex-col relative zcene-print-unlock"
     >
-      <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70 print:hidden">
+      <div className={`${LayoutSizes.subpageHeaderShell} print:hidden`}>
         <Header
           user={user}
           onLogoClick={onLogoClick || (() => onNavigate(View.Home))}
@@ -108,7 +108,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
         ref={containerRef}
         className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden relative flex flex-col zcene-print-unlock"
       >
-        <main className={`${LayoutSizes.subpageContainer} py-10 flex-grow zcene-print-root print:py-0 print:px-0 print:max-w-none`}>
+        <main className={`${LayoutSizes.subpageContainer} ${LayoutSizes.subpageMainPadding} flex-grow zcene-print-root print:py-0 print:px-0 print:max-w-none`}>
         <div className="max-w-3xl mx-auto space-y-10 print:max-w-none">
           <PrintMasthead documentTitle="TERMS OF SERVICE" testId="terms-print-masthead" />
           <header className="border-b border-zinc-800 pb-6 space-y-2 print-keep-semantic">
@@ -117,7 +117,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
                 <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-primary font-semibold block">
                   Legal & Digital Goods Policy
                 </span>
-                <h1 className="text-3xl sm:text-4xl font-medium text-white tracking-tight">
+                <h1 className={TypographyTokens.destinationTitle}>
                   Terms of Service &amp; Privacy
                 </h1>
               </div>
@@ -134,7 +134,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
           </header>
 
           <section className="space-y-3" data-testid="terms-digital-waiver-section">
-            <h2 className="text-xl font-medium text-white">
+            <h2 className={TypographyTokens.docsSectionTitle}>
               1. Pay-As-You-Go Digital Tokens &amp; UK/EU Immediate Delivery Waiver
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
@@ -146,7 +146,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
           </section>
 
           <section className="space-y-3" data-testid="terms-refund-guarantee-section">
-            <h2 className="text-xl font-medium text-white">
+            <h2 className={TypographyTokens.docsSectionTitle}>
               2. Automated System-Error Refund Guarantee
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
@@ -159,7 +159,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
           </section>
 
           <section className="space-y-3" data-testid="terms-ai-accuracy-section">
-            <h2 className="text-xl font-medium text-white">
+            <h2 className={TypographyTokens.docsSectionTitle}>
               3. AI Curation &amp; Accuracy
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
@@ -171,7 +171,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
           </section>
 
           <section className="space-y-3" data-testid="terms-discontinuation-section">
-            <h2 className="text-xl font-medium text-white">
+            <h2 className={TypographyTokens.docsSectionTitle}>
               4. 30-Day Service Discontinuation &amp; GDPR Wind-Down Clause
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
@@ -187,7 +187,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
           </section>
 
           <section className="space-y-3" data-testid="terms-privacy-section">
-            <h2 className="text-xl font-medium text-white">
+            <h2 className={TypographyTokens.docsSectionTitle}>
               5. Account Data, Privacy &amp; Self-Service Deletion
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">

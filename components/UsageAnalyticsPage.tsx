@@ -27,7 +27,7 @@ import {
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
-import { Button, Pill, type PillTone, Callout, ToolbarSearch, LayoutSizes } from './ui/Primitives';
+import { Button, Pill, type PillTone, Callout, ToolbarSearch, LayoutSizes, TypographyTokens } from './ui/Primitives';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { computeBatchScenesTokenCost, isAutoBridgeSceneForPricing } from '../shared/multiSceneUtils';
 import { evaluateOnboardingStatus, OnboardingProgress } from '../utils/onboardingStatus';
@@ -3944,7 +3944,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
     return (
         <div className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-display flex flex-col relative select-text zcene-print-unlock">
-            <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70 print:hidden">
+            <div className={`${LayoutSizes.subpageHeaderShell} print:hidden`}>
                 <Header
                     user={user}
                     onLogoClick={onLogoClick}
@@ -3972,7 +3972,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
             </div>
 
             <div ref={containerRef} className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col zcene-print-unlock">
-                <main className={`${LayoutSizes.subpageContainer} py-6 sm:py-8 flex-grow zcene-print-root print:py-0 print:px-0 print:max-w-none`}>
+                <main className={`${LayoutSizes.subpageContainer} ${LayoutSizes.subpageMainPadding} flex-grow zcene-print-root print:py-0 print:px-0 print:max-w-none`}>
                 <div className="max-w-6xl mx-auto space-y-6 print:max-w-none">
                     <PrintMasthead
                         documentTitle="DISCOVERY LEDGER"
@@ -3982,7 +3982,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                     {/* Header Info */}
                     <div className="border-b border-zinc-800 pb-4 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
                         <div>
-                            <h2 className="text-3xl font-medium text-white mb-2">The Discovery Ledger</h2>
+                            <h1 className={`${TypographyTokens.destinationTitle} mb-2`}>The Discovery Ledger</h1>
                             <p className="text-zinc-400 text-sm max-w-2xl leading-relaxed">
                                 {isNormalUserView 
                                     ? "Your personal Token Wallet, curated Zcene history, token receipts, and archived Stack discoveries."
@@ -4380,7 +4380,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                 <div data-testid="token-transactions-ledger" className="space-y-4">
                                     <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
                                         <div className="min-w-0 max-w-xl">
-                                            <h3 className="text-xl font-medium text-white">Token Activity & Top-Up Receipts</h3>
+                                            <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Token Activity & Top-Up Receipts</h3>
                                             <p className="text-xs text-zinc-400 mt-1">
                                                 Unified Zcene curations, workspace lifecycle status, artist lookups, Deep Web Q&amp;A unlocks, and wallet receipts. Shared Zcenes cost 0 Tokens.
                                             </p>
@@ -4544,7 +4544,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             inert={isSmallScreen && isArchiveSearchOpen}
                                         >
                                             <div className="flex items-center gap-2.5 flex-wrap">
-                                                <h3 className="text-xl font-medium text-white">Stack Archive</h3>
+                                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Stack Archive</h3>
                                                 {isInspectingOtherUser && (
                                                     <Pill
                                                         data-testid="stack-archive-readonly-badge"
@@ -4842,7 +4842,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 border-b border-zinc-800 pb-4">
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-2.5">
-                                            <h3 className="text-lg sm:text-xl font-medium text-white leading-snug">
+                                            <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white leading-snug`}>
                                                 Author P&amp;L
                                             </h3>
                                             <Pill tone="neutral" variant="outlined" size="sm" mono>
@@ -4895,7 +4895,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
                                             <div className="flex items-start sm:items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
-                                                <h3 className="text-lg sm:text-xl font-medium text-white leading-snug">
+                                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white leading-snug`}>
                                                     JIT Auto-Healing Telemetry
                                                 </h3>
                                                 <InfoTooltip
@@ -5094,7 +5094,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
                                             <div className="flex items-start sm:items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
-                                                <h3 className="text-lg sm:text-xl font-medium text-white leading-snug">
+                                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white leading-snug`}>
                                                     Failed &amp; Auto-Refunded Curations
                                                 </h3>
                                                 <InfoTooltip

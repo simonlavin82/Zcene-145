@@ -2,8 +2,12 @@ import React from 'react';
 import { View } from '../../types';
 import { Check, ArrowLeft } from 'lucide-react';
 import { SurfaceBorderTokens } from './surfaceTokens';
+import { TypographyTokens } from './typographyTokens';
+import { LayoutSizes } from './layoutTokens';
 
 export { SurfaceBorderTokens } from './surfaceTokens';
+export { TypographyTokens } from './typographyTokens';
+export { LayoutSizes } from './layoutTokens';
 
 export { ToolbarSearch } from './ToolbarSearch';
 export type { ToolbarSearchProps } from './ToolbarSearch';
@@ -50,20 +54,7 @@ export {
 } from './MarkerInkPopover';
 export type { MarkerInkPopoverProps } from './MarkerInkPopover';
 
-// --- Layout Primitives & Sizings ---
-
-export const LayoutSizes = {
-  topHeader: 'h-16', // Restored roomier height for the main project header
-  headerBar: 'h-12', // Universal strict standard for all structural panel/control bars
-  controlBar: 'h-9', // Exact token alignment for toolbar toggles and dropdown buttons
-  panelRadius: 'rounded-2xl', // Standardized radius for primary layout panels
-  modalRadius: 'rounded-2xl', // Standardized radius for modal containers
-  shellRailX: 'px-4', // Tier 1: Fluid App Shell chrome rail (16px)
-  workspaceFrame: 'px-4 pb-4 gap-4', // Tier 1: Desktop workspace bento frame (16px outer, bottom, and gutters)
-  subpageContainer: 'container mx-auto px-4 sm:px-6 lg:px-8', // Tier 2: Centered subpages and docs shells
-  zineCanvasPadding: 'px-4 md:px-6 lg:px-8', // Tier 2: Editorial Zine spread outer margin
-  zineEditorialMax: 'max-w-[1400px] mx-auto', // Tier 2: Editorial Zine spread max width
-};
+// --- Layout Primitives & Sizings (re-exported from ./layoutTokens) ---
 
 // --- Floating Canvas Controls ---
 

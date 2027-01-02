@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ModalBackdrop, ModalContainer, ModalHeader } from './Dialog';
-import { LayoutSizes } from './Primitives';
+import { LayoutSizes } from './layoutTokens';
 
 export interface DocsNavItem {
   id: string;
@@ -521,7 +521,7 @@ export const DocsPageShell: React.FC<DocsPageShellProps> = ({
   return (
     <div className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-display flex flex-col relative zcene-print-unlock">
       {/* Pinned Top Header Shell (matches Dashboard & Graph) */}
-      <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70 print:hidden">
+      <div className={`${LayoutSizes.subpageHeaderShell} print:hidden`}>
         {header}
       </div>
 
@@ -550,7 +550,7 @@ export const DocsPageShell: React.FC<DocsPageShellProps> = ({
             hideInPrint={true}
           />
 
-          <main className={`flex-1 py-8 lg:py-10 min-w-0 zcene-print-root print:py-0 ${mainClassName}`}>
+          <main className={`flex-1 ${LayoutSizes.subpageMainPadding} min-w-0 zcene-print-root print:py-0 ${mainClassName}`}>
             {printMasthead}
             {children}
           </main>

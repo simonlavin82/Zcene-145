@@ -3,7 +3,7 @@ import { Pin } from 'lucide-react';
 import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon, TokenIcon } from './Icons';
 import Header from './Header';
-import { Button, ContextualIndicator, Pill } from './ui/Primitives';
+import { Button, ContextualIndicator, Pill, TypographyTokens } from './ui/Primitives';
 import { HairlineRow } from './ui/HairlineRow';
 import { GravityDots } from './GravityReadout';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
@@ -554,7 +554,7 @@ const LegendItem: React.FC<LegendItemProps> = ({ icon, color, title, description
                     {icon}
                 </span>
             </div>
-            <h3 className="text-xl font-medium text-white">{title}</h3>
+            <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>{title}</h3>
         </div>
         <p className="text-base text-zinc-400 leading-relaxed">{description}</p>
     </div>
@@ -562,7 +562,7 @@ const LegendItem: React.FC<LegendItemProps> = ({ icon, color, title, description
 
 const HelpSection: React.FC<{ title: string; id?: string; children: React.ReactNode }> = ({ title, id, children }) => (
     <section id={id} className="scroll-mt-6">
-        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">{title}</h2>
+        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>{title}</h2>
         {children}
     </section>
 );
@@ -738,7 +738,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     <section id="what-zcene-can-do" className="scroll-mt-6">
                         <div className="mb-10 border-b border-zinc-700 pb-8">
                             <div className="flex items-start justify-between gap-4 mb-4">
-                                <h1 className="text-3xl font-medium text-white">Help</h1>
+                                <h1 className={TypographyTokens.destinationTitle}>Help</h1>
                                 <SaveAsPdfButton
                                     onClick={handlePrint}
                                     testId="help-save-pdf-btn"
@@ -750,7 +750,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                             </p>
                         </div>
 
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">What Zcene can do</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>What Zcene can do</h2>
                         <div
                             data-testid="help-what-zcene-can-do"
                             className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4 zcene-print-keep"
@@ -824,7 +824,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mt-14">
                             <div className="space-y-4">
-                                <h4 className="text-xl font-medium text-white flex items-center gap-3">
+                                <h4 className="text-base font-medium text-white flex items-center gap-3">
                                     <span className="material-symbols-outlined text-primary">visibility</span>
                                     Focus &amp; Hover Insights
                                 </h4>
@@ -833,7 +833,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </p>
                             </div>
                             <div className="space-y-4">
-                                <h4 className="text-xl font-medium text-white flex items-center gap-3">
+                                <h4 className="text-base font-medium text-white flex items-center gap-3">
                                     <span className="material-symbols-outlined text-primary">filter_list</span>
                                     Legend Filters &amp; Cross-Scene Bridges
                                 </h4>
@@ -1329,7 +1329,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="w-10 h-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center border border-primary/30">
                                         <span className="material-symbols-outlined !text-2xl">mail</span>
                                     </div>
-                                    <h4 className="text-xl font-medium text-white">Email Support</h4>
+                                    <h4 className="text-base font-medium text-white">Email Support</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
                                         Official inquiries, billing assistance, GDPR data requests, manual token reviews, and bug reports. Responses typically arrive within 24-48 business hours.
                                     </p>
@@ -1360,7 +1360,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="w-10 h-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center border border-primary/30">
                                         <InstagramIcon className="w-5 h-5 text-primary" />
                                     </div>
-                                    <h4 className="text-xl font-medium text-white">Community &amp; Official T-Shirts</h4>
+                                    <h4 className="text-base font-medium text-white">Community &amp; Official T-Shirts</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
                                         Order exclusive made-to-order Black &amp; White Zcene T-shirts (sizes S-XXL) by sending your size, color, and delivery location via Instagram DM or email. Once confirmed, settle payment via{' '}
                                         <a

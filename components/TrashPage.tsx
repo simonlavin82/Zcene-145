@@ -9,7 +9,7 @@ import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUti
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
-import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
+import { Button, ToolbarSearch, LayoutSizes, TypographyTokens } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
@@ -250,7 +250,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
 
   return (
     <div className="h-full w-full overflow-hidden bg-background-dark text-white selection:bg-primary selection:text-black flex flex-col relative">
-      <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70">
+      <div className={LayoutSizes.subpageHeaderShell}>
         <Header
           user={user}
           onLogoClick={onLogoClick}
@@ -278,12 +278,12 @@ export const TrashPage: React.FC<TrashPageProps> = ({
       </div>
 
       <div className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col">
-        <main className={`${LayoutSizes.subpageContainer} py-10 flex-grow`}>
+        <main className={`${LayoutSizes.subpageContainer} ${LayoutSizes.subpageMainPadding} flex-grow`}>
         <div className="max-w-6xl mx-auto space-y-8">
           {/* Header Info & Controls */}
           <div className="border-b border-zinc-800 pb-6 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
             <div>
-              <h2 className="text-3xl font-medium text-white mb-2">Trash</h2>
+              <h1 className={`${TypographyTokens.destinationTitle} mb-2`}>Trash</h1>
               <p className="text-zinc-400 text-sm max-w-2xl leading-relaxed">
                 Trashed Zcenes stay here for 30 days and can be restored for free before being permanently deleted. Your token receipts always remain saved in your account.
               </p>

@@ -34,7 +34,7 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, StickyNotePopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, TypographyTokens, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, StickyNotePopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, MarkerInkPopover, useMarkerSoloDismissal, type MarkerAnnotationLayer, type MarkerInkActivatePayload } from './ui/Primitives';
 import { normalizeEntityNoteKey, normalizeEntityNoteText } from '../shared/entityNotes';
 import { resolveMarkerInkToken } from '../shared/markerInkTokens';
 import {
@@ -9089,7 +9089,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         {!isCollapsed && (
                             <div className="flex items-center gap-4 overflow-hidden">
                                 <div className="flex items-center gap-2">
-                                    <h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Deep Cuts</h2>
+                                    <h2 className={TypographyTokens.panelTitle}>Deep Cuts</h2>
                                     <ContextualIndicator size="md" state={unreadCount > 0 ? 'action' : 'passive'}>
                                         {activeNodes.length}
                                     </ContextualIndicator>

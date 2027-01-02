@@ -259,8 +259,8 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
       // Keeps elevated Destination Page Title heading (Your Crates) in consolidated heading row
       const cratesHeading = screen.getByRole('heading', { level: 1, name: 'Your Crates' });
       expect(cratesHeading).toBeInTheDocument();
-      expect(cratesHeading.className).toContain('text-2xl');
-      expect(cratesHeading.className).toContain('sm:text-3xl');
+      expect(cratesHeading.className).toContain('text-xl');
+      expect(cratesHeading.className).toContain('sm:text-2xl');
       expect(cratesHeading.className).toContain('font-medium');
       expect(cratesHeading.className).toContain('text-white');
       expect(cratesHeading.className).toContain('tracking-tight');

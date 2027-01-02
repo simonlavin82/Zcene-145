@@ -431,6 +431,11 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     expect(LayoutSizes.subpageContainer).toBe('container mx-auto px-4 sm:px-6 lg:px-8');
     expect(LayoutSizes.zineCanvasPadding).toBe('px-4 md:px-6 lg:px-8');
     expect(LayoutSizes.zineEditorialMax).toBe('max-w-[1400px] mx-auto');
+    expect(LayoutSizes.cratesMainPadding).toBe('pt-7 sm:pt-8 pb-24 sm:pb-32');
+    expect(LayoutSizes.cratesHeadingStack).toBe('space-y-4 sm:space-y-5');
+    expect(LayoutSizes.cratesGridTopClearance).toBe('pt-6');
+    expect(LayoutSizes.subpageMainPadding).toBe('py-7 sm:py-8');
+    expect(LayoutSizes.subpageHeaderShell).toBe('shrink-0 relative z-[100] bg-background-dark md:border-b md:border-zinc-800');
 
     const headerSrc = fs.readFileSync(path.resolve(__dirname, '../components/Header.tsx'), 'utf-8');
     const homeSrc = fs.readFileSync(path.resolve(__dirname, '../components/HomePage.tsx'), 'utf-8');
@@ -444,7 +449,9 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     expect(headerSrc).toContain('LayoutSizes.shellRailX');
     expect(homeSrc).toContain('LayoutSizes.shellRailX');
     expect(homeSrc).toContain('LayoutSizes.topHeader');
-    expect(dashSrc).toContain('w-full ${LayoutSizes.shellRailX} pt-4 sm:pt-6 pb-24 sm:pb-32');
+    expect(dashSrc).toContain('w-full ${LayoutSizes.shellRailX} ${LayoutSizes.cratesMainPadding}');
+    expect(dashSrc).toContain('LayoutSizes.cratesHeadingStack');
+    expect(dashSrc).toContain('LayoutSizes.cratesGridTopClearance');
     expect(graphSrc).toContain('LayoutSizes.workspaceFrame');
     expect(analyticsSrc).toContain('LayoutSizes.subpageContainer');
     expect(trashSrc).toContain('LayoutSizes.subpageContainer');

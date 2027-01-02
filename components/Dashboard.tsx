@@ -16,7 +16,7 @@ import { PROFILE_COLORS } from './SharedModals';
 import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
-import { Button, ToolbarSearch, LayoutSizes, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
+import { Button, ToolbarSearch, LayoutSizes, TypographyTokens, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 import { getDefaultCrateColorForBucket, packCratesForRecentGrid } from '../utils/cratePacking';
@@ -708,11 +708,11 @@ const Dashboard: React.FC<DashboardProps> = ({
 
       
       <div className="flex-grow w-full overflow-y-auto relative">
-        <main className={`w-full ${LayoutSizes.shellRailX} pt-4 sm:pt-6 pb-24 sm:pb-32`}>
-          <div className="w-full space-y-4 sm:space-y-5">
+        <main className={`w-full ${LayoutSizes.shellRailX} ${LayoutSizes.cratesMainPadding}`}>
+          <div className={`w-full ${LayoutSizes.cratesHeadingStack}`}>
           <div data-testid="crates-heading-row" className="flex items-center justify-between gap-2 w-full">
             <div className="flex items-center gap-1.5 min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-medium text-white tracking-tight truncate">
+              <h1 className={`${TypographyTokens.destinationTitle} truncate`}>
                 Your Crates
               </h1>
               {activeProjects.length > 0 && (
@@ -851,7 +851,7 @@ const Dashboard: React.FC<DashboardProps> = ({
               </Button>
             </div>
           ) : view === 'grid' ? (
-            <div ref={gridContainerRef} className="w-full flex flex-wrap gap-x-8 gap-y-12 items-start pt-6">
+            <div ref={gridContainerRef} className={`w-full flex flex-wrap gap-x-8 gap-y-12 items-start ${LayoutSizes.cratesGridTopClearance}`}>
               {gridBucketKeys.map((bucketKey) => {
                 const projectsInBucket = groupedProjects[bucketKey] || [];
                 const count = projectsInBucket.length;

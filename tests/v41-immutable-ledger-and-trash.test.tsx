@@ -357,7 +357,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(headerTitle).toHaveTextContent('Trash');
 
       // Clean page title
-      expect(screen.getByRole('heading', { level: 2, name: 'Trash' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Trash' })).toBeInTheDocument();
 
       // Renders only trashed projects (Spaced), strictly hides active Turnstile
       expect(screen.getByText('Spaced')).toBeInTheDocument();

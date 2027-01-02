@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Callout, LINK_UTILITY_CLASS } from './Primitives';
+import { TypographyTokens } from './typographyTokens';
 
 export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () => void; className?: string }> = ({ children, onClick, className = '' }) => {
   const hasCustomZ = /\bz-(?:\[[^\]]+\]|\d+)/.test(className);
@@ -23,7 +24,7 @@ export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () =
 export const MODAL_MAX_WIDTH_CLASS = 'max-w-lg';
 export const MODAL_RAIL_X_CLASS = 'px-4 sm:px-5';
 
-export const MODAL_TITLE_CLASS = 'text-base sm:text-lg font-medium text-white truncate';
+export const MODAL_TITLE_CLASS = TypographyTokens.modalTitle;
 
 export const MODAL_RECEIPT_CARD_CLASS = 'bg-zinc-950/80 border border-zinc-800 rounded-xl p-3.5 sm:p-4 space-y-2.5';
 export const MODAL_RECEIPT_DIVIDER_CLASS = 'border-t border-zinc-800/80';

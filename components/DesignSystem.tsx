@@ -50,6 +50,7 @@ import {
   type PersonalNoteComposerProps,
   type PersonalNoteComposerHandle,
   LayoutSizes,
+  TypographyTokens,
   SurfaceBorderTokens,
   CanvasControlBaseStyles,
   CanvasControlStyles,
@@ -122,6 +123,7 @@ export {
   type ZineSceneOption,
   type ZineOverlapOption,
   LayoutSizes,
+  TypographyTokens,
   SurfaceBorderTokens,
   CanvasControlBaseStyles,
   CanvasControlStyles,
@@ -293,7 +295,7 @@ export const MarkerInkLabDemo: React.FC = () => {
   return (
     <div className="space-y-6" data-testid="marker-ink-lab">
       <div className="flex flex-col gap-2">
-        <h3 className="text-xl font-medium text-zinc-200">
+        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>
           Tactile Editorial Annotations (Ink Lab)
         </h3>
         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
@@ -1477,7 +1479,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     <section id="introduction">
                         <div className="mb-10 border-b border-zinc-700 pb-8">
                             <div className="flex items-start justify-between gap-4 mb-4">
-                                <h1 className="text-3xl font-medium text-white">Design System</h1>
+                                <h1 className={TypographyTokens.destinationTitle}>Design System</h1>
                                 <SaveAsPdfButton
                                     onClick={handlePrint}
                                     testId="design-save-pdf-btn"
@@ -1490,10 +1492,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <strong className="text-zinc-300 font-medium">Governance Intent:</strong> This is the source of truth for all UI components, interaction patterns, and visual specs. Any proposed changes to layout, spacing, or component behavior must align with these specs to ensure consistency across the Zcene application.
                             </p>
                         </div>
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Introduction</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Introduction</h2>
                         <div className="space-y-8">
                             <div className="bg-zinc-900/50 border border-zinc-800 p-8 rounded-xl">
-                                <h3 className="text-xl font-medium text-primary mb-4">Zcene Design Philosophy: Neo-Retro Fusion</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Zcene Design Philosophy: Neo-Retro Fusion</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-4xl">
                                     The Zcene design system is built on a deliberate harmony between <strong>Nostalgic Audio Culture</strong> and <strong>Modern Fluid Architecture</strong>. 
                                     We embrace the textured depth, high-contrast borders, and technical data typography of early web subcultures while encasing the application in soft, rounded structural containers and fluid interactive feedback.
@@ -1546,7 +1548,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="border-radius">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Border Radius & Structural Geometry</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Border Radius & Structural Geometry</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Zcene uses a balanced, 3-tier concentric border radius system (plus <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">rounded-full</code> for pills, avatars, and swatches) that pairs modern softened geometry with raw retro audio texture and monospace telemetry.
@@ -1596,7 +1598,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div className="p-6 sm:p-8 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-5 zcene-print-keep" data-testid="design-system-concentric-shells">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <h3 className="text-lg font-medium text-white">Derived Concentric Shells (Outer = Inner + Padding)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Derived Concentric Shells (Outer = Inner + Padding)</h3>
                                     <code className="text-[11px] font-mono text-primary bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">R_outer = R_inner + Padding</code>
                                 </div>
                                 <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
@@ -1629,10 +1631,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="color-palette">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Color Palette</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Color Palette</h2>
                         <div className="space-y-16">
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Primary & Brand</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Primary & Brand</h3>
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
                                     <ColorSwatch name="Primary" hex="#F6E468" className="bg-primary" />
                                     <ColorSwatch name="Scene Accent" hex="var(--scene-accent)" style={{ backgroundColor: 'var(--scene-accent, #F6E468)' }} description="Dynamic context-aware color driven by image extraction. Strictly restricted to ambient atmospheric glows behind artwork. Functional UI controls remain yellow." />
@@ -1642,7 +1644,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
                             
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Backgrounds</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Backgrounds</h3>
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
                                     <ColorSwatch name="Dark" hex="#111113" className="bg-background-dark" />
                                     <ColorSwatch name="Light" hex="#f6f6f8" className="bg-background-light" />
@@ -1650,7 +1652,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">UI & Text</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>UI & Text</h3>
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
                                     <ColorSwatch name="Recessed Surface" hex="#09090b" className="bg-zinc-950" />
                                     <ColorSwatch name="UI Background" hex="#18181b" className="bg-zinc-900" />
@@ -1664,7 +1666,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">States & Accents</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>States & Accents</h3>
                                 <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
                                     <ColorSwatch name="Error" hex="#ef4444" className="bg-red-500" />
                                     <ColorSwatch name="Library Tag" hex="#0ea5e9" className="bg-sky-500" />
@@ -1676,7 +1678,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div>
                                 <div className="mb-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Zcene Categorical Palette</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Zcene Categorical Palette</h3>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-2xl">
                                         These vibrant "Markers" colors are the universal source of truth for all sequential UI mappings. Paired dark-mode and white-paper print ink tokens live in <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">shared/markerInkTokens.ts</code> so hand-drawn editorial annotations, Crates, and D3 Connections nodes stay legible on both dark screens and white PDF exports.
                                     </p>
@@ -1773,11 +1775,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="iconography">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Iconography</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Iconography</h2>
                         
                         <div className="space-y-16">
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
-                                <h3 className="text-xl font-medium text-primary mb-4">Icon Size Scale</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Icon Size Scale</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
                                     Zcene uses two standardized icon sizes to ensure visual clarity and consistent touch targets across the interface. Standard UI icons are optimized at <strong>18px</strong> for a refined, modern aesthetic.
                                 </p>
@@ -1789,7 +1791,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Navigation, Panels &amp; Canvas Controls</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Navigation, Panels &amp; Canvas Controls</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                                     <IconDisplay icon={<ArrowLeft size={18} strokeWidth={2} />} name="Back (Header)" pxSize="18px" description="Canonical top-left header navigation on Projects and Subpages, routing deterministically back to the prior workspace, Crates, or Landing." implementation="<BackButton /> (<ArrowLeft size={18} strokeWidth={2} />)" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">left_panel_open</span>} name="Left Panel Open" pxSize="18px" description="Structural sidebar toggle: expands Left Roots Panel." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -1816,7 +1818,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Zine, Editorial &amp; Audio Actions</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Zine, Editorial &amp; Audio Actions</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                                     <IconDisplay icon={<span className="material-symbols-outlined">auto_stories</span>} name="Open Zine" pxSize="18px" description="Opens the full-screen Magazine View / Zine editorial layout from Deep Cuts." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">picture_as_pdf</span>} name="Save as PDF" pxSize="18px" description="Triggers print-clean Zine PDF export from the Zine sticky toolbar." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -1838,7 +1840,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Library, Stack &amp; Project Lifecycle</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Library, Stack &amp; Project Lifecycle</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                                     <IconDisplay icon={<StackIcon className="!text-[18px]" />} name="My Stack (layers)" pxSize="18px" description="Opens the user's saved artists & labels discovery stack." implementation="&lt;StackIcon className=&quot;!text-[18px]&quot; /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">archive</span>} name="Archive from Stack" pxSize="18px" description="Moves an active My Stack item into permanent Stack Archive provenance." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -1853,7 +1855,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Token Economy, Verification &amp; Auth</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Token Economy, Verification &amp; Auth</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                                     <IconDisplay icon={<ZceneTokenIcon className="w-5 h-5 text-primary" />} name="Zcene Token (Z-Coin)" pxSize="18px" description="Bespoke 24x24 inline SVG Z-coin (<ZceneTokenIcon /> / <TokenIcon />) marking header wallet balance, Top-Up actions, token gates, and prepaid token docs." implementation="&lt;ZceneTokenIcon /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">account_balance_wallet</span>} name="Low-Balance Gate" pxSize="18px" description="Displayed in TokenConfirmationDialog when wallet balance is insufficient." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -1868,7 +1870,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Sharing &amp; Platform Integrations</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Sharing &amp; Platform Integrations</h3>
                                 <p className="text-base text-zinc-400 leading-relaxed max-w-3xl mb-8">
                                     For third-party integrations where native Material symbols are insufficient, we utilize custom SVG components matched strictly to our <strong>18px</strong> Standard UI scale.
                                 </p>
@@ -1891,7 +1893,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="layout-spacing">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Layout & Spacing</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Layout & Spacing</h2>
                         
                         <div className="space-y-12">
                             <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
@@ -1900,7 +1902,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Two-Tier Spatial Contract Rules */}
                             <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-6">
-                                <h3 className="text-xl font-medium text-primary">Two-Tier Spatial Contract &amp; Gutter Guidelines</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary`}>Two-Tier Spatial Contract &amp; Gutter Guidelines</h3>
                                 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                     <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 space-y-4">
@@ -1912,12 +1914,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             Landing Header (<code className="text-zinc-300">HomePage</code>), Global <code className="text-zinc-300">Header</code> (<code className="text-zinc-300">h-16</code>), <code className="text-zinc-300">/crates</code> (Grid &amp; List), Desktop Workspace (<code className="text-zinc-300">GraphPage</code>), and the decoupled Zine sticky toolbar + floating <code className="text-zinc-300">Close</code>/<code className="text-zinc-300">Top</code> portal lock to a fluid 16px edge rail so logos, toolbars, panels, and avatars stay optically aligned across every transition.
                                         </p>
                                         <div className="p-3 bg-zinc-900 rounded-lg border border-zinc-800 font-mono text-xs text-emerald-300 overflow-x-auto space-y-1">
-                                            <div>LayoutSizes.shellRailX = &quot;px-4&quot;</div>
-                                            <div>LayoutSizes.workspaceFrame = &quot;px-4 pb-4 gap-4&quot;</div>
+                                            <div>LayoutSizes.shellRailX = &quot;{LayoutSizes.shellRailX}&quot;</div>
+                                            <div>LayoutSizes.workspaceFrame = &quot;{LayoutSizes.workspaceFrame}&quot;</div>
+                                            <div>LayoutSizes.cratesMainPadding = &quot;{LayoutSizes.cratesMainPadding}&quot;</div>
+                                            <div>LayoutSizes.cratesHeadingStack = &quot;{LayoutSizes.cratesHeadingStack}&quot;</div>
+                                            <div>LayoutSizes.cratesGridTopClearance = &quot;{LayoutSizes.cratesGridTopClearance}&quot;</div>
                                         </div>
                                         <ul className="text-xs text-zinc-400 space-y-1.5 list-disc list-outside pl-4">
                                             <li><strong className="text-zinc-200">Equal Bento Frame:</strong> Left, right, bottom, and internal gutters between <code className="text-zinc-300">Roots</code>, <code className="text-zinc-300">Connections</code>, and <code className="text-zinc-300">Deep Cuts</code> are all 16px (<code className="text-zinc-300">px-4 pb-4 gap-4</code>), matching <code className="text-zinc-300">rounded-2xl</code> corners.</li>
-                                            <li><strong className="text-zinc-200">Crates Two-Band Rhythm:</strong> Sticky <code className="text-zinc-300">&lt;Header view=&quot;dashboard&quot; /&gt;</code> hosts desktop <code className="text-zinc-300">Search Zcenes...</code> and Grid/List beside global nav with calm neutral chrome (on mobile, compact Search takeover sits beside Z-coin, the <code className="text-zinc-300">&#8942;</code> overflow menu holding <code className="text-zinc-300">Switch to List View / Grid View</code>, and Avatar). Below, one consolidated heading row pairs <code className="text-zinc-300">Your Crates</code> + borderless Material <code className="text-zinc-300">sort</code> dropdown with <code className="text-zinc-300">+ New Zcene</code> above <code className="text-zinc-300">space-y-4 sm:space-y-5</code> and Grid View <code className="text-zinc-300">pt-6</code> preserving folder tab clearance.</li>
+                                            <li><strong className="text-zinc-200">Crates Two-Band Rhythm:</strong> Sticky <code className="text-zinc-300">&lt;Header view=&quot;dashboard&quot; /&gt;</code> hosts desktop <code className="text-zinc-300">Search Zcenes...</code> and Grid/List beside global nav with calm neutral chrome (on mobile, compact Search takeover sits beside Z-coin, the <code className="text-zinc-300">&#8942;</code> overflow menu holding <code className="text-zinc-300">Switch to List View / Grid View</code>, and Avatar). Below, <code className="text-zinc-300">&lt;main&gt;</code> consumes <code className="text-zinc-300">LayoutSizes.cratesMainPadding</code> (<code className="text-zinc-300">{LayoutSizes.cratesMainPadding}</code>) for breathing room beneath the mobile divider; one consolidated heading row pairs <code className="text-zinc-300">Your Crates</code> + borderless Material <code className="text-zinc-300">sort</code> dropdown with <code className="text-zinc-300">+ New Zcene</code> above <code className="text-zinc-300">{LayoutSizes.cratesHeadingStack}</code> and Grid View <code className="text-zinc-300">{LayoutSizes.cratesGridTopClearance}</code> preserving folder tab clearance.</li>
                                             <li><strong className="text-zinc-200">Zine Sticky Toolbar:</strong> Decoupled <code className="text-zinc-300">h-16 px-4</code> bar sits full-bleed above the centered editorial spread.</li>
                                         </ul>
                                     </div>
@@ -1931,9 +1936,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             Reading, table, documentation, and magazine spread surfaces stay intentionally bounded beneath the full-width <code className="text-zinc-300">Header</code> or Zine toolbar to preserve optimal line length and scan ergonomics.
                                         </p>
                                         <div className="p-3 bg-zinc-900 rounded-lg border border-zinc-800 font-mono text-xs text-amber-300 overflow-x-auto space-y-1">
-                                            <div>LayoutSizes.subpageContainer = &quot;container mx-auto px-4 sm:px-6 lg:px-8&quot;</div>
-                                            <div>LayoutSizes.zineCanvasPadding = &quot;px-4 md:px-6 lg:px-8&quot;</div>
-                                            <div>LayoutSizes.zineEditorialMax = &quot;max-w-[1400px] mx-auto&quot;</div>
+                                            <div>LayoutSizes.subpageContainer = &quot;{LayoutSizes.subpageContainer}&quot;</div>
+                                            <div>LayoutSizes.subpageMainPadding = &quot;{LayoutSizes.subpageMainPadding}&quot;</div>
+                                            <div>LayoutSizes.subpageHeaderShell = &quot;{LayoutSizes.subpageHeaderShell}&quot;</div>
+                                            <div>LayoutSizes.zineCanvasPadding = &quot;{LayoutSizes.zineCanvasPadding}&quot;</div>
+                                            <div>LayoutSizes.zineEditorialMax = &quot;{LayoutSizes.zineEditorialMax}&quot;</div>
                                         </div>
                                         <ul className="text-xs text-zinc-400 space-y-1.5 list-disc list-outside pl-4">
                                             <li><strong className="text-zinc-200">Management &amp; Docs:</strong> <code className="text-zinc-300">/analytics</code> &amp; <code className="text-zinc-300">/trash</code> (<code className="text-zinc-300">max-w-6xl</code>), <code className="text-zinc-300">DocsPageShell</code> (<code className="text-zinc-300">/help</code>, <code className="text-zinc-300">/design</code>, <code className="text-zinc-300">/engine</code>), and <code className="text-zinc-300">/terms</code> (<code className="text-zinc-300">max-w-3xl</code>).</li>
@@ -1949,7 +1956,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-4">
-                                <h3 className="text-xl font-medium text-primary">Pass 10: Runtime Performance &amp; Bundle Architecture</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary`}>Pass 10: Runtime Performance &amp; Bundle Architecture</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
                                     Shared primitives live in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/Primitives.tsx</code> (re-exported by <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">DesignSystem.tsx</code>), allowing <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">StyleGuidePage</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">UsageAnalyticsPage</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">HelpPage</code> to split into separate lazy chunks. Panel-mode Deep Cuts mount an active window (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">[viewedIndex - 1, viewedIndex + 1]</code> plus selected and audio-playing cards), while closing desktop Zine switches deterministically to panel mode on Frame 1 with a fixed <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">h-16</code> Header (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">print:hidden</code>).
                                 </p>
@@ -1958,7 +1965,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="logo">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Logo</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Logo</h2>
                         <div className="grid grid-cols-1 gap-12 bg-zinc-900 p-8 sm:p-12 rounded-xl border border-zinc-800 print-preserve-surface print-allow-break">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
                                 <div className="space-y-4">
@@ -2062,10 +2069,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="tone-of-voice">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Tone of Voice</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Tone of Voice</h2>
                         <div className="space-y-12">
                             <div className="p-8 bg-zinc-900 border border-zinc-800 rounded-xl">
-                                <h3 className="text-2xl font-medium text-primary mb-4">Verbal Identity</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Verbal Identity</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
                                     Zcene speaks like a knowledgeable, slightly edgy music curator. We value discovery over data and human connection over algorithms, even though AI is our engine. Our language is atmospheric, precise, and empowering.
                                 </p>
@@ -2107,9 +2114,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="typography">
-                        <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Typography Scale</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Typography Scale</h2>
                         <p className="text-sm text-zinc-400 mb-12 max-w-2xl leading-relaxed">
-                            Our typography system balances 1990s aesthetic impact with modern legibility. We use heavy weights (Bold) for large headlines, Title Case Medium weight (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 font-mono">text-2xl sm:text-3xl font-medium text-white tracking-tight</code>) for primary destination page headings (Your Crates, Help, Trash, The Discovery Ledger, Engine, Design System), and medium weights (Medium 500) with wide tracking (tracking-widest) for all-caps workspace panel headers ("ROOTS", "CONNECTIONS", "DEEP CUTS") so category labels act as understated structural markers without competing with main project titles or brand logos.
+                            Our typography system balances 1990s aesthetic impact with modern legibility, governed via <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 font-mono">TypographyTokens</code> in <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">components/ui/typographyTokens.ts</code>. We use Medium weight (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 font-mono">font-medium</code>) across Landing headlines (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">landingHero</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">landingSection</code>), Title Case Medium weight (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 font-mono">{TypographyTokens.destinationTitle}</code>) for all 7 primary destination page headings (Your Crates, Help, Trash, The Discovery Ledger, Engine, Design System, Terms of Service), stepped docs hierarchy (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">docsSectionTitle</code> &gt; <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">docsSubsectionTitle</code>), and wide-tracked all-caps workspace panel headers (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">panelTitle</code>) for &quot;ROOTS&quot;, &quot;CONNECTIONS&quot;, and &quot;DEEP CUTS&quot;.
                         </p>
                         <div className="space-y-16">
                             {/* Font Families */}
@@ -2131,16 +2138,18 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="flex items-center gap-3 mb-8">
                                     <span className="material-symbols-outlined text-primary !text-3xl">desktop_windows</span>
                                     <div>
-                                        <h3 className="text-xl font-medium text-white">Desktop Scale</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Desktop Scale</h3>
                                         <p className="text-sm text-zinc-500 font-mono">lg+ (1024px)</p>
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                     <TypographyScaleRow role="Hero Title (H1)" sample="Be the Author" className="text-7xl font-bold tracking-tighter" classSpec="text-7xl font-bold" pixelSize="72px" weight="Bold (700)" usage="Landing page headlines. Retains heavy weight for thematic character." />
-                                     <TypographyScaleRow role="Section Title (H2)" sample="Discover Music" className="text-5xl font-bold tracking-tight" classSpec="text-5xl font-bold" pixelSize="48px" weight="Bold (700)" usage="Major section headers. Retains heavy weight for thematic character." />
-                                     <TypographyScaleRow role="Destination Page Title" sample="Your Crates" className="text-3xl font-medium tracking-tight text-white" classSpec="text-2xl sm:text-3xl font-medium tracking-tight" pixelSize="30px" weight="Medium (500)" usage="Primary destination page headings such as Your Crates on /crates, Help, Trash, Engine, and Design System." />
-                                     <TypographyScaleRow role="Lead / Subtitle" sample="Combine the power of AI..." className="text-2xl font-medium" classSpec="text-2xl font-medium" pixelSize="24px" weight="Medium (500)" usage="Introductory text." />
-                                     <TypographyScaleRow role="Panel Title (H3)" sample="Deep Cuts" className="text-lg font-medium uppercase tracking-widest" classSpec="text-lg font-medium uppercase tracking-widest" pixelSize="18px" weight="Medium (500)" usage="Panel and section headers. Refined weight with wide tracking for improved hierarchy." />
+                                     <TypographyScaleRow role="Hero Title (H1)" sample="Be the Author" className="text-7xl font-medium tracking-tighter text-white" classSpec={TypographyTokens.landingHero} pixelSize="72px" weight="Medium (500)" usage="Landing page headlines (HomePage.tsx). Aligned to live Medium weight." />
+                                     <TypographyScaleRow role="Section Title (H2)" sample="Discover Music" className="text-5xl font-medium tracking-tight text-white" classSpec={TypographyTokens.landingSection} pixelSize="48px" weight="Medium (500)" usage="Major Landing page section headers (HomePage.tsx). Aligned to live Medium weight." />
+                                     <TypographyScaleRow role="Destination Page Title" sample="Your Crates" className="text-2xl font-medium tracking-tight text-white" classSpec={TypographyTokens.destinationTitle} pixelSize="24px" weight="Medium (500)" usage="Single source of truth for all 7 destination page H1 headings: Your Crates, Trash, The Discovery Ledger, Help, Engine, Design System, and Terms of Service." />
+                                     <TypographyScaleRow role="Docs Section Title (H2)" sample="Typography Scale" className="text-xl font-medium tracking-tight text-white" classSpec={TypographyTokens.docsSectionTitle} pixelSize="20px" weight="Medium (500)" usage="Major section H2 headings on /help, /design, /engine, and /terms (H1 > H2)." />
+                                     <TypographyScaleRow role="Docs Subsection Title (H3)" sample="Secondary Buttons" className="text-lg font-medium text-zinc-200" classSpec={TypographyTokens.docsSubsectionTitle} pixelSize="18px" weight="Medium (500)" usage="Subsection H3 headings inside docs, design system, and analytics (H1 > H2 > H3)." />
+                                     <TypographyScaleRow role="Lead / Subtitle" sample="Combine the power of AI..." className="text-2xl font-medium" classSpec={TypographyTokens.landingLead} pixelSize="24px" weight="Medium (500)" usage="Introductory text." />
+                                     <TypographyScaleRow role="Panel Title (H3 / Workspace H2)" sample="Deep Cuts" className={TypographyTokens.panelTitle} classSpec={TypographyTokens.panelTitle} pixelSize="16px" weight="Medium (500)" usage="Static across breakpoints for ROOTS, CONNECTIONS, and DEEP CUTS workspace panel headers." />
                                      <TypographyScaleRow role="Body (Content)" sample="The quick brown fox jumps over the lazy dog." className="text-base text-zinc-300 leading-relaxed font-normal" classSpec="text-base font-normal" pixelSize="16px" weight="Regular (400)" usage="Standard Body Copy, bios, and descriptions." />
                                      <TypographyScaleRow role="Data Value" sample="Emo / Indie Rock" className="text-sm font-normal text-zinc-200" classSpec="text-sm font-normal" pixelSize="14px" weight="Regular" usage="Key data points within cards and details panels. Kept static at 14px across all breakpoints to ensure optimum scannability without layout fracturing." />
                                      <TypographyScaleRow role="System Timestamp / Data" sample="27/06/2026 • 8:09 am" className="font-mono text-xs text-zinc-300 font-normal" classSpec="font-mono text-xs font-normal" pixelSize="12px" weight="Regular (400)" usage="Standardized across project cards, ledger timestamps, and chat logs." />
@@ -2154,16 +2163,18 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="flex items-center gap-3 mb-8">
                                     <span className="material-symbols-outlined text-primary !text-3xl">smartphone</span>
                                     <div>
-                                        <h3 className="text-xl font-medium text-white">Mobile Scale</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Mobile Scale</h3>
                                         <p className="text-sm text-zinc-500 font-mono">&lt;lg</p>
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                     <TypographyScaleRow role="Hero Title (H1)" sample="Be the Author" className="text-4xl font-bold tracking-tighter" classSpec="text-4xl font-bold" pixelSize="36px" weight="Bold (700)" usage="Landing page headlines." />
-                                     <TypographyScaleRow role="Section Title (H2)" sample="Discover Music" className="text-3xl font-bold tracking-tight" classSpec="text-3xl font-bold" pixelSize="30px" weight="Bold (700)" usage="Major section headers." />
-                                     <TypographyScaleRow role="Destination Page Title" sample="Your Crates" className="text-2xl font-medium tracking-tight text-white" classSpec="text-2xl sm:text-3xl font-medium tracking-tight" pixelSize="24px" weight="Medium (500)" usage="Primary destination page headings on mobile viewports, scaling up to 30px at sm+." />
-                                     <TypographyScaleRow role="Lead / Subtitle" sample="Combine the power of AI..." className="text-lg font-medium" classSpec="text-lg font-medium" pixelSize="18px" weight="Medium (500)" usage="Introductory text." />
-                                     <TypographyScaleRow role="Panel Title (H3)" sample="Deep Cuts" className="text-base font-medium uppercase tracking-widest" classSpec="text-base font-medium uppercase tracking-widest" pixelSize="16px" weight="Medium (500)" usage="Panel headers." />
+                                     <TypographyScaleRow role="Hero Title (H1)" sample="Be the Author" className="text-4xl font-medium tracking-tighter text-white" classSpec={TypographyTokens.landingHero} pixelSize="36px" weight="Medium (500)" usage="Landing page headlines (HomePage.tsx)." />
+                                     <TypographyScaleRow role="Section Title (H2)" sample="Discover Music" className="text-3xl font-medium tracking-tight text-white" classSpec={TypographyTokens.landingSection} pixelSize="30px" weight="Medium (500)" usage="Major Landing page section headers (HomePage.tsx)." />
+                                     <TypographyScaleRow role="Destination Page Title" sample="Your Crates" className="text-xl font-medium tracking-tight text-white" classSpec={TypographyTokens.destinationTitle} pixelSize="20px" weight="Medium (500)" usage="Primary destination page headings on mobile viewports, scaling up to 24px at sm+." />
+                                     <TypographyScaleRow role="Docs Section Title (H2)" sample="Typography Scale" className="text-lg font-medium tracking-tight text-white" classSpec={TypographyTokens.docsSectionTitle} pixelSize="18px" weight="Medium (500)" usage="Major section H2 headings on mobile viewports, scaling up to 20px at sm+." />
+                                     <TypographyScaleRow role="Docs Subsection Title (H3)" sample="Secondary Buttons" className="text-base font-medium text-zinc-200" classSpec={TypographyTokens.docsSubsectionTitle} pixelSize="16px" weight="Medium (500)" usage="Subsection H3 headings on mobile viewports, scaling up to 18px at sm+." />
+                                     <TypographyScaleRow role="Lead / Subtitle" sample="Combine the power of AI..." className="text-lg font-medium" classSpec={TypographyTokens.landingLead} pixelSize="18px" weight="Medium (500)" usage="Introductory text." />
+                                     <TypographyScaleRow role="Panel Title (H3 / Workspace H2)" sample="Deep Cuts" className={TypographyTokens.panelTitle} classSpec={TypographyTokens.panelTitle} pixelSize="16px" weight="Medium (500)" usage="Static across breakpoints for ROOTS, CONNECTIONS, and DEEP CUTS workspace panel headers." />
                                      <TypographyScaleRow role="Body (Content)" sample="The quick brown fox jumps over the lazy dog." className="text-sm text-zinc-300 font-normal" classSpec="text-sm font-normal" pixelSize="14px" weight="Regular (400)" usage="Max readability." />
                                      <TypographyScaleRow role="Mobile Compact Reading" sample="A defining force in modern beatdown hardcore, originating from Michigan." className="text-[13px] text-zinc-400 leading-normal font-normal" classSpec="text-[13px] font-normal" pixelSize="13px" weight="Regular (400)" usage="Dedicated edge-case token for dense multi-line reading inside mobile Connections top-drop snippet banners (Zone 1 lead DNA, Zone 2 bullets and fallback, and metadata/genre lines). Desktop snippets stay at text-xs (12px)." />
                                 </div>
@@ -2174,7 +2185,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="flex items-center gap-3 mb-8">
                                     <span className="material-symbols-outlined text-primary !text-3xl">link</span>
                                     <div>
-                                        <h3 className="text-xl font-medium text-white">Shared Styles</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Shared Styles</h3>
                                     </div>
                                 </div>
                                 <div className="space-y-6">
@@ -2188,7 +2199,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="flex items-center gap-3 mb-8">
                                     <span className="material-symbols-outlined text-purple-400 !text-3xl">auto_awesome</span>
                                     <div>
-                                        <h3 className="text-xl font-medium text-white">Editorial / Fluid Scale</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Editorial / Fluid Scale</h3>
                                         <p className="text-sm text-zinc-500 font-mono">Responsive clamp()</p>
                                     </div>
                                 </div>
@@ -2202,7 +2213,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="mt-12 p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
                                 <div className="flex items-center gap-3">
                                     <span className="material-symbols-outlined text-primary">auto_stories</span>
-                                    <h3 className="text-lg font-medium text-white">Magazine View Typography Rules</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Magazine View Typography Rules</h3>
                                 </div>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
                                     To restore the large-format editorial impact of the magazine layout, typography sizes are standardized and kept static (non-dynamic) to prevent text shrinkage and layout inconsistencies across cards:
@@ -2217,7 +2228,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="mt-6 p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
                                 <div className="flex items-center gap-3">
                                     <span className="material-symbols-outlined text-primary">data_object</span>
-                                    <h3 className="text-lg font-medium text-white">Data & Transactional Typography Guidelines</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Data & Transactional Typography Guidelines</h3>
                                 </div>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
                                     To ensure strict visual alignment and consistent number geometry across all views and ledgers, chronological and monetary metrics are standardized to use the monospace typeface:
@@ -2231,11 +2242,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="visuals">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Visuals</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Visuals</h2>
                         
                         <div className="space-y-12">
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
-                                <h3 className="text-xl font-medium text-primary mb-4">Intent & Aesthetic</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Intent & Aesthetic</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
                                     Zcene features use high-fidelity, atmospheric visuals to demonstrate the platform's immersive nature.
                                 </p>
@@ -2243,7 +2254,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Artist Feature Visual</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Artist Feature Visual</h3>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
                                         Demonstrates the <strong>Root Management</strong> interface. It visualizes the transition from manual entry or library selection to an actionable state. The primary CTA uses an animated pulse when root artists are pending.
                                     </p>
@@ -2266,7 +2277,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                 <div className="space-y-6 md:col-span-2">
                                     <div>
-                                        <h3 className="text-xl font-medium text-zinc-200">Album Artwork Frame &amp; Contextual Hover Effect</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Album Artwork Frame &amp; Contextual Hover Effect</h3>
                                         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mt-2">
                                             Hero artist album sleeves in both <strong>Deep Cuts</strong> and <strong>Zine View</strong> use a soft outer contextual halo driven by <code className="text-xs font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">--scene-accent</code> paired with a crisp neutral glass bezel on <code className="text-xs font-mono text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded">z-[25]</code>. Hovering activates the halo, bezel, micro-bleed inward zoom, audio play disc, and cover-swap trigger through a shared <code className="text-xs font-mono text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded">group/artwork</code> wrapper while keeping the sleeve frame stationary so anchored popovers never shift.
                                         </p>
@@ -2364,7 +2375,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Connections Feature Visual</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Connections Feature Visual</h3>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
                                         The core interactive experience. This visual uses a live, simplified D3 simulation to show real-time physics, node categorization symbols, and the floating legend UI.
                                     </p>
@@ -2385,7 +2396,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                 <div className="space-y-6 md:col-span-2">
-                                    <h3 className="text-xl font-medium text-zinc-200">Deep Cut Feature Visual</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Deep Cut Feature Visual</h3>
                                     <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
                                         Documentation for the <strong>AI Insight Engine</strong>. It showcases the conversational interface, metadata categorization, and the carousel-based navigation for exploring multiple results.
                                     </p>
@@ -2426,7 +2437,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     {/* ==================== COMPONENTS ==================== */}
 
                     <section id="alerts-callouts" data-testid="design-system-alerts-callouts">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Alerts &amp; Callouts</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Alerts &amp; Callouts</h2>
 
                         <div className="space-y-12">
                             <div className="space-y-3 max-w-3xl">
@@ -2438,7 +2449,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* 4-Tone Semantic Matrix */}
                             <div className="space-y-4">
                                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-800 pb-3">
-                                    <h3 className="text-xl font-medium text-zinc-200">Semantic Tone Matrix (Default Density)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Semantic Tone Matrix (Default Density)</h3>
                                     <span className="text-xs font-mono text-zinc-500">rounded-xl · p-3.5 · gap-2.5</span>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-zinc-950 border border-zinc-800 rounded-2xl p-5 print-preserve-surface">
@@ -2541,7 +2552,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="badges-tags">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Pills</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Pills</h2>
 
                         <div className="space-y-12">
                             {/* Block 1: 3-Way Shape Contract */}
@@ -2581,7 +2592,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="space-y-4">
                                 <div className="border-b border-zinc-800 pb-3 space-y-1">
                                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                        <h3 className="text-xl font-medium text-zinc-200">Canonical Pill Matrix (5 Tones · 3 Variants · 2 Sizes)</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Canonical Pill Matrix (5 Tones · 3 Variants · 2 Sizes)</h3>
                                         <span className="text-xs font-mono text-zinc-500">sm: h-5 (20px) px-2.5 · xs: h-[18px] px-2</span>
                                     </div>
                                     <p className="text-xs text-zinc-400">
@@ -2741,12 +2752,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="buttons">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Buttons</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Buttons</h2>
                         
                         <div className="space-y-24">
                             {/* Button Size Scale */}
                             <div className="p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800">
-                                <h3 className="text-xl font-medium text-primary mb-4">Button Size Scale</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Button Size Scale</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl mb-8">
                                     Zcene uses a unified 36px (<code className="text-zinc-300">h-9</code>) visual height across desktop and mobile controls while preserving a <strong className="text-white">44px minimum touch target</strong> on mobile via an invisible vertical touch halo (<code className="text-zinc-300">before:-inset-y-1</code>). All interactive buttons use a <strong className="text-white">rounded-xl (12px)</strong> radius for a modern, accessible feel.
                                 </p>
@@ -2811,7 +2822,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Toolbar Buttons & Optical Icon Padding */}
                             <div className="p-8 bg-zinc-900/30 rounded-xl border border-zinc-800 space-y-6">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Toolbar Buttons &amp; Optical Icon Padding</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Toolbar Buttons &amp; Optical Icon Padding</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: h-9 (36px Toolbar Parity)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Leading Icon: pl-3 pr-4 gap-1.5</span>
@@ -2840,7 +2851,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Save as PDF Action (<SaveAsPdfButton />) */}
                             <div className="p-8 bg-zinc-900/30 rounded-xl border border-zinc-800 space-y-6 zcene-print-keep" data-testid="design-system-save-pdf-spec">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Save as PDF Action (&lt;SaveAsPdfButton /&gt;)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Save as PDF Action (&lt;SaveAsPdfButton /&gt;)</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">components/ui/PrintSystem.tsx</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Always print:hidden</span>
@@ -2874,7 +2885,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Primary CTAs */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Primary System CTAs</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Primary System CTAs</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
@@ -2936,7 +2947,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Accent / Active Buttons (Tier 2: Active Modes & Signature Actions) */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Accent / Active Buttons</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Accent / Active Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Tier 2: Accent / Active</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
@@ -3006,7 +3017,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Secondary Buttons (Bordered Utility & Catalog Actions) */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Secondary Buttons</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Secondary Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
@@ -3065,7 +3076,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Instant Q&A Query Chips */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Instant Q&amp;A Query Chips</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Instant Q&amp;A Query Chips</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 9999px / rounded-full</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-4 py-1.5</span>
@@ -3163,7 +3174,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Tertiary / Ghost Buttons */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Tertiary / Ghost Buttons</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Tertiary / Ghost Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
@@ -3224,7 +3235,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Support Outline */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Brand Support Action</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Brand Support Action</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch</span>
@@ -3268,7 +3279,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Compact Header Utility Controls */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Compact Header Utility Controls</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Compact Header Utility Controls</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 28px (h-7)</span>
@@ -3326,7 +3337,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Scene Tags (Interactive) */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Scene Tags (Interactive)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Scene Tags (Interactive)</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 34px</span>
@@ -3387,7 +3398,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Bordered Variant */}
                             <div className="mt-16 mb-16">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Bordered Variant</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Bordered Variant</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Size: 32x32px (w-8 h-8)</span>
@@ -3475,7 +3486,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Borderless Variant */}
                             <div className="mb-16">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Borderless Variant (&lt;BackButton /&gt; &amp; Icon Toggles)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Borderless Variant (&lt;BackButton /&gt; &amp; Icon Toggles)</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Size: w-9 h-9 md:w-8 md:h-8</span>
@@ -3564,7 +3575,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Destructive Buttons */}
                             <div className="space-y-8">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Destructive Buttons</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Destructive Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
@@ -3661,7 +3672,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="cards-crates">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Cards &amp; Crates</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Cards &amp; Crates</h2>
                         <div className="space-y-16">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Crates Grid View organizes Zcene projects into record-crate genre compartments housing live <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">&lt;DashboardProjectCard /&gt;</code> tiles. For tabular &amp; compact list views of the same project data, see{' '}
@@ -3675,7 +3686,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="border-b border-zinc-800 pb-4">
                                     <div className="flex items-center gap-3">
                                         <span className="material-symbols-outlined text-primary">grid_view</span>
-                                        <h3 className="text-xl font-medium text-zinc-200">Project Card: Grid View Preview</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Project Card: Grid View Preview</h3>
                                     </div>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
                                         Live <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;DashboardProjectCard /&gt;</code> specimen (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-2xl</code>, 16px card radius with <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-[15px]</code> inner artwork and uniform flat <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">bg-zinc-950/55</code> tint, zero gradients or frosted footers). Hover uses smooth artwork zoom (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">scale-[1.06]</code> to <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">group-hover:scale-[1.09]</code> via <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">transition-[transform,scale] duration-300 ease-out</code>) paired with a neutral <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">hover:border-white/25</code> edge, while reserving yellow strictly for keyboard <code className="text-xs text-primary bg-zinc-800 px-1 rounded">focus-visible</code> accessibility. Card metrics render via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectCardMetricRows /&gt;</code> in two compact hairline rows (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">SCENES | ROOTS</code> above <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">ARTISTS | LABELS | DEEP CUTS</code>) with crisp white text and subtle <code>1px</code> text-shadow, paired with a hairline <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">EDITED</code> date and time timestamp. Completed cards suppress a redundant <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Mapped</code> chip via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge variant=&quot;card&quot; /&gt;</code>, reserving card header status badges for <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Unmapped</code>, active <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">curating</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Failed</code>, and Trash <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">N DAYS LEFT</code>.
@@ -3703,7 +3714,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* ── Genre Compartment Folder Tab System ── */}
                             <div className="space-y-8">
                                 <div className="border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Genre Compartment Folder Tab System</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Genre Compartment Folder Tab System</h3>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
                                         Used in the Crates Grid View to organize projects into colored genre crates. It employs a skeuomorphic folder-like layout with an index tab aligned on the top-left edge and a subtle 20% tinted shell (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">${'{'}crateColor{'}'}33</code>). To maintain a seamless folder join, both the tab and compartment share <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">border-zinc-800</code>.
                                     </p>
@@ -3787,7 +3798,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* ── Crate Color Picker Popover & Swatch System ── */}
                             <div className="space-y-8">
                                 <div className="border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Crate Color Picker Popover &amp; Swatch System</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Crate Color Picker Popover &amp; Swatch System</h3>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
                                         Triggered by clicking or tapping a genre crate tab. Uses 24px (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-6 h-6</code>) color swatches with active ring indicators and checkmarks. To prevent horizontal viewport clipping on mobile screens (&lt; 400px), crate color picker popovers MUST be anchored at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">left-0</code> relative to the index tab (rather than <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">right-0</code>), ensuring the popover expands inward across the crate folder container.
                                     </p>
@@ -3867,7 +3878,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="contextual-indicators">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Contextual Indicators</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Contextual Indicators</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Standardized counters rendered via <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;ContextualIndicator /&gt;</code> in headers, utility bars, Anchors drawers, and primary CTAs. All three sizes follow strict monochrome Action / Passive color logic with proportional rounded-square radii (~25% to 30% corner ratio) so Small, Medium, and Large share the same crisp silhouette instead of collapsing into circles.
@@ -3941,14 +3952,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="dialogs">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Dialogs</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Dialogs</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Dialogs utilize a viewport-aware responsive architecture built on shared primitives in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/Dialog.tsx</code>. On mobile viewports, modals render as a bottom-anchored slide-up sheet (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-t-2xl</code>). On desktop viewports, they render as centered dialogs (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-2xl</code>) above the atmospheric backdrop.
                             </p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Visual Anatomy</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visual Anatomy</h3>
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-8 print-preserve-surface print-allow-break">
                                         <div>
                                             <h4 className="text-sm font-medium text-zinc-400 mb-3">Desktop (Centered)</h4>
@@ -4030,7 +4041,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Technical Specs</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Technical Specs</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Backdrop &amp; Canonical Shell Width</h4>
@@ -4059,7 +4070,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="pt-8 border-t border-zinc-800 space-y-6" data-testid="design-system-modal-variants">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                                     <div>
-                                        <h3 className="text-xl font-medium text-zinc-200">Live Modal Variants</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Live Modal Variants</h3>
                                         <p className="text-sm text-zinc-400 mt-1 max-w-3xl">
                                             Inline specimens built directly from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;ModalContainer inline&gt;</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;ModalReceiptCard&gt;</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;TokenIcon /&gt;</code> so receipt surfaces, borders, widths, and dividers stay locked across production dialogs.
                                         </p>
@@ -4670,7 +4681,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="pt-8 border-t border-zinc-800">
-                                <h3 className="text-xl font-medium text-zinc-200 mb-4">Tabbed Profile Manager</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-4`}>Tabbed Profile Manager</h3>
                                 <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed mb-8">
                                     The Markers modal (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">MyTasteDialog</code>) utilizes a horizontal tab bar allowing up to 5 distinct musical contexts to be saved and quickly toggled.
                                 </p>
@@ -4709,7 +4720,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div className="pt-8 border-t border-zinc-800 mt-12">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Artist Verification &amp; Disambiguation Cards</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Artist Verification &amp; Disambiguation Cards</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Modal: ConsolidatedValidationModal</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Components: ArtistVerificationCard · DisambiguationRadio</span>
@@ -4800,7 +4811,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="docs-navigation" className="scroll-mt-6">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Docs Navigation</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Docs Navigation</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Shared documentation shell and scroll-spy primitive (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/DocsSidebarNav.tsx</code>) powering <strong>Help</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/help</code>), <strong>Design System</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/design</code>), and <strong>Engine</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/engine</code>). Enforces a split-flex pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&lt;Header view=&quot;subpage&quot; /&gt;</code> owning the sole top-left <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&larr;</code> Back icon button and active subpage title, paired with a sticky desktop section sidebar and a full-width Zcene-native mobile section bar + dark bottom sheet with zero native <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&lt;select&gt;</code> dropdowns and zero duplicate in-page back buttons.
@@ -4810,7 +4821,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 {/* Live Mobile Breadcrumb Bar + Interactive Bottom Sheet Specimen */}
                                 <div className="space-y-4">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h3 className="text-xl font-medium text-zinc-200">Mobile Breadcrumb &amp; Section Sheet</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Mobile Breadcrumb &amp; Section Sheet</h3>
                                         <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">&lt; 1024px</span>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
@@ -4854,7 +4865,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 {/* Live Sticky Desktop Sidebar Specimen */}
                                 <div className="space-y-4">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h3 className="text-xl font-medium text-zinc-200">Sticky Desktop Section Sidebar</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Sticky Desktop Section Sidebar</h3>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">&ge; 1024px</span>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
@@ -4925,14 +4936,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="dropdown-menus">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Dropdown Menus</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Dropdown Menus</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Dropdown menus provide quick access to secondary utilities, account actions, and system features without cluttering the main header space.
                             </p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Unified Dropdown Anatomy</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Unified Dropdown Anatomy</h3>
                                     <div className="bg-zinc-950 p-8 rounded-xl border border-zinc-800 flex justify-center">
                                         <div className="w-60 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5">
                                             <div className="px-3.5 py-2.5 border-b border-white/5">
@@ -4986,7 +4997,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
 
-                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Sort Dropdown (Your Crates)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mt-12 mb-6`}>Sort Dropdown (Your Crates)</h3>
                                     <div className="bg-zinc-950 p-8 rounded-xl border border-zinc-800 flex flex-col items-center gap-4 print-preserve-surface zcene-print-keep">
                                         <div className="w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 space-y-0.5">
                                             <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-white bg-zinc-800/70 rounded-lg flex items-center justify-between gap-2">
@@ -5000,7 +5011,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-[11px] font-mono text-zinc-500 text-center">Triggered by borderless Material sort icon next to Your Crates</p>
                                     </div>
 
-                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Mobile Overflow Menu (&#8942; on /crates)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mt-12 mb-6`}>Mobile Overflow Menu (&#8942; on /crates)</h3>
                                     <div className="bg-zinc-950 p-8 rounded-xl border border-zinc-800 flex flex-col items-center gap-4 print-preserve-surface zcene-print-keep">
                                         <div className="w-56 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 space-y-0.5">
                                             <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-3">
@@ -5020,7 +5031,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-[11px] font-mono text-zinc-500 text-center">View toggle shown strictly on /crates when activeProjects &gt; 0</p>
                                     </div>
 
-                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Multi-Select Filter Dropdown</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mt-12 mb-6`}>Multi-Select Filter Dropdown</h3>
                                     <div className="bg-zinc-950 p-8 rounded-xl border border-zinc-800 flex justify-center">
                                         <div className="w-56 rounded-xl border border-zinc-700 bg-zinc-950 flex flex-col relative z-20">
                                             <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-zinc-800 rounded-t-xl">
@@ -5044,7 +5055,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
 
-                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Route / Stops Scene Cards &amp; Action Menu</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mt-12 mb-6`}>Route / Stops Scene Cards &amp; Action Menu</h3>
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 w-full relative">
                                         <div className="flex flex-col gap-6 items-start">
                                             {/* Top Showcase: Live ROOTS Rail Preview (Core + Auto-Inserted Bridge + Expanded Anchors) */}
@@ -5390,7 +5401,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
 
-                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Sectioned Toolbar Popover &amp; Audio-Safe Sheet</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mt-12 mb-6`}>Sectioned Toolbar Popover &amp; Audio-Safe Sheet</h3>
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-5 w-full overflow-visible">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Component: ZineViewMenu</span>
@@ -5448,7 +5459,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </p>
                                     </div>
 
-                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Pinned Card Slot-Picker Popover</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mt-12 mb-6`}>Pinned Card Slot-Picker Popover</h3>
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-5 w-full overflow-visible">
                                         <div className="flex items-center justify-between gap-2 flex-wrap">
                                             <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Component: PinSlotPopover</span>
@@ -5503,7 +5514,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Design Guidelines</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Design Guidelines</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Grouping &amp; Hierarchy</h4>
@@ -5556,12 +5567,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="form-controls">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Form Controls</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Form Controls</h2>
                         <div className="space-y-12">
                             {/* Checkbox Variant */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Checkbox</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Checkbox</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Component: Checkbox</span>
                                     </div>
@@ -5592,7 +5603,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="p-6 bg-zinc-900/30 rounded-2xl border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div className="space-y-1.5">
                                     <div className="flex items-center gap-2">
-                                        <h3 className="text-lg font-medium text-zinc-200">Selection Radio Rows</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Selection Radio Rows</h3>
                                         <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">DisambiguationRadio</span>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed max-w-2xl">
@@ -5612,12 +5623,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="inputs">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Inputs & Dropdowns</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Inputs & Dropdowns</h2>
                         <div className="space-y-24">
                             {/* Input Size Scale */}
                             <div className="p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-primary">Input & Select Size Scale</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary`}>Input & Select Size Scale</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Component: Select, InputSizes</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Variants: sm, md</span>
@@ -5666,7 +5677,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Fully-Featured Search Input */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Fully-Featured Search Input</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Fully-Featured Search Input</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Component: ToolbarSearch</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Optimum: 256px (max-w-64)</span>
@@ -5803,7 +5814,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Blended Autocomplete Dropdown (ROOTS Panel) */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Blended Autocomplete Dropdown (ROOTS & Root Input)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Blended Autocomplete Dropdown (ROOTS & Root Input)</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Debounce: 200ms</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Prefix Cache: 100 entries</span>
@@ -5847,7 +5858,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Dropdowns */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Dropdowns & Selects</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Dropdowns & Selects</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 40px / h-10</span>
@@ -5920,7 +5931,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Input States */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Input States</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Input States</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 40px / h-10</span>
@@ -5961,7 +5972,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Password Input Variant */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Password Input</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Password Input</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">type=&quot;password&quot; / &quot;text&quot;</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Icons: VisibilityIcon / VisibilityOffIcon</span>
@@ -6005,7 +6016,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Input Character Limits & Overflow Guardrails */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Input Character Limits &amp; Overflow Guardrails</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Input Character Limits &amp; Overflow Guardrails</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Source: shared/inputLimits.ts</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Shared INPUT_LIMITS</span>
@@ -6073,7 +6084,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                     <section id="links">
                         <div className="flex items-baseline justify-between border-b-2 border-primary/50 pb-2 mb-8">
-                            <h2 className="text-3xl font-medium text-white tracking-tight">Links</h2>
+                            <h2 className={TypographyTokens.docsSectionTitle}>Links</h2>
                             <code className="text-[10px] text-zinc-500 font-mono bg-zinc-950 px-2 py-1 rounded-xl">2-Tier System</code>
                         </div>
                         <div className="space-y-8">
@@ -6157,7 +6168,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="loaders-status">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Loaders & Status</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Loaders & Status</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Zcene uses procedural thinking loaders to provide transparency during AI generation cycles. There are two primary variants based on the task complexity and duration.
@@ -6165,7 +6176,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Global Thinking Loader</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Global Thinking Loader</h3>
                                     <div className="p-12 bg-zinc-900/50 rounded-xl border border-zinc-800 flex flex-col items-center justify-center gap-4">
                                         <LoadingSpinner
                                             steps={GRAPH_THINKING_STEPS}
@@ -6175,7 +6186,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <p className="text-sm text-zinc-500 leading-relaxed">Wired directly to live <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">GRAPH_THINKING_STEPS</code> during primary connections graph curation. Completion chime playback is controlled via Header <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">Ready Chime</code> (<code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">zcene_ready_chime_enabled</code>, defaulted ON). Toggling <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">Ready Chime</code> from Off to On plays an immediate preview chime without interrupting active 30-second audio previews.</p>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">In-Panel Detail Loader</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>In-Panel Detail Loader</h3>
                                     <div className="p-12 bg-zinc-900/50 rounded-xl border border-zinc-800 flex flex-col items-center justify-center">
                                         <LoadingSpinner
                                             steps={DETAIL_THINKING_STEPS}
@@ -6190,7 +6201,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                     <section id="note-composer">
                         <div className="flex flex-col md:flex-row md:items-center justify-between border-b-2 border-primary/50 pb-2 mb-8 gap-4">
-                            <h2 className="text-3xl font-medium text-white tracking-tight">Note Composer</h2>
+                            <h2 className={TypographyTokens.docsSectionTitle}>Note Composer</h2>
                             <div className="flex flex-wrap gap-2">
                                 <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">PersonalNoteComposer</span>
                                 <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">StickyNotePopover</span>
@@ -6206,7 +6217,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Specimen 1: Full Inline Composer (600 chars) */}
                             <div className="p-6 sm:p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800 space-y-6">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Full Inline Composer (Zine &amp; Scene Notes)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Full Inline Composer (Zine &amp; Scene Notes)</h3>
                                     <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">variant=&quot;default&quot; · 0/600</span>
                                 </div>
                                 <div className="max-w-2xl rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4">
@@ -6237,7 +6248,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="p-6 sm:p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800 space-y-6">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
                                     <div>
-                                        <h3 className="text-xl font-medium text-zinc-200">Compact Deep Cut Sticky Note Popover</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Compact Deep Cut Sticky Note Popover</h3>
                                         <p className="text-xs text-zinc-400 mt-1">Bordered Variant Selected Toggle Status matches active Pin (dark zinc container with yellow glyph only, no yellow fill/border halo).</p>
                                     </div>
                                     <div className="flex items-center gap-1">
@@ -6294,7 +6305,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="pagination">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Pagination</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Pagination</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Used for navigating through multiple entity detail cards within the Deep Cut panel. It combines directional icon buttons with a progress-bar style indicator for high-density navigation.
@@ -6302,7 +6313,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Visual Anatomy</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visual Anatomy</h3>
                                     <div className="p-8 bg-zinc-950 rounded-xl border border-zinc-800 flex flex-col items-center justify-center gap-6">
                                         <div className="relative z-50 flex justify-between items-center w-full max-w-sm px-4 py-0.5 md:py-2 border border-zinc-700/50 bg-zinc-900 rounded-xl gap-3">
                                             <button className="relative before:absolute before:-inset-x-1.5 before:-top-0.5 before:-bottom-2.5 before:content-[''] md:before:hidden w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-xl transition-colors">
@@ -6339,7 +6350,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Design Standards</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Design Standards</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Alignment & Layout</h4>
@@ -6360,7 +6371,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="sliders">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Sliders</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Sliders</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Range controls allow users to tune bounded temporal intervals (Founded Year Ranges) in the Roots Anchors panel and Markers modal with real-time bidirectional constraint handling.
@@ -6370,7 +6381,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="space-y-6">
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Visual Specification</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Visual Specification</h3>
                                     <div className="space-y-6">
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Dual-Thumb Track &amp; Highlight</h4>
@@ -6391,7 +6402,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="lists">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Tables &amp; Lists</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Tables &amp; Lists</h2>
                         <div className="space-y-16">
 
                             {/* ── Unified Responsive Table System (DataTable.tsx) ── */}
@@ -6400,7 +6411,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <div className="flex items-center gap-2.5">
                                             <span className="material-symbols-outlined text-primary">table_rows</span>
-                                            <h3 className="text-lg font-medium text-white">Responsive Table System (<code className="text-sm text-primary font-mono">DataTable.tsx</code>)</h3>
+                                            <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Responsive Table System (<code className="text-sm text-primary font-mono">DataTable.tsx</code>)</h3>
                                         </div>
                                         <span className="text-[10px] font-mono font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-zinc-950 text-zinc-300 border border-zinc-800">
                                             9 Production Tables · Single Source of Truth
@@ -6433,7 +6444,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                 <div className="border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Project Table &amp; Compact List: Discovery Metric Layout</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Project Table &amp; Compact List: Discovery Metric Layout</h3>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
                                         Responsive project list views consume shared <code className="text-xs text-primary bg-zinc-800 px-1 rounded">ProjectMetrics.tsx</code> primitives (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ProjectTableMetricValue /&gt;</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge /&gt;</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ProjectMobileListCard /&gt;</code>, and <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">PROJECT_TABLE_COLUMNS</code>) inside <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ResponsiveTableFrame /&gt;</code> so discovery metrics stay in 1:1 lockstep across Crates, Trash, and this living guide.
                                     </p>
@@ -6615,7 +6626,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Metadata Key-Value List */}
                             <div>
-                                <h3 className="text-xl font-medium text-zinc-200 mb-6">Metadata Key-Value List</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mb-6`}>Metadata Key-Value List</h3>
                                 <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 max-w-md">
                                     <div className="flex justify-between items-baseline border-b border-zinc-800/50 pb-1.5">
                                         <span className="font-semibold text-zinc-200 uppercase tracking-tighter text-sm">Something to Write Home About</span>
@@ -6632,7 +6643,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="toasts">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Toasts</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Toasts</h2>
                         <div className="space-y-4">
                             <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
                                 Transient feedback banners render inside a full-width centered wrapper (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">fixed top-4 inset-x-0 z-[10000] flex justify-center px-4 pointer-events-none</code>) so confirmations remain crisp and unobstructed above modals (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">z-[2000]</code>) and full-screen Zine views. Standard pills size to content (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-fit max-w-full sm:max-w-[560px]</code>) without a leading checkmark icon, giving mobile viewports full horizontal breathing room.
@@ -6663,7 +6674,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                     <section id="toggles">
                         <div className="flex items-baseline justify-between border-b-2 border-primary/50 pb-2 mb-8">
-                            <h2 className="text-3xl font-medium text-white tracking-tight">Toggles</h2>
+                            <h2 className={TypographyTokens.docsSectionTitle}>Toggles</h2>
                             <code className="text-[10px] text-zinc-500 font-mono bg-zinc-950 px-2 py-1 rounded-xl">rounded-xl</code>
                         </div>
                         
@@ -6715,7 +6726,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="space-y-6 mt-12 border-t border-zinc-800/80 pt-12">
-                                <h3 className="text-xl font-medium text-zinc-200">Segmented Text Toggle</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Segmented Text Toggle</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                     An interactive text-based segmented toggle control used for switching modes like &quot;Instant&quot; and &quot;Deep Web&quot;. Features proportional 50/50 sizing, concentric border radiuses, and spring animations similar to the Admin toggle.
                                 </p>
@@ -6743,7 +6754,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="space-y-6 mt-12 border-t border-zinc-800/80 pt-12">
-                                <h3 className="text-xl font-medium text-zinc-200">Standard Toggle Switch</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Standard Toggle Switch</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                     A simple, standard switch used for generic boolean states like the Taste Profile "Active" toggle.
                                 </p>
@@ -6775,7 +6786,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     {/* ==================== WORKSPACE & PATTERNS ==================== */}
 
                     <section id="artist-metadata">
-                        <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Artist Metadata</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Artist Metadata</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Artist profiles feature a standardized 5-field metadata grid (Label, Genre, Style, Origin, Founded) paired with a binary touring Status disclosure. Metadata values remain strictly neutral (<code>text-zinc-200</code>) with zero text color tinting, framed directly by organic hand-drawn <strong>Markers</strong> ink loops with zero bar-meter clutter.
@@ -6875,7 +6886,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="bio-scannability">
-                        <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Bio Scannability</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Bio Scannability</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 To ensure artist biographies are easily digestible, Zcene employs four key scannability techniques. These break up long "walls of text" and create visual rhythm.
@@ -6949,7 +6960,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="spiderweb-controls">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Connections Controls</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Connections Controls</h2>
                         <p className="text-base text-zinc-300 leading-relaxed max-w-3xl mb-12">
                             The Connections canvas employs a dedicated set of floating controls utilizing the <code>CanvasControlStyles</code> primitive. These controls ensure consistent interaction models for zoom, centering, filtering, and search logic overlaying the D3 canvas.
                         </p>
@@ -6957,7 +6968,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-10 mb-24">
                             {/* Standard Controls */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Standard Canvas Controls</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Standard Canvas Controls</h3>
                                 <div className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center gap-6 min-h-[240px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
                                     <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
                                     <div className="relative z-10 flex gap-4">
@@ -6983,7 +6994,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Active State (Filter) */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Active State Toggle</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Active State Toggle</h3>
                                 <div className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center gap-6 min-h-[240px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
                                     <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
                                     <div className="relative z-10 flex gap-4">
@@ -7000,7 +7011,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Mobile Multi-Scene Jump Stack */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Mobile Scene-Jump Stack</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Mobile Scene-Jump Stack</h3>
                                 <div className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-start justify-end min-h-[240px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
                                     <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
                                     <div className="relative z-10 flex flex-col items-start">
@@ -7033,7 +7044,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="spiderweb-legends">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Connections Legends</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Connections Legends</h2>
                         
                         <div className="space-y-12">
                             <div>
@@ -7093,7 +7104,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                                 <div className="mt-6">
                                     <InteractiveLegendConsoleDemo />
-                                    <h3 className="text-xl font-medium text-zinc-200">Connections Hover Container</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Connections Hover Container</h3>
                                     <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                         A contextual container displayed over graph nodes on hover and pinned on desktop click across both Entity (Root Artist, Artist, Label) and Metadata (Genre, Origin, Founded) nodes. It renders high-contrast relational context with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 (no right-hand close gutter), dismissing cleanly via <code>Escape</code>, re-click, or empty-canvas click on desktop, and empty-canvas tap or a centered bottom grab-handle pill on mobile.
                                     </p>
@@ -7270,7 +7281,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="deep-connections">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Q&amp;A</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Q&amp;A</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 The atmospheric, conversational layer of Zcene. It provides a specific insight into the musical DNA of artists and how they bridge different scenes. Designed as a high-contrast, asymmetric message bubble pattern.
@@ -7278,7 +7289,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Conversation Patterns</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Conversation Patterns</h3>
                                     <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-950/40 space-y-6">
                                         <div className="flex flex-col items-start">
                                             <div className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1 ml-1">Zcene AI</div>
@@ -7298,7 +7309,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Message Anatomy &amp; Deep Cuts Containers</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Message Anatomy &amp; Deep Cuts Containers</h3>
                                     <div className="space-y-6">
                                         <div className="space-y-2">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Neutral Section Containers (Artist Catalog &amp; Q&amp;A)</h4>
@@ -7333,7 +7344,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="discovery-filters">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Discovery Filters</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Discovery Filters</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Advanced Discovery Filters allow authors to constrain curation by era and geography inside the Roots panel and Markers modal, pairing a searchable country dropdown (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;CountryFilterDropdown /&gt;</code>) with a bounded dual-thumb era range slider (see{' '}
@@ -7344,7 +7355,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Live Filter Controls</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Live Filter Controls</h3>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-2xl space-y-6">
                                         <div className="space-y-2">
                                             <div className="flex items-center justify-between">
@@ -7372,7 +7383,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Design Logic</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Design Logic</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Searchable Country Filtering</h4>
@@ -7389,7 +7400,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="error-messages">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Error Messages</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Error Messages</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Zcene uses a tiered error handling system to maintain immersion while providing critical feedback when the curation engine or network encounters issues. For the visual styling of inline persistent callouts across all four semantic tones (Info, Positive, Warning, Error), see <a href="#alerts-callouts" onClick={(e) => handleNavClick(e, 'alerts-callouts')} className={LINK_INLINE_CLASS}>Alerts &amp; Callouts</a>.
@@ -7397,7 +7408,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Rules of Engagement */}
                             <div className="p-8 bg-zinc-900/30 rounded-xl border border-zinc-800 space-y-6">
-                                <h3 className="text-xl font-medium text-white">Rules of Engagement</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Rules of Engagement</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
                                     Our error handling system categorizes failures into three distinct tiers based on severity, ensuring the user remains immersed in the curatorial experience.
                                 </p>
@@ -7437,7 +7448,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Global Error Overlay</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Global Error Overlay</h3>
                                     <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 flex items-center justify-center">
                                         <div className="w-full bg-red-900 border border-red-600 text-red-200 px-4 py-3 rounded-xl flex items-start justify-between gap-4">
                                             <div className="flex-grow min-w-0 break-all sm:break-words pt-2.5">
@@ -7455,7 +7466,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Inline Panel Error</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Inline Panel Error</h3>
                                     <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 flex items-center justify-center">
                                         <div className="w-full bg-zinc-900 border border-zinc-800 p-6 text-center rounded-xl">
                                             <p className="text-red-400 text-sm">Failed to retrieve biographical data for this artist. Re-evaluating node...</p>
@@ -7468,7 +7479,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
-                                <h3 className="text-lg font-medium text-white mb-4">Error Humanization</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white mb-4`}>Error Humanization</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed mb-6">
                                     Zcene implements an error translation layer in <code>App.tsx</code> to ensure technical jargon (like 429 Rate Limits) is converted into our brand's "Expert Curator" tone.
                                 </p>
@@ -7495,7 +7506,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="graph-links-bridge-lines">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Graph Links &amp; Bridge Lines</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Graph Links &amp; Bridge Lines</h2>
                         
                         <p className="text-base text-zinc-300 leading-relaxed max-w-3xl mb-12">
                             Connections on the D3 canvas are bifurcated into two distinct visual and structural primitives: 
@@ -7508,7 +7519,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="space-y-8">
                                 <div className="border-b border-zinc-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div>
-                                        <h3 className="text-xl font-medium text-zinc-200">1. Intra-Scene Links</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>1. Intra-Scene Links</h3>
                                         <p className="text-xs text-zinc-400 mt-1 font-mono">Primitive: &lt;line className="link" /&gt; + &lt;line className="interactive-link" /&gt;</p>
                                     </div>
                                     <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 p-1 rounded-xl w-fit">
@@ -7644,7 +7655,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="space-y-8">
                                 <div className="border-b border-zinc-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div>
-                                        <h3 className="text-xl font-medium text-zinc-200">2. Cross-Scene Bridge Lines</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>2. Cross-Scene Bridge Lines</h3>
                                         <p className="text-xs text-zinc-400 mt-1 font-mono">Primitive: &lt;path className="bridge-visual-line" /&gt; + &lt;path className="bridge-hit-line" /&gt;</p>
                                     </div>
                                     <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 p-1 rounded-xl w-fit">
@@ -7801,14 +7812,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="interactive-states">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Interactive States</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Interactive States</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Zcene's interface is designed for high-precision musical exploration. Every interaction aims to provide clear feedback without breaking the user's focus on the map.
                             </p>
 
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-white">Graph Interaction Logic</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Graph Interaction Logic</h3>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
                                         <h4 className="text-base font-semibold text-zinc-500 uppercase tracking-widest">Hover (Nodes)</h4>
@@ -7838,7 +7849,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="space-y-6 pt-6">
-                                <h3 className="text-xl font-medium text-white">Sticky Peek + Action Gateway Model</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Sticky Peek + Action Gateway Model</h3>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
                                         <div className="flex items-center gap-2">
@@ -7878,7 +7889,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
-                                <h3 className="text-xl font-medium text-white mb-4">Mobile Gesture Safety</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white mb-4`}>Mobile Gesture Safety</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed mb-8 max-w-3xl">
                                     To protect the active graph state and prevent session loss, Zcene suppresses native browser refresh gestures on mobile and contains swipe navigation within the Deep Cut carousel.
                                 </p>
@@ -7933,7 +7944,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="mobile-navigation">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Mobile Navigation Bar</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Mobile Navigation Bar</h2>
                         <p className="text-base text-zinc-300 leading-relaxed max-w-3xl mb-12">
                             On mobile viewports, global section switching transitions from desktop sidebars to a floating glassmorphism navigation bar. Anchored at the bottom with safe-area support, it provides native-app tactile interaction across <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> with live numeric counter badges while allowing full-bleed background content to scroll underneath.
                         </p>
@@ -7941,7 +7952,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <div className="space-y-16 mb-24">
                             {/* Interactive Component Preview */}
                             <div className="p-8 bg-zinc-900/50 rounded-none border border-zinc-800">
-                                <h3 className="text-xl font-medium text-primary mb-4">Interactive Navigation Bar</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Interactive Navigation Bar</h3>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl">
                                     Click any tab segment below to test active/inactive state transitions, tactile button depression (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">active:scale-95</code>), and status counter badges.
                                 </p>
@@ -8040,7 +8051,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="onboarding-flow">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Onboarding Flow</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Onboarding Flow</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Zcene uses a contextual tooltip system to guide new users through the root-to-graph exploration cycle. Tooltips are designed for high visual urgency to contrast with the dark atmospheric UI.
@@ -8123,7 +8134,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="bg-zinc-900/30 border border-zinc-800 rounded-2xl p-8 space-y-8 zcene-print-keep">
                                         <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-zinc-800 pb-6 gap-4">
                                             <div>
-                                                <h3 className="text-xl font-medium text-zinc-200">Interactive Flow Showcase</h3>
+                                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Interactive Flow Showcase</h3>
                                                 <p className="text-xs text-zinc-400 mt-1">Select one of the 5 active V50.0 onboarding steps below to inspect its specifications and live rendering.</p>
                                             </div>
                                             <div className="flex flex-wrap gap-2">
@@ -8198,7 +8209,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">System Specs</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>System Specs</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Color & Depth</h4>
@@ -8215,7 +8226,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Static Step Overview</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Static Step Overview</h3>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         {[
                                             { step: "01", title: "Add Roots", trigger: "On Entry" },
@@ -8239,7 +8250,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="taste-compatibility">
-                        <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Gravity &amp; Markers</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Gravity &amp; Markers</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Deep Cuts and Zine pair two deterministic, zero-cost discovery lenses: <strong>Gravity</strong> (slimline 5-dot <code>Lineage</code> and <code>Sound</code> meters mounted in-flow above album artwork) and <strong>Markers</strong> (an organic hand-drawn ink annotation layer directly on metadata, pull-quotes, bios, <code>MEMBERS</code>, and Zine essays), plus native board-level <strong>Shared Members</strong> discovery inside <code>MEMBERS</code>.
@@ -8404,7 +8415,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="telemetry-blocks">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Telemetry Blocks</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Telemetry Blocks</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Telemetry Blocks are high-fidelity layout components designed to monitor curator and system telemetry. By separating presentational UI components from live side-effects (such as database listeners), these elements are automatically and natively rendered inside this Style Guide using static mock data, achieving a true <strong>Living Document</strong> synchronization.
@@ -8412,7 +8423,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Admin View Toggle */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Segmented Admin Toggle</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Segmented Admin Toggle</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                     An interactive segmented toggle control used to switch views. Features concentric border radiuses matching <code>RADIUS_TOKENS.toggle</code> and <code>RADIUS_TOKENS.button</code>, and snappy spring active badge animations.
                                 </p>
@@ -8434,7 +8445,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Hover-Tooltip KPI Cards */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Hover-Tooltip KPI Cards</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Hover-Tooltip KPI Cards</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                     Executive P&amp;L summary cards illustrating earned token revenue, real Gemini API expenditure, gross margin, and cache hit efficiency with hover-activated micro-explanation tooltips.
                                 </p>
@@ -8484,7 +8495,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Collapsible Ledger Table */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Collapsible Ledger Table</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Collapsible Ledger Table</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                     High-density tabular layout presenting author-centric P&amp;L metrics. Click rows to test the expanding drawer sub-grids containing curation actions, top artist discoveries, unified token &amp; curation receipts, and Deep Web Q&amp;A logs.
                                 </p>
@@ -8547,7 +8558,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Compact Wallet Summary Strip */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Compact Wallet Summary Strip</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Compact Wallet Summary Strip</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                     Standard User Discovery Ledger wallet summary designed to keep tabs and receipts above the fold. Replaces lifetime-ratio progress bars and duplicate tier buttons with one balance readout, a single runway line (shifting to amber below 10T; neutral bypass copy for Admin personal view), one Primary White <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Top Up</code> CTA (hidden in read-only Admin inspection), and a flat 4-stat inline footer row.
                                 </p>
@@ -8589,7 +8600,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Responsive Ledger Mobile Card Anatomy */}
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-zinc-200">Responsive Ledger Mobile Card Anatomy</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Responsive Ledger Mobile Card Anatomy</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                                     Both <strong>Token Activity</strong> (paginated at 10 rows) and <strong>Stack Archive</strong> (paginated at 20 rows), along with all Admin Control Room ledgers, share the unified <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">useCompactTable(isSmallScreen)</code> (&lt; 1024px) switch and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ResponsiveTableFrame mode=&quot;mobile&quot; /&gt;</code> connected dark frame with zebra-alternating rows and zero duplicate desktop table DOM nodes.
                                 </p>
@@ -8689,7 +8700,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="viewports">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Viewports</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Viewports</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 Zcene employs a multi-state viewport strategy to balance immersion with high-density informational analysis.
@@ -8697,7 +8708,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Desktop (lg+)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Desktop (lg+)</h3>
                                     <div className="p-4 bg-zinc-950 rounded-xl border border-zinc-800 aspect-video relative flex gap-4">
                                         <div className="w-1/4 h-full bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-[10px] text-zinc-500 font-medium uppercase tracking-widest">Roots</div>
                                         <div className="flex-grow h-full bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-[10px] text-zinc-400 font-medium uppercase tracking-widest">
@@ -8711,7 +8722,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Mobile (&lt;lg)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Mobile (&lt;lg)</h3>
                                     <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 aspect-video relative flex flex-col justify-between overflow-hidden">
                                         <div className="flex-grow bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-[10px] text-zinc-500 font-medium uppercase tracking-widest pb-8">
                                             Full-Bleed Panel View
@@ -8730,7 +8741,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-6">
                                 <div className="space-y-2">
-                                    <h3 className="text-xl font-medium text-white">Desktop Collapsed Rail Anatomy (64px)</h3>
+                                    <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Desktop Collapsed Rail Anatomy (64px)</h3>
                                     <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
                                         In full-wide graph mode, both 64px collapsed rails share a symmetric 3-zone vertical rhythm: <strong>expand icon</strong> in the 48px header, <strong>top-aligned borderless ghost navigation controls</strong> directly below the header border (<code className="text-xs text-primary font-mono">pt-3</code>, with portaled <code className="text-xs text-primary font-mono">&lt;RailTooltip /&gt;</code> labels unclipped outside <code className="text-xs text-zinc-300 font-mono">overflow-hidden</code>; selected scene numeral stays flat <code className="text-xs text-primary font-mono">bg-transparent text-primary</code> with <code className="text-xs text-zinc-300 font-mono">bg-zinc-800</code> on hover only), and a <strong>bordered passive count badge</strong> (<code className="text-xs text-primary font-mono">&lt;ContextualIndicator size=&quot;lg&quot; /&gt;</code>) pinned cleanly at the bottom. Library actions live strictly inside the open <strong>ROOTS</strong> panel.
                                     </p>
@@ -8817,7 +8828,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <div className="flex items-start justify-between mb-6">
                                     <div className="space-y-2">
-                                        <h3 className="text-xl font-medium text-white">Magazine View / Zine</h3>
+                                        <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Magazine View / Zine</h3>
                                         <p className="text-sm text-zinc-400 leading-relaxed max-w-2xl">
                                             For deep analysis, users can expand the Deep Cut panel into a full-window responsive editorial layout and card grid. Unedited sections retain pure 3-column magazine text flow (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">columns-3</code>), while project owners can toggle <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Edit ]</code> in the Zine sticky bar to add an optional <strong>Personal Note</strong> on both single-scene and multi-scene Zines (one top-level Project Personal Note directly under the H1 project title plus an optional per-scene Personal Note under each scene heading, powered by the shared <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">PersonalNoteComposer</code> with unified <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Add Note</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Plus</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Edit Note</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">edit</code>) controls, clean <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">font-sans</code> inside a hug-width <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">w-fit max-w-2xl pb-2.5 border-b-[3px] border-primary</code> yellow underline with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">#ca8a04</code> print ink and flush-left edit controls) and curate per-block <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">https://</code> editorial photos (up to 8 semantic text blocks via <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">MAX_ZINE_IMAGE_SLOTS</code>, each <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">aspect-[16/10]</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">referrerPolicy=&quot;no-referrer&quot;</code>) directly above <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Block 1</code>..<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Block N</code> with clean editable captions, separate whisper-quiet CC micro-credits, and one-click <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&larr;</code>/<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&rarr;</code> block swap across an image-aware 3/2/1 flex-column layout strictly enforcing <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">H1 &gt;= H2 &gt;= H3</code> on desktop (eliminating tablet dead gaps via even/odd block distribution and pairing every photo directly above its matching semantic text block across all viewports). Toggling <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Edit ]</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Done ]</code> preserves visual scroll anchoring on the active heading, photo, paragraph, or card. Features the <strong>Zine Editorial Image Curation Assistant</strong>: Block-Aware artist (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">band</code>) and record label (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">record label</code>) quick-search chips with Root Artist Block 1 priority and strict genre exclusion, inline 1-tap Wikimedia Commons thumbnails for artists (silently omitted when no relevant photos exist), <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">More</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Search on Google Images</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">udm=2</code>) fallback, editable auto-caption pre-filling, and an inline one-tap <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Paste</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">content_paste</code>) action on empty URL inputs that swaps cleanly with the inline <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&times;</code> clear button. See <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">#zine-photo-picker</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">#album-cover-switcher</code> below.
                                         </p>
@@ -8845,7 +8856,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="zine-photo-picker" className="scroll-mt-6">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Zine Photo Picker</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Zine Photo Picker</h2>
                         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
                             Inside Zine Edit Mode, each semantic block slot (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">ZineColumnImageSlot</code>) pairs Block-Aware quick-search chips with a 1-tap inline Wikimedia Commons photo strip, a dynamic Google Images (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">udm=2</code>) fallback button, and manual <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">https://</code> URL paste. Zero network fetches occur in this Design System specimen. All curated editorial photos stay isolated in Tier 3 project fields (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">overarchingZineImages</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">scene.zineImages</code>) and never touch global <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/artists</code> or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/labels</code>.
                         </p>
@@ -8951,7 +8962,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="album-cover-switcher" className="scroll-mt-6">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Cover Art Switcher</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Cover Art Switcher</h2>
                         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
                             Project owners can personalize any verified artist cover inside both <strong>Deep Cuts</strong> and <strong>Zine View</strong> (Reading Mode and Edit Mode alike) using <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">ArtworkSwitcherPopover</code>. The hero sleeve follows the concentric <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-xl</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-md</code> geometry and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">z-[25]</code> inset edge seal documented in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">#visuals</code>. Strictly hidden for <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/z/:id</code> guests, unauthenticated viewers, record labels, static mockups, artists lacking <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">itunesArtistId</code>, and PDF print output.
                         </p>
@@ -9105,7 +9116,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="audio" className="scroll-mt-6" data-testid="design-system-audio-section">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Floating Audio Pill &amp; Zine Narration</h2>
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>Floating Audio Pill &amp; Zine Narration</h2>
                         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
                             Both 30-second iTunes track previews (strictly lazy-on-tap across Map Snippet thumbnails, Deep Cuts Hero artwork, and Selected Works rows with zero background fetches on mount or hover) and on-demand Zine editorial narration (Google Cloud Text-to-Speech <strong>Chirp 3: HD</strong>, house voice <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">en-US-Chirp3-HD-Charon</code>) flow through the singleton <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">GlobalAudioController</code>. Reactive session cache updates keep playing, pausing, loading, countdowns, and confirmed unavailable slash-circle badges live-synced across all 4 mounted surfaces (omitting the &quot;No preview&quot; text label on compact Map Snippets and Hero artwork while showing it beside matching Selected Works rows). The compact Floating Audio Pill stays completely hidden at rest and appears only while audio is active or paused (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">z-[1060] print:hidden</code>).
                         </p>
@@ -9226,7 +9237,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                     <section id="advertisement">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-primary/50 pb-2 mb-6">
-                            <h2 className="text-3xl font-medium text-white tracking-tight">Advertisement</h2>
+                            <h2 className={TypographyTokens.docsSectionTitle}>Advertisement</h2>
                             <span className="text-[10px] font-mono font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap">
                                 INACTIVE · FUTURE USE
                             </span>
@@ -9239,7 +9250,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         </div>
                         <div className="space-y-12">
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
-                                <h3 className="text-2xl font-medium text-primary mb-4">Responsive Ad Strategy (Reference Spec)</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Responsive Ad Strategy (Reference Spec)</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
                                     Archived reference specification for a <strong>Dual-Instance Responsive Ad Strategy</strong>. If re-enabled in the future, standalone landing pages would scale between mobile slim and desktop leaderboard banners using standard CSS queries, while interactive workspace surfaces would remain restricted to the compact 320x50 standard to preserve vertical canvas space.
                                 </p>
@@ -9282,7 +9293,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="space-y-6">
-                                <h3 className="text-xl font-medium text-white">Positioning &amp; Hierarchy (Reference)</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Positioning &amp; Hierarchy (Reference)</h3>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                     <div className="space-y-4">
                                         <h4 className="text-base font-semibold text-zinc-500 uppercase tracking-widest">Desktop Placement</h4>
@@ -9308,7 +9319,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="space-y-8 pt-8 border-t border-zinc-800">
-                                <h3 className="text-xl font-medium text-white">Visual Standards</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white`}>Visual Standards</h3>
                                 <div className="space-y-12">
                                     <div className="space-y-4">
                                         <div className="flex justify-between items-end">
@@ -9336,7 +9347,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div className="p-8 bg-primary/5 rounded-xl border border-primary/20">
-                                <h3 className="text-xl font-medium text-primary mb-4">Figma Design Specifications</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-primary mb-4`}>Figma Design Specifications</h3>
                                 <p className="text-sm text-zinc-300 leading-relaxed mb-6">
                                     If custom promotional graphics are created for future Zcene banner placements in Figma, use the following specifications to ensure crisp retina rendering across displays.
                                 </p>
@@ -9373,7 +9384,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </div>
 
                             <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
-                                <h3 className="text-lg font-medium text-white mb-4">Technical Implementation Details (Archived)</h3>
+                                <h3 className={`${TypographyTokens.docsSubsectionTitle} text-white mb-4`}>Technical Implementation Details (Archived)</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed mb-6">
                                     To prevent <strong>Cumulative Layout Shift (CLS)</strong> if banner units are ever re-introduced, mobile containers should reserve <strong>min-height: 50px</strong> inside a high-contrast <strong>bg-[#18181b]</strong> footer wrapper with zero vertical padding, while public landing banners scale up to <strong>min-height: 90px</strong> on wide viewports.
                                 </p>

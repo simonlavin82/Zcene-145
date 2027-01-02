@@ -8,7 +8,7 @@ import Markdown from 'react-markdown';
 import { Terminal, ChevronDown, ChevronRight } from 'lucide-react';
 import { BACKEND_REGRESSION_RUNBOOK } from '../docs/backend-regression-runbook';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
-import { Pill, Checkbox, Button, Callout } from './ui/Primitives';
+import { Pill, Checkbox, Button, Callout, TypographyTokens } from './ui/Primitives';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { extractBlockArtistChips, buildGoogleImagesSearchUrl, partitionBlockIndicesIntoThreeColumns, estimateEditorialBlockHeight } from './DetailsPanel';
 import { normalizeZineTitle } from '../shared/multiSceneUtils';
@@ -1474,7 +1474,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                     <div className="mb-8 border-b border-zinc-700/60 pb-6">
                         <div className="flex items-start justify-between gap-4 mb-2">
                             <div className="flex items-center gap-3 flex-wrap min-w-0">
-                                <h1 className="text-2xl sm:text-3xl font-medium text-white">Engine</h1>
+                                <h1 className={TypographyTokens.destinationTitle}>Engine</h1>
                                 <Pill tone="primary" variant="outlined" size="sm" mono>V50.0 Locked</Pill>
                             </div>
                             <SaveAsPdfButton
@@ -1490,7 +1490,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
 
                     {/* ── PILLAR 1: ARCHITECTURE & PIPELINE ── */}
                     <section id="architecture" className="scroll-mt-6 mb-12">
-                        <h2 className="text-xl sm:text-2xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>
                             1. Architecture & Pipeline
                         </h2>
                         <DiscoveryFlowDiagram />
@@ -1499,7 +1499,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
 
                     {/* ── PILLAR 2: DATA LIFECYCLE & STORAGE ── */}
                     <section id="data-lifecycle" className="scroll-mt-6 mb-12">
-                        <h2 className="text-xl sm:text-2xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>
                             2. Data Lifecycle & Storage
                         </h2>
                         <DataLifecycleMatrix />
@@ -1508,7 +1508,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
 
                     {/* ── PILLAR 3: RUNBOOKS & AUTOMATION ── */}
                     <section id="runbooks" className="scroll-mt-6 mb-12">
-                        <h2 className="text-xl sm:text-2xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>
                             3. Runbooks & Automation
                         </h2>
                         <ZineCurationAssistantDiagnostic />
@@ -1518,7 +1518,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
 
                     {/* ── PILLAR 4: RUNTIME SYSTEMS & PHYSICS ── */}
                     <section id="runtime-physics" className="scroll-mt-6 mb-12">
-                        <h2 className="text-xl sm:text-2xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>
                             4. Runtime Systems & Physics
                         </h2>
                         
@@ -1578,7 +1578,7 @@ LOCKED SEMANTIC TOPOLOGY & ZERO READ-ONLY WRITES (Rule 21):
 
                     {/* ── PILLAR 5: GO-LIVE SECURITY & COMPLIANCE ── */}
                     <section id="go-live-security" className="scroll-mt-6 mb-12">
-                        <h2 className="text-xl sm:text-2xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">
+                        <h2 className={`${TypographyTokens.docsSectionTitle} ${TypographyTokens.docsSectionRule}`}>
                             5. Go-Live Security &amp; Compliance
                         </h2>
                         <GoLiveSecurityChecklist isAdmin={Boolean(isAdmin)} user={user} />
