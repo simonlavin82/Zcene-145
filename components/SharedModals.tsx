@@ -753,7 +753,7 @@ export const MyTasteDialog: React.FC<{
                           <button
                             type="button"
                             onClick={handleResetEra}
-                            className="text-[9px] font-mono uppercase tracking-wider text-zinc-400 hover:text-white px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 transition-colors"
+                            className={SurfaceBorderTokens.quietResetAction}
                             title={`Reset Era range to ${ERA_MIN_BOUND} – ${STYLE_ERA_MAX}`}
                           >
                             Reset

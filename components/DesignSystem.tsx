@@ -2961,14 +2961,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
                                     <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200`}>Accent / Active Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Tier 2: Accent / Active</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Tier 2: Surgical Yellow Active</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Surface: bg-primary/10</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Border: border-primary/70</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Surface: bg-zinc-900</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Border: border-zinc-700</span>
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses a yellow-outlined tinted surface via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> to spotlight active modes and signature discovery toggles (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, and <strong>Added</strong> tags). Dismissed-gap <strong>Add Bridge Scene</strong> fallback slots remain calm neutral to preserve yellow accent restraint.
+                                    Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses the neutral dark container <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">SurfaceBorderTokens.interactiveChromeSelected</code> (<code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">{SurfaceBorderTokens.interactiveChromeSelected}</code>) via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> with brand yellow strictly isolated to the leading icon glyph (zero translucent yellow button fills) for active modes and filters (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, active <strong>Listen</strong>, and <strong>View Active Curation</strong>).
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900 p-8 rounded-xl border border-zinc-800 print-preserve-surface">
                                     <div className="space-y-4">
@@ -2985,7 +2985,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-primary/15 border border-primary/70"></span>
+                                                <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700"></span>
                                                 Button variant="accent"
                                             </span>
                                         </div>
@@ -2993,10 +2993,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Active Icon Toggle (32x32)</p>
                                         <div className="flex items-center gap-3">
-                                            <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary flex items-center justify-center shrink-0 leading-none">
+                                            <span className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 leading-none ${SurfaceBorderTokens.cardActionSelected}`}>
                                                 <span className="material-symbols-outlined !text-lg">tune</span>
                                             </span>
-                                            <span className="w-8 h-8 rounded-xl border border-primary bg-primary/25 text-primary flex items-center justify-center shrink-0 leading-none scale-105">
+                                            <span className="w-8 h-8 rounded-xl border border-zinc-500 bg-zinc-800 text-primary flex items-center justify-center shrink-0 leading-none scale-105">
                                                 <span className="material-symbols-outlined !text-lg">tune</span>
                                             </span>
                                         </div>
@@ -3005,7 +3005,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 w-8 h-8 rounded-xl
                                             </span>
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
-                                                hover:bg-primary/25
+                                                SurfaceBorderTokens.cardActionSelected
                                             </span>
                                         </div>
                                     </div>
@@ -3022,6 +3022,21 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 Button variant="accent" disabled
                                             </span>
                                         </div>
+                                    </div>
+                                </div>
+                                <div className="mt-6 p-6 bg-zinc-900/60 rounded-xl border border-zinc-800 space-y-4 print-preserve-surface" data-testid="design-system-quiet-reset-spec">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h4 className="text-sm font-semibold text-zinc-200 uppercase tracking-widest">Quiet Reset / Clear Actions</h4>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">SurfaceBorderTokens.quietResetAction</span>
+                                    </div>
+                                    <p className="text-xs text-zinc-400 leading-relaxed max-w-3xl">
+                                        Borderless, unboxed neutral utility links shared across <code className="text-zinc-300 font-mono">ZineViewMenu</code> headers, <code className="text-zinc-300 font-mono">FOUNDED</code> / <code className="text-zinc-300 font-mono">ERA</code> slider rails, <code className="text-zinc-300 font-mono">Reset Anchors</code>, <code className="text-zinc-300 font-mono">Filter by Genre</code> <code className="text-zinc-300 font-mono">Clear</code>, and <code className="text-zinc-300 font-mono">ArtworkSwitcherPopover</code> <code className="text-zinc-300 font-mono">Reset to default</code>. Always calm <code className="text-zinc-300 font-mono">text-zinc-400 hover:text-white</code> (never yellow or amber).
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-6 bg-zinc-950 px-5 py-3.5 rounded-xl border border-zinc-800">
+                                        <button type="button" className={SurfaceBorderTokens.quietResetAction}>Reset</button>
+                                        <button type="button" className={SurfaceBorderTokens.quietResetAction}>Clear</button>
+                                        <button type="button" className={SurfaceBorderTokens.quietResetAction}>Reset Anchors</button>
+                                        <button type="button" className={SurfaceBorderTokens.quietResetAction}>Reset to default</button>
                                     </div>
                                 </div>
                             </div>
@@ -5052,7 +5067,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="w-56 rounded-xl border border-zinc-700 bg-zinc-950 flex flex-col relative z-20">
                                             <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-zinc-800 rounded-t-xl">
                                                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Filter by Genre</span>
-                                                <button className="text-[10px] font-semibold text-zinc-400 hover:text-primary transition-colors uppercase tracking-widest">Clear</button>
+                                                <button className={SurfaceBorderTokens.quietResetAction}>Clear</button>
                                             </div>
                                             <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5 rounded-b-xl bg-zinc-950">
                                                 <label className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${SurfaceBorderTokens.dropdownOptionIdle}`}>
@@ -5558,7 +5573,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Selected &amp; Multi-Select Rows</h4>
-                                            <p className="text-sm text-zinc-400">All selectable dropdown menus and sheets (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">ZineViewMenu</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/crates</code> Sort, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter by Genre</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">CountryFilterDropdown</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">DocsSectionSheet</code>) share <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.dropdownOptionSelected</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">{SurfaceBorderTokens.dropdownOptionSelected}</code>) and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.dropdownOptionIdle</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">{SurfaceBorderTokens.dropdownOptionIdle}</code>). Pair selected rows with a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-primary</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">check</code> or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">check_box</code> glyph and opaque neutral count pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">bg-zinc-900 border-zinc-700 text-zinc-200</code>), avoiding translucent yellow row washes. Open triggers with default/idle values stay neutral (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.interactiveChromeOpen</code>) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">focus-visible:ring-1 focus-visible:ring-primary/70</code>, reserving yellow trigger fill strictly when a non-default filter or sort is active.</p>
+                                            <p className="text-sm text-zinc-400">All selectable dropdown menus and sheets (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">ZineViewMenu</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/crates</code> Sort, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter by Genre</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">CountryFilterDropdown</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">DocsSectionSheet</code>) share <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.dropdownOptionSelected</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">{SurfaceBorderTokens.dropdownOptionSelected}</code>) and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.dropdownOptionIdle</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">{SurfaceBorderTokens.dropdownOptionIdle}</code>). Pair selected rows with a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-primary</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">check</code> or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">check_box</code> glyph and opaque neutral count pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">bg-zinc-900 border-zinc-700 text-zinc-200</code>), avoiding translucent yellow row washes. Open triggers with default/idle values stay neutral (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.interactiveChromeOpen</code>) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">focus-visible:ring-1 focus-visible:ring-primary/70</code>, and active closed triggers use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.interactiveChromeSelected</code> with brand yellow strictly on the leading icon glyph and an opaque neutral count badge (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">bg-zinc-800 border-zinc-700 text-zinc-200</code>). Inline <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Clear</code> actions use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.quietResetAction</code>.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Stacking Context & Rendering</h4>
@@ -8985,15 +9000,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                                         Add Photo
                                     </span>
-                                    <span className="text-[10px] font-mono text-zinc-500">1-tap or https://</span>
                                 </div>
 
                                 <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                                    <span className="text-[10px] uppercase font-mono tracking-wider text-zinc-500">
-                                        Quick search:
-                                    </span>
-                                    <span className="h-6 px-2.5 rounded-lg border border-primary/60 bg-zinc-800 text-white text-[11px] font-medium inline-flex items-center gap-1">
-                                        <span className="material-symbols-outlined !text-[12px] text-zinc-300">photo_library</span>
+                                    <span className="h-6 px-2.5 rounded-lg border border-zinc-500 bg-zinc-800 text-white text-[11px] font-medium inline-flex items-center gap-1">
+                                        <span className="material-symbols-outlined !text-[12px] text-primary">photo_library</span>
                                         <span>Glassjaw</span>
                                     </span>
                                     <span className="h-6 px-2.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 text-zinc-300 text-[11px] font-medium inline-flex items-center gap-1">
@@ -9093,7 +9104,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
                                     <h4 className="text-sm font-medium text-white">Adaptive Fallback CTA &amp; Print Safety</h4>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        The Google Images (<code className="text-zinc-300 font-mono">udm=2</code>) button reads <strong>More on Google Images</strong> when Wikimedia thumbnails are present and <strong>Search on Google Images</strong> when the strip is hidden. Entire <code className="text-zinc-300 font-mono">zine-slot-form-*</code> editor containers are suppressed during <code className="text-zinc-300 font-mono">@media print</code>. Clearing a slot across filled footers, broken-image recovery boxes, and Edit Photo forms uses a quiet neutral-until-hover <code className="text-zinc-300 font-mono">Trash2</code> icon button (<code className="text-zinc-300 font-mono">text-zinc-400 hover:text-red-400 hover:bg-zinc-800/80</code>, <code className="text-zinc-300 font-mono">aria-label=&quot;Clear photo&quot;</code>) matching <code className="text-zinc-300 font-mono">PersonalNoteComposer</code>. On shared <code className="text-zinc-300 font-mono">/z/:id</code> views, the Zine toolbar replaces the hidden <strong>Edit</strong> button with a secondary <code className="text-zinc-300 font-mono">edit_square</code> CTA (<strong>Save to edit</strong> for signed-in viewers, <strong>Sign in to edit</strong> for guests) routed through the post-auth auto-clone handoff.
+                                        The Google Images (<code className="text-zinc-300 font-mono">udm=2</code>) button reads <strong>More on Google Images</strong> when Wikimedia thumbnails are present and <strong>Search on Google Images</strong> when the strip is hidden. Entire <code className="text-zinc-300 font-mono">zine-slot-form-*</code> editor containers are suppressed during <code className="text-zinc-300 font-mono">@media print</code>. Clearing a slot across filled footers, broken-image recovery boxes, and Edit Photo forms uses a quiet neutral-until-hover <code className="text-zinc-300 font-mono">Trash2</code> icon button (<code className="text-zinc-300 font-mono">text-zinc-400 hover:text-red-400 hover:bg-zinc-800/80</code>, <code className="text-zinc-300 font-mono">aria-label=&quot;Clear photo&quot;</code>) matching <code className="text-zinc-300 font-mono">PersonalNoteComposer</code>. Empty slots, editor headers, and tooltips unify on <strong>Photo</strong> (<code className="text-zinc-300 font-mono">+ Add Photo</code>, <code className="text-zinc-300 font-mono">Add Photo</code> / <code className="text-zinc-300 font-mono">Edit Photo</code>, <code className="text-zinc-300 font-mono">Clear photo</code>). On shared <code className="text-zinc-300 font-mono">/z/:id</code> views, the Zine toolbar replaces the hidden <strong>Edit</strong> button with a secondary <code className="text-zinc-300 font-mono">edit_square</code> CTA (<strong>Save to edit</strong> for signed-in viewers, <strong>Sign in to edit</strong> for guests) routed through the post-auth auto-clone handoff.
                                     </p>
                                 </div>
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">

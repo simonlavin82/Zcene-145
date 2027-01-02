@@ -340,7 +340,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     };
     const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
       primary: 'bg-white text-brand-black hover:opacity-90',
-      accent: 'border border-primary/70 text-primary bg-primary/10 hover:bg-primary/20 hover:border-primary',
+      accent: `${SurfaceBorderTokens.interactiveChromeSelected} [&_.material-symbols-outlined]:text-primary [&>svg]:text-primary`,
       secondary: `${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white`,
       outline: 'border border-white bg-transparent text-white hover:bg-white/10',
       ghost: 'bg-transparent hover:bg-zinc-800/50 text-zinc-400 hover:text-white',

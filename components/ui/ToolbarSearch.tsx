@@ -148,7 +148,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
         }}
         className={`relative flex flex-shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 cursor-pointer ${triggerSizeClass} before:absolute before:inset-[-4px] before:content-[''] ${
           hasActiveQuery
-            ? 'border-primary/70 text-primary bg-primary/10 hover:bg-primary/15'
+            ? 'bg-zinc-900 border-zinc-700 text-primary hover:bg-zinc-800 hover:border-zinc-600'
             : `${SurfaceBorderTokens.interactiveChrome} text-zinc-400 hover:text-white`
         }`}
         title={placeholder}

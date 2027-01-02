@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { SurfaceBorderTokens } from './ui/surfaceTokens';
 import {
   fetchVerifiedArtistAlbumsForArtworkSwitcher,
   type VerifiedArtistAlbumCover,
@@ -325,7 +326,7 @@ export const ArtworkSwitcherPopover: React.FC<ArtworkSwitcherPopoverProps> = ({
               onResetToDefault();
               onClose();
             }}
-            className="h-7 px-2.5 rounded-lg text-[11px] font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 border border-zinc-700/70 transition-colors cursor-pointer"
+            className={SurfaceBorderTokens.quietResetAction}
           >
             Reset to default
           </button>

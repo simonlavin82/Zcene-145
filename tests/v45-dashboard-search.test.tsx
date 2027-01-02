@@ -440,8 +440,10 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
       />
     );
     const activeTrigger = screen.getByTestId('collapsed-active-trigger');
-    expect(activeTrigger.className).toContain('border-primary/70');
+    expect(activeTrigger.className).toContain('bg-zinc-900');
+    expect(activeTrigger.className).toContain('border-zinc-700');
     expect(activeTrigger.className).toContain('text-primary');
+    expect(activeTrigger.className).not.toContain('bg-primary/10');
     expect(screen.getByTestId('toolbar-search-active-dot')).toBeInTheDocument();
 
     // Verify ToolbarSearch desktop width strategies: optimum (default 256px), wide (320px), full, and custom (cascade-safe)

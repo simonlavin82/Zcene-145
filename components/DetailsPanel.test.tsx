@@ -1762,6 +1762,7 @@ describe('DetailsPanel', () => {
             expect(editToggleBtn).toHaveClass('h-9', 'pl-3', 'pr-4', 'gap-1.5');
             expect(closeBtn).toHaveClass('h-9', 'pl-4', 'pr-3', 'gap-1.5');
             expect(screen.queryByTestId('zine-editorial-grid-overarching')).not.toBeInTheDocument();
+            expect(screen.queryByText('+ Add Photo')).not.toBeInTheDocument();
             expect(screen.queryByText('+ Add Image')).not.toBeInTheDocument();
             expect(screen.queryByText('+ Add Image URL')).not.toBeInTheDocument();
             expect(container.querySelector('.columns-1.md\\:columns-2.lg\\:columns-3')).toBeInTheDocument();
@@ -2041,11 +2042,11 @@ describe('DetailsPanel', () => {
             expect(screen.queryByTestId('zine-slot-add-overarching-2')).not.toBeInTheDocument();
             expect(screen.queryByTestId('zine-slot-add-overarching-3')).not.toBeInTheDocument();
 
-            // Entering Edit Mode reveals clean empty slots with + Add Image and zero Block N / 16:10 labels
+            // Entering Edit Mode reveals clean empty slots with + Add Photo and zero Block N / 16:10 labels
             fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
             for (const idx of [1, 2, 3]) {
                 const slot = screen.getByTestId(`zine-slot-add-overarching-${idx}`);
-                expect(slot).toHaveTextContent('+ Add Image');
+                expect(slot).toHaveTextContent('+ Add Photo');
                 expect(slot.textContent).not.toContain('Block ');
                 expect(slot.textContent).not.toContain('16:10');
             }
@@ -2504,7 +2505,12 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-heading-scene-1').tagName).toBe('H1');
                 expect(screen.queryByTestId('zine-scene-section-scene-2')).not.toBeInTheDocument();
                 expect(screen.queryByTestId('zine-scene-section-scene-3')).not.toBeInTheDocument();
-                expect(screen.getByTestId('zine-view-menu-trigger').className).toContain('text-primary');
+                const activeFilterTrigger = screen.getByTestId('zine-view-menu-trigger');
+                expect(activeFilterTrigger.className).toContain('bg-zinc-900');
+                expect(activeFilterTrigger.className).toContain('border-zinc-700');
+                expect(activeFilterTrigger.className).toContain('text-white');
+                expect(activeFilterTrigger.className).not.toContain('bg-primary/10');
+                expect(activeFilterTrigger.querySelector('.text-primary')).not.toBeNull();
                 expect(document.querySelector('[data-node-id="madball-us"]')).not.toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="agnostic-front-us"]')).toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="revelation-records"]')).toBeInTheDocument();
@@ -2747,12 +2753,15 @@ describe('DetailsPanel', () => {
             expect(heading).toHaveTextContent('Dashboard Confessional + Rocking Horse Winner + American Football');
             expect(screen.queryByTestId('zine-heading-edit-btn-overarching')).not.toBeInTheDocument();
 
-            // Owner enters Edit Mode (Done toggle uses canonical Button variant="accent")
+            // Owner enters Edit Mode (Done toggle uses Surgical Yellow Button variant="accent")
             const toggleBtn = screen.getByTestId('zine-edit-toggle-btn');
             fireEvent.click(toggleBtn);
-            expect(toggleBtn.className).toContain('border-primary/70');
-            expect(toggleBtn.className).toContain('bg-primary/10');
-            expect(toggleBtn.className).toContain('text-primary');
+            expect(toggleBtn.className).toContain('bg-zinc-900');
+            expect(toggleBtn.className).toContain('border-zinc-700');
+            expect(toggleBtn.className).toContain('text-white');
+            expect(toggleBtn.className).toContain('[&_.material-symbols-outlined]:text-primary');
+            expect(toggleBtn.className).not.toContain('bg-primary/10');
+            expect(toggleBtn.className).not.toContain('border-primary/70');
             const editBtn = screen.getByTestId('zine-heading-edit-btn-overarching');
             expect(editBtn).toBeInTheDocument();
 

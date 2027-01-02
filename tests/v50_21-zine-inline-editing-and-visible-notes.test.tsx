@@ -562,7 +562,7 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       expect(document.getElementById('magazine-card-spaced-us')).toBeNull();
     });
 
-    it('renders cleaned Zine image slots with + Add Image, Add/Edit Photo headers, and zero Block N or 16:10 chrome', () => {
+    it('renders cleaned Zine photo slots with + Add Photo, decluttered Add/Edit Photo headers, and zero Block N or 16:10 chrome', () => {
       render(
         <DetailsPanel
           {...buildDetailsPanelProps({
@@ -601,7 +601,8 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       expect(filledClearBtn.className).not.toContain('text-red-300');
 
       const emptySlot = screen.getByTestId('zine-slot-add-scene-1-1');
-      expect(emptySlot).toHaveTextContent('+ Add Image');
+      expect(emptySlot).toHaveTextContent('+ Add Photo');
+      expect(emptySlot.textContent).not.toContain('Add Image');
       expect(emptySlot.textContent).not.toContain('16:10');
       expect(emptySlot.textContent).not.toContain('Block ');
 
@@ -609,11 +610,15 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       const addForm = screen.getByTestId('zine-slot-form-scene-1-1');
       expect(addForm).toHaveTextContent('Add Photo');
       expect(addForm.textContent).not.toContain('Block ');
+      expect(addForm.textContent).not.toContain('1-tap or https://');
+      expect(addForm.textContent).not.toContain('Quick search:');
 
       fireEvent.click(within(filledFig).getByTestId('zine-slot-change-scene-1-0'));
       const editForm = screen.getByTestId('zine-slot-form-scene-1-0');
       expect(editForm).toHaveTextContent('Edit Photo');
       expect(editForm.textContent).not.toContain('Block ');
+      expect(editForm.textContent).not.toContain('1-tap or https://');
+      expect(editForm.textContent).not.toContain('Quick search:');
       const formClearBtn = within(editForm).getByTestId('zine-slot-remove-scene-1-0');
       expect(formClearBtn).toHaveAttribute('aria-label', 'Clear photo');
       expect(formClearBtn.className).not.toContain('text-red-300');

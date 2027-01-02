@@ -606,7 +606,7 @@ const DiscoveryFiltersPanel: React.FC<{
                     <button
                       type="button"
                       onClick={handleResetEra}
-                      className="text-[9px] font-mono uppercase tracking-wider text-zinc-400 hover:text-white px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 transition-colors"
+                      className={SurfaceBorderTokens.quietResetAction}
                       title={`Reset Founded range to ${ERA_MIN_BOUND} – ${ERA_MAX_BOUND}`}
                     >
                       Reset
@@ -908,9 +908,8 @@ const DiscoveryFiltersPanel: React.FC<{
                 setOriginMode('include');
                 onUpdate({});
               }}
-              className="text-[10px] font-bold text-primary/60 hover:text-primary uppercase tracking-wider transition-colors flex items-center gap-1 pt-1 cursor-pointer"
+              className={`${SurfaceBorderTokens.quietResetAction} pt-1`}
             >
-              <span className="material-symbols-outlined !text-xs">restart_alt</span>
               Reset Anchors
             </button>
           )}
@@ -1246,24 +1245,24 @@ const LibraryDialog: React.FC<{
                         <button
                             onClick={() => setIsGenreOpen(v => !v)}
                             className={`flex items-center gap-2 rounded-xl px-3 ${LayoutSizes.controlBar} text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
-                                selectedGenres.length > 0
-                                    ? 'border border-primary/60 bg-primary/10 text-primary'
-                                    : isGenreOpen
-                                      ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+                                isGenreOpen
+                                    ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+                                    : selectedGenres.length > 0
+                                      ? SurfaceBorderTokens.interactiveChromeSelected
                                       : `${SurfaceBorderTokens.recessedWell} text-zinc-200`
                             }`}
                             aria-expanded={isGenreOpen}
                         >
-                            <span className="material-symbols-outlined !text-[14px]">filter_list</span>
+                            <span className={`material-symbols-outlined !text-[14px] ${selectedGenres.length > 0 ? 'text-primary' : 'text-zinc-400'}`}>filter_list</span>
                             {selectedGenres.length > 0 ? `${selectedGenres.length} Genre${selectedGenres.length > 1 ? 's' : ''}` : 'All Genres'}
-                            <span className="material-symbols-outlined !text-[14px] transition-transform duration-200" style={{ transform: isGenreOpen ? 'rotate(180deg)' : '' }}>expand_more</span>
+                            <span className="material-symbols-outlined !text-[14px] transition-transform duration-200 text-zinc-400" style={{ transform: isGenreOpen ? 'rotate(180deg)' : '' }}>expand_more</span>
                         </button>
                         {isGenreOpen && uniqueGenres.length > 0 && (
                             <div className={`absolute top-full left-4 right-4 sm:left-auto sm:right-0 mt-2 sm:mt-1.5 w-auto sm:w-60 max-w-none rounded-xl ${SurfaceBorderTokens.recessedWell} z-20 flex flex-col p-1.5`}>
                                 <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-zinc-800 rounded-t-xl">
                                     <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Filter by Genre</span>
                                     {selectedGenres.length > 0 && (
-                                        <button onClick={() => setSelectedGenres([])} className="text-[10px] font-semibold text-zinc-400 hover:text-primary transition-colors uppercase tracking-widest">
+                                        <button onClick={() => setSelectedGenres([])} className={SurfaceBorderTokens.quietResetAction}>
                                             Clear
                                         </button>
                                     )}

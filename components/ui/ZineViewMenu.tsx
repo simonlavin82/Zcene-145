@@ -405,7 +405,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
             type="button"
             data-testid="zine-view-menu-reset"
             onClick={handleResetAndClose}
-            className="text-[10px] font-semibold uppercase tracking-widest text-primary hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className={SurfaceBorderTokens.quietResetAction}
           >
             Reset
           </button>
@@ -441,10 +441,10 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         className={`relative h-9 rounded-xl text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
           isMobile ? 'max-w-full min-w-0' : 'max-w-[220px]'
         } ${
-          hasAnyActive
-            ? 'border border-primary/60 text-primary bg-primary/10 hover:bg-primary/15'
-            : isOpen
-              ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+          isOpen
+            ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+            : hasAnyActive
+              ? SurfaceBorderTokens.interactiveChromeSelected
               : `${SurfaceBorderTokens.recessedWell} text-zinc-300 hover:border-zinc-600 hover:text-white`
         }`}
       >
@@ -462,15 +462,15 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
           {!isMobile && activeCount >= 2 && (
             <span
               data-testid="zine-view-menu-active-badge"
-              className="text-[10px] font-mono bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 leading-none"
+              className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-zinc-200 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 leading-none"
             >
               {activeCount}
             </span>
           )}
           <span
-            className={`material-symbols-outlined !text-[18px] shrink-0 transition-transform duration-200 ${
+            className={`material-symbols-outlined !text-[18px] shrink-0 transition-transform duration-200 text-zinc-400 ${
               isOpen ? 'rotate-180' : ''
-            } ${hasAnyActive ? 'text-primary' : 'text-zinc-400'}`}
+            }`}
           >
             arrow_drop_down
           </span>
@@ -527,7 +527,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
                       type="button"
                       data-testid="zine-view-menu-reset"
                       onClick={handleResetAndClose}
-                      className="h-8 px-2.5 inline-flex items-center justify-center rounded-xl text-xs font-medium text-primary hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                      className={`h-8 px-2 rounded-xl justify-center ${SurfaceBorderTokens.quietResetAction}`}
                     >
                       Reset
                     </button>

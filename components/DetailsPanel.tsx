@@ -4459,7 +4459,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                             data-testid={`zine-heading-quick-reset-${sectionKey}`}
                             onClick={handleReset}
                             title="Reset to default title"
-                            className="!px-2.5 text-zinc-500 hover:text-amber-400"
+                            className="!px-2.5 text-zinc-400 hover:text-white"
                         >
                             Reset
                         </Button>
@@ -4506,7 +4506,7 @@ export const ZineChapterListenButton: React.FC<ZineChapterListenButtonProps> = (
             aria-pressed={isPlaying}
             className={`h-7 px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 shrink-0 print:hidden transition-colors cursor-pointer relative before:absolute before:inset-[-4px] before:content-[''] md:before:content-none disabled:opacity-70 disabled:cursor-wait ${
                 isActive
-                    ? 'border-primary/60 bg-primary/10 text-primary hover:bg-primary/20'
+                    ? SurfaceBorderTokens.interactiveChromeSelected
                     : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800/70'
             }`}
         >
@@ -4517,7 +4517,7 @@ export const ZineChapterListenButton: React.FC<ZineChapterListenButtonProps> = (
                 </>
             ) : (
                 <>
-                    <span className="material-symbols-outlined !text-[15px] leading-none">
+                    <span className={`material-symbols-outlined !text-[15px] leading-none ${isPlaying || isPaused ? 'text-primary' : ''}`}>
                         {isPlaying ? 'pause' : isPaused ? 'play_arrow' : 'headphones'}
                     </span>
                     <span>{isPlaying ? 'Pause' : isPaused ? 'Resume' : 'Listen'}</span>
@@ -5135,16 +5135,12 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                         {url ? 'Edit Photo' : 'Add Photo'}
                     </span>
-                    <span className="text-[10px] font-mono text-zinc-500">1-tap or https://</span>
                 </div>
                 {chips.length > 0 && (
                     <div
                         data-testid={`zine-slot-chips-${sectionKey}-${slotIndex}`}
                         className="flex items-center gap-1.5 flex-wrap pt-0.5"
                     >
-                        <span className="text-[10px] uppercase font-mono tracking-wider text-zinc-500">
-                            Quick search:
-                        </span>
                         {chips.map((chip) => {
                             const isChipActive =
                                 activeChip?.canonicalId === chip.canonicalId &&
@@ -5163,11 +5159,11 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                                     }
                                     className={`h-6 px-2.5 rounded-lg border text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer touch-manipulation ${
                                         isChipActive
-                                            ? 'border-primary/60 bg-zinc-800 text-white'
+                                            ? 'border-zinc-500 bg-zinc-800 text-white'
                                             : 'border-zinc-700/80 bg-zinc-800/80 hover:bg-zinc-700 hover:text-white text-zinc-300'
                                     }`}
                                 >
-                                    <span className="material-symbols-outlined !text-[12px] text-zinc-400">
+                                    <span className={`material-symbols-outlined !text-[12px] ${isChipActive ? 'text-primary' : 'text-zinc-400'}`}>
                                         {isLabelChip ? 'album' : 'photo_library'}
                                     </span>
                                     <span>{chip.name}</span>
@@ -5541,7 +5537,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         >
             <div className="flex flex-col items-center justify-center gap-1 pointer-events-none">
                 <span className="material-symbols-outlined !text-[22px] text-zinc-300">add_photo_alternate</span>
-                <span className="text-xs font-medium">+ Add Image</span>
+                <span className="text-xs font-medium">+ Add Photo</span>
             </div>
             {chips.length > 0 && (
                 <div
@@ -9160,7 +9156,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     data-testid="zine-edit-toggle-btn-mobile"
                                     onClick={handleToggleEditZine}
                                     className="w-[88px]"
-                                    title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
+                                    title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine'}
                                 >
                                     <span className="material-symbols-outlined !text-[18px] -ml-0.5">
                                         {isEditingZine ? 'check' : 'edit_square'}
@@ -9250,7 +9246,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             data-testid="zine-edit-toggle-btn"
                                             onClick={handleToggleEditZine}
                                             className="min-w-[88px]"
-                                            title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
+                                            title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine'}
                                         >
                                             <span className="material-symbols-outlined !text-[18px] -ml-0.5">
                                                 {isEditingZine ? 'check' : 'edit_square'}

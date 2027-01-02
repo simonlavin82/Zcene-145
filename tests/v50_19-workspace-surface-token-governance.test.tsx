@@ -57,6 +57,12 @@ describe('Phase B workspace, modals, and panel SurfaceBorderTokens governance', 
     expect(SurfaceBorderTokens.dropdownOptionIdle).toBe(
       'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200'
     );
+    expect(SurfaceBorderTokens.interactiveChromeSelected).toBe(
+      'bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:border-zinc-600 text-white'
+    );
+    expect(SurfaceBorderTokens.quietResetAction).toBe(
+      'text-[10px] font-semibold uppercase tracking-widest text-zinc-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1'
+    );
 
     expect(PrimitivesSurfaceBorderTokens).toBe(SurfaceBorderTokens);
     expect(DsSurfaceBorderTokens).toBe(SurfaceBorderTokens);
@@ -143,7 +149,27 @@ describe('Phase B workspace, modals, and panel SurfaceBorderTokens governance', 
     const dsDropdownSlice = dsSrc.slice(dsDropdownStart, dsDropdownEnd);
     expect(dsDropdownSlice).toContain('SurfaceBorderTokens.dropdownOptionSelected');
     expect(dsDropdownSlice).toContain('SurfaceBorderTokens.dropdownOptionIdle');
+    expect(dsDropdownSlice).toContain('SurfaceBorderTokens.quietResetAction');
     expect(dsDropdownSlice).not.toContain('bg-primary/10');
+
+    // Surgical Yellow & quiet Reset / Clear governance checks
+    const artworkSrc = readRepo('components/ArtworkSwitcherPopover.tsx');
+    expect(artworkSrc).toContain('SurfaceBorderTokens.quietResetAction');
+    expect(artworkSrc).not.toContain('border-zinc-700/70');
+
+    expect(sharedModalsSrc).toContain('SurfaceBorderTokens.quietResetAction');
+    expect(graphSrc).toContain('SurfaceBorderTokens.interactiveChromeSelected');
+    expect(graphSrc).toContain('SurfaceBorderTokens.quietResetAction');
+    expect(graphSrc).not.toContain('restart_alt');
+    expect(graphSrc).not.toContain('text-primary/60');
+
+    expect(detailsSrc).toContain('SurfaceBorderTokens.interactiveChromeSelected');
+    expect(detailsSrc).not.toContain('hover:text-amber-400');
+
+    expect(dsSrc).toContain('SurfaceBorderTokens.interactiveChromeSelected');
+    expect(dsSrc).toContain('design-system-quiet-reset-spec');
+    expect(dsSrc).not.toContain('1-tap or https://');
+    expect(dsSrc).not.toContain('Quick search:');
   });
 
   it('enforces ZineViewMenu 3-state trigger and neutral selected rows/pills on desktop and mobile', () => {
@@ -196,11 +222,49 @@ describe('Phase B workspace, modals, and panel SurfaceBorderTokens governance', 
     expect(countPill.className).toContain('border-zinc-700');
     expect(countPill.className).not.toContain('bg-primary/15');
 
-    // Active filter/sort keeps yellow accent on trigger
-    rerender(<ZineViewMenu {...baseMenuProps} isMobile={false} isOpen={true} sortBy="az" />);
-    const activeTrigger = screen.getByTestId('zine-view-menu-trigger');
-    expect(activeTrigger.className).toContain('border-primary/60');
-    expect(activeTrigger.className).toContain('text-primary');
+    // Active filter/sort (open): neutral interactiveChromeOpen + surgical yellow leading icon + neutral Reset & count badge
+    rerender(
+      <ZineViewMenu
+        {...baseMenuProps}
+        isMobile={false}
+        isOpen={true}
+        selectedScope="scene-1"
+        sortBy="az"
+      />
+    );
+    const activeOpenTrigger = screen.getByTestId('zine-view-menu-trigger');
+    expect(activeOpenTrigger.className).toContain('bg-zinc-800');
+    expect(activeOpenTrigger.className).toContain('border-zinc-600');
+    expect(activeOpenTrigger.className).toContain('text-white');
+    expect(activeOpenTrigger.className).not.toContain('bg-primary/10');
+    expect(activeOpenTrigger.className).not.toContain('border-primary/60');
+    expect(activeOpenTrigger.querySelector('.text-primary')).not.toBeNull();
+    const activeBadge = screen.getByTestId('zine-view-menu-active-badge');
+    expect(activeBadge.className).toContain('bg-zinc-800');
+    expect(activeBadge.className).toContain('border-zinc-700');
+    expect(activeBadge.className).toContain('text-zinc-200');
+    expect(activeBadge.className).not.toContain('bg-primary/15');
+    const resetBtn = screen.getByTestId('zine-view-menu-reset');
+    expect(resetBtn.className).toContain('text-zinc-400');
+    expect(resetBtn.className).toContain('hover:text-white');
+    expect(resetBtn.className).not.toContain('text-primary');
+
+    // Active filter/sort (closed): Surgical Yellow interactiveChromeSelected
+    rerender(
+      <ZineViewMenu
+        {...baseMenuProps}
+        isMobile={false}
+        isOpen={false}
+        selectedScope="scene-1"
+        sortBy="az"
+      />
+    );
+    const activeClosedTrigger = screen.getByTestId('zine-view-menu-trigger');
+    expect(activeClosedTrigger.className).toContain('bg-zinc-900');
+    expect(activeClosedTrigger.className).toContain('border-zinc-700');
+    expect(activeClosedTrigger.className).toContain('text-white');
+    expect(activeClosedTrigger.className).not.toContain('bg-primary/10');
+    expect(activeClosedTrigger.className).not.toContain('border-primary/60');
 
     // Mobile sheet selected row drops yellow wash and border-primary/25 while preserving min-h-[44px]
     rerender(<ZineViewMenu {...baseMenuProps} isMobile={true} isOpen={true} sortBy="default" />);

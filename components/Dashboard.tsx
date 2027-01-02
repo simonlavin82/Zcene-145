@@ -793,13 +793,13 @@ const Dashboard: React.FC<DashboardProps> = ({
                 disabled={isCreatingProject}
                 className={`h-9 rounded-xl text-sm px-3.5 sm:px-4 font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-50 ${
                   resolvedActiveCuratingProject
-                    ? 'bg-zinc-900 border border-primary/50 text-primary'
+                    ? SurfaceBorderTokens.interactiveChromeSelected
                     : 'bg-white text-brand-black'
                 }`}
               >
                 {resolvedActiveCuratingProject ? (
                   <>
-                    <span className="material-symbols-outlined animate-spin !text-lg">progress_activity</span>
+                    <span className="material-symbols-outlined animate-spin !text-lg text-primary">progress_activity</span>
                     <span className="sm:hidden">Curating...</span>
                     <span className="hidden sm:inline">View Active Curation</span>
                   </>

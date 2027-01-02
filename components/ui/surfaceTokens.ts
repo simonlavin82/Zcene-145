@@ -9,6 +9,12 @@ export const SurfaceBorderTokens = {
     'bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:border-zinc-600 active:bg-zinc-800',
   interactiveChromeOpen:
     'bg-zinc-800 border border-zinc-600',
+  /** Tier 1 active/selected toolbar & filter button chrome (pair with surgical text-primary icon; zero yellow fill wash). */
+  interactiveChromeSelected:
+    'bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:border-zinc-600 text-white',
+  /** Quiet inline Reset / Clear utility action (menu headers, slider rails, anchor footers). */
+  quietResetAction:
+    'text-[10px] font-semibold uppercase tracking-widest text-zinc-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1',
   /** Tier 2: Recessed inputs, selects, and segmented toggle wells ("The Void"). */
   recessedInput:
     'bg-zinc-950 border border-zinc-700 focus:ring-1 focus:ring-primary focus:outline-none',
