@@ -55,7 +55,7 @@ export { evaluateOriginMarkerMatch };
 import { HairlineDivider, HairlineRow } from './ui/HairlineRow';
 import { buildVisibleNavigableDeck } from './MusicGraph';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
-import { Pin, Plus } from 'lucide-react';
+import { Pin, Plus, Trash2 } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId, normalizeHeroAudioTrackId, type PreviewDeckArtistCandidate, type UnifiedGlobalAudioState, type ZineNarrationChapterItem } from './AudioPreviewPlayer';
@@ -3663,7 +3663,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                     }
                                                                                     setIsConnectionMenuOpen(prev => !prev);
                                                                                 }}
-                                                                                className={`w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 ${SurfaceBorderTokens.interactiveChrome} hover:text-white transition-colors text-xs text-zinc-300 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50`}
+                                                                                className={`w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 ${
+                                                                                    isConnectionMenuOpen
+                                                                                        ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+                                                                                        : `${SurfaceBorderTokens.interactiveChrome} text-zinc-300 hover:text-white`
+                                                                                } transition-colors text-xs rounded-full cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 disabled:opacity-50`}
                                                                             >
                                                                                 <span className="truncate">What is the connection to...</span>
                                                                                 <span
@@ -5095,7 +5099,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         e.preventDefault();
         const trimmed = draftUrl.trim();
         if (!trimmed) {
-            setValidationError('Enter an https:// image URL or click Remove.');
+            setValidationError('Enter an https:// image URL or clear the photo.');
             return;
         }
         const validated = validateZineImageUrl(trimmed);
@@ -5311,47 +5315,51 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         {validationError}
                     </p>
                 )}
-                <div className="flex items-center justify-end gap-2 pt-0.5">
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        data-testid={`zine-slot-cancel-${sectionKey}-${slotIndex}`}
-                        aria-label={`Cancel editing ${sectionKey} image ${slotIndex + 1}`}
-                        onClick={() => {
-                            setIsInputOpen(false);
-                            setValidationError(null);
-                            setDraftUrl(url);
-                            setDraftCaption(caption);
-                        }}
-                    >
-                        Cancel
-                    </Button>
-                    {slot && (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="min-h-[32px] flex items-center">
+                        {slot && (
+                            <button
+                                type="button"
+                                data-testid={`zine-slot-remove-${sectionKey}-${slotIndex}`}
+                                onClick={() => {
+                                    setIsInputOpen(false);
+                                    setValidationError(null);
+                                    onSaveSlot(null);
+                                }}
+                                title="Clear photo"
+                                aria-label="Clear photo"
+                                className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-red-400 hover:bg-zinc-800/80 transition-colors cursor-pointer"
+                            >
+                                <Trash2 className="w-[16px] h-[16px]" strokeWidth={1.9} />
+                            </button>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2 ml-auto">
                         <Button
                             type="button"
-                            variant="secondary"
+                            variant="ghost"
                             size="sm"
-                            data-testid={`zine-slot-remove-${sectionKey}-${slotIndex}`}
+                            data-testid={`zine-slot-cancel-${sectionKey}-${slotIndex}`}
+                            aria-label={`Cancel editing ${sectionKey} image ${slotIndex + 1}`}
                             onClick={() => {
                                 setIsInputOpen(false);
                                 setValidationError(null);
-                                onSaveSlot(null);
+                                setDraftUrl(url);
+                                setDraftCaption(caption);
                             }}
-                            className="!text-red-300 hover:!border-red-500/60"
                         >
-                            Remove
+                            Cancel
                         </Button>
-                    )}
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        size="sm"
-                        data-testid={`zine-slot-save-${sectionKey}-${slotIndex}`}
-                        aria-label={`Save ${sectionKey} image ${slotIndex + 1}`}
-                    >
-                        Save
-                    </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            data-testid={`zine-slot-save-${sectionKey}-${slotIndex}`}
+                            aria-label={`Save ${sectionKey} image ${slotIndex + 1}`}
+                        >
+                            Save
+                        </Button>
+                    </div>
                 </div>
             </form>
         );
@@ -5417,16 +5425,16 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         >
                             Change URL
                         </Button>
-                        <Button
+                        <button
                             type="button"
-                            variant="ghost"
-                            size="sm"
                             data-testid={`zine-slot-remove-${sectionKey}-${slotIndex}`}
                             onClick={() => onSaveSlot(null)}
-                            className="!text-red-300 hover:!text-red-200"
+                            title="Clear photo"
+                            aria-label="Clear photo"
+                            className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-red-400 hover:bg-zinc-800/80 transition-colors cursor-pointer"
                         >
-                            Remove
-                        </Button>
+                            <Trash2 className="w-[16px] h-[16px]" strokeWidth={1.9} />
+                        </button>
                     </div>
                 </div>
             </div>
@@ -5501,16 +5509,16 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         >
                             Edit
                         </Button>
-                        <Button
+                        <button
                             type="button"
-                            variant="ghost"
-                            size="sm"
                             data-testid={`zine-slot-remove-${sectionKey}-${slotIndex}`}
                             onClick={() => onSaveSlot(null)}
-                            className="!text-red-300 hover:!text-red-200"
+                            title="Clear photo"
+                            aria-label="Clear photo"
+                            className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-red-400 hover:bg-zinc-800/80 transition-colors cursor-pointer"
                         >
-                            Remove
-                        </Button>
+                            <Trash2 className="w-[16px] h-[16px]" strokeWidth={1.9} />
+                        </button>
                     </div>
                 </div>
             </figure>

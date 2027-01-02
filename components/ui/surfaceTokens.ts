@@ -28,4 +28,8 @@ export const SurfaceBorderTokens = {
   panelHeaderDivider: 'border-b border-zinc-800',
   /** Floating dark dropdown menu shell. */
   dropdownPanel: 'rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black',
+  /** Selected row inside dropdown menus & selectable sheets (neutral dark fill + crisp white text; pair with text-primary check icon). */
+  dropdownOptionSelected: 'bg-zinc-800/70 text-white focus:bg-zinc-800',
+  /** Idle row inside dropdown menus & selectable sheets. */
+  dropdownOptionIdle: 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200',
 } as const;

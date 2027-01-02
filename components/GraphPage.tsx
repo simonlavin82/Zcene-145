@@ -1245,10 +1245,12 @@ const LibraryDialog: React.FC<{
                     <div className="static sm:relative shrink-0" ref={genrePopoverRef}>
                         <button
                             onClick={() => setIsGenreOpen(v => !v)}
-                            className={`flex items-center gap-2 rounded-xl px-3 ${LayoutSizes.controlBar} text-xs font-medium transition-colors ${
+                            className={`flex items-center gap-2 rounded-xl px-3 ${LayoutSizes.controlBar} text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
                                 selectedGenres.length > 0
                                     ? 'border border-primary/60 bg-primary/10 text-primary'
-                                    : `${SurfaceBorderTokens.recessedWell} text-zinc-200`
+                                    : isGenreOpen
+                                      ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+                                      : `${SurfaceBorderTokens.recessedWell} text-zinc-200`
                             }`}
                             aria-expanded={isGenreOpen}
                         >
@@ -1270,12 +1272,12 @@ const LibraryDialog: React.FC<{
                                     {[...uniqueGenres].sort().map(genre => {
                                         const isChecked = selectedGenres.includes(genre);
                                         return (
-                                            <label key={genre} className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${ isChecked ? 'bg-primary/10' : 'hover:bg-zinc-800/80' }`}>
+                                            <label key={genre} className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${ isChecked ? SurfaceBorderTokens.dropdownOptionSelected : SurfaceBorderTokens.dropdownOptionIdle }`}>
                                                 <span className={`material-symbols-outlined !text-[18px] flex-shrink-0 transition-colors ${ isChecked ? 'text-primary' : 'text-zinc-600' }`}>
                                                     {isChecked ? 'check_box' : 'check_box_outline_blank'}
                                                 </span>
                                                 <input type="checkbox" checked={isChecked} onChange={() => handleGenreToggle(genre)} className="sr-only" />
-                                                <span className={`text-sm select-none truncate ${ isChecked ? 'text-white font-medium' : 'text-zinc-300' }`}>{genre}</span>
+                                                <span className={`text-sm select-none truncate ${ isChecked ? 'font-medium' : '' }`}>{genre}</span>
                                             </label>
                                         );
                                     })}

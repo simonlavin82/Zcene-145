@@ -51,6 +51,12 @@ describe('Phase B workspace, modals, and panel SurfaceBorderTokens governance', 
     expect(SurfaceBorderTokens.dropdownPanel).toBe(
       'rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black'
     );
+    expect(SurfaceBorderTokens.dropdownOptionSelected).toBe(
+      'bg-zinc-800/70 text-white focus:bg-zinc-800'
+    );
+    expect(SurfaceBorderTokens.dropdownOptionIdle).toBe(
+      'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200'
+    );
 
     expect(PrimitivesSurfaceBorderTokens).toBe(SurfaceBorderTokens);
     expect(DsSurfaceBorderTokens).toBe(SurfaceBorderTokens);
@@ -109,7 +115,102 @@ describe('Phase B workspace, modals, and panel SurfaceBorderTokens governance', 
     const dsSrc = readRepo('components/DesignSystem.tsx');
     expect(dsSrc).toContain('SurfaceBorderTokens.cardActionSelected');
     expect(dsSrc).toContain('SurfaceBorderTokens.cardActionIdle');
+    expect(dsSrc).toContain('SurfaceBorderTokens.dropdownOptionSelected');
     expect(dsSrc).not.toContain('border-zinc-700/50 text-primary bg-zinc-900');
+
+    const sharedModalsSrc = readRepo('components/SharedModals.tsx');
+    expect(sharedModalsSrc).not.toContain('"absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens');
+    expect(sharedModalsSrc).not.toContain("'${SurfaceBorderTokens");
+    expect(sharedModalsSrc).toContain('SurfaceBorderTokens.dropdownOptionSelected');
+    expect(sharedModalsSrc).not.toContain("'bg-primary/10 text-primary font-semibold'");
+
+    const dashboardSrc = readRepo('components/Dashboard.tsx');
+    expect(dashboardSrc).toContain('SurfaceBorderTokens.dropdownPanel');
+    expect(dashboardSrc).toContain('SurfaceBorderTokens.dropdownOptionSelected');
+    expect(dashboardSrc).toContain('SurfaceBorderTokens.dropdownOptionIdle');
+
+    const docsNavSrc = readRepo('components/ui/DocsSidebarNav.tsx');
+    expect(docsNavSrc).toContain('SurfaceBorderTokens.dropdownOptionSelected');
+    expect(docsNavSrc).not.toContain('bg-primary/10 text-primary border-primary/25');
+
+    const graphGenreStart = graphSrc.indexOf('Filter by Genre');
+    const graphGenreSlice = graphSrc.slice(graphGenreStart, graphGenreStart + 1600);
+    expect(graphGenreSlice).toContain('SurfaceBorderTokens.dropdownOptionSelected');
+    expect(graphGenreSlice).not.toContain("bg-primary/10'");
+
+    const dsDropdownStart = dsSrc.indexOf('Multi-Select Filter Dropdown');
+    const dsDropdownEnd = dsSrc.indexOf('Route / Stops Scene Cards', dsDropdownStart);
+    const dsDropdownSlice = dsSrc.slice(dsDropdownStart, dsDropdownEnd);
+    expect(dsDropdownSlice).toContain('SurfaceBorderTokens.dropdownOptionSelected');
+    expect(dsDropdownSlice).toContain('SurfaceBorderTokens.dropdownOptionIdle');
+    expect(dsDropdownSlice).not.toContain('bg-primary/10');
+  });
+
+  it('enforces ZineViewMenu 3-state trigger and neutral selected rows/pills on desktop and mobile', () => {
+    const baseMenuProps = {
+      scenes: [
+        { sceneKey: 'scene-1', label: 'NYCHC', count: 2 },
+        { sceneKey: 'scene-2', label: 'Brit Indie', count: 2 },
+      ],
+      overlaps: [],
+      totalCount: 4,
+      bridgesCount: 0,
+      selectedScope: 'all',
+      onSelectScope: vi.fn(),
+      typeFilter: 'all' as const,
+      onSelectTypeFilter: vi.fn(),
+      typeCounts: { all: 4, artists: 4, labels: 0 },
+      showTypeFilter: false,
+      sortBy: 'default' as const,
+      onSelectSort: vi.fn(),
+      onReset: vi.fn(),
+      onOpenChange: vi.fn(),
+    };
+
+    const { rerender, unmount } = render(
+      <ZineViewMenu {...baseMenuProps} isMobile={false} isOpen={false} />
+    );
+    const closedTrigger = screen.getByTestId('zine-view-menu-trigger');
+    expect(closedTrigger.className).toContain('bg-zinc-950');
+    expect(closedTrigger.className).toContain('border-zinc-700');
+    expect(closedTrigger.className).toContain('focus-visible:ring-1');
+    expect(closedTrigger.className).not.toContain('focus:ring-1');
+
+    // Open with default filter/sort stays neutral interactiveChromeOpen
+    rerender(<ZineViewMenu {...baseMenuProps} isMobile={false} isOpen={true} />);
+    const openIdleTrigger = screen.getByTestId('zine-view-menu-trigger');
+    expect(openIdleTrigger.className).toContain('bg-zinc-800');
+    expect(openIdleTrigger.className).toContain('border-zinc-600');
+    expect(openIdleTrigger.className).toContain('text-white');
+    expect(openIdleTrigger.className).not.toContain('bg-primary/10');
+
+    const selectedSortDesktop = screen.getByTestId('zine-sort-option-default');
+    expect(selectedSortDesktop.className).toContain('bg-zinc-800/70');
+    expect(selectedSortDesktop.className).toContain('text-white');
+    expect(selectedSortDesktop.className).not.toContain('bg-primary/10');
+    const selectedSceneDesktop = screen.getByTestId('zine-scene-filter-option-all');
+    expect(selectedSceneDesktop.className).toContain('bg-zinc-800/70');
+    expect(selectedSceneDesktop.className).not.toContain('bg-primary/10');
+    const countPill = within(selectedSceneDesktop).getByText('4');
+    expect(countPill.className).toContain('bg-zinc-900');
+    expect(countPill.className).toContain('border-zinc-700');
+    expect(countPill.className).not.toContain('bg-primary/15');
+
+    // Active filter/sort keeps yellow accent on trigger
+    rerender(<ZineViewMenu {...baseMenuProps} isMobile={false} isOpen={true} sortBy="az" />);
+    const activeTrigger = screen.getByTestId('zine-view-menu-trigger');
+    expect(activeTrigger.className).toContain('border-primary/60');
+    expect(activeTrigger.className).toContain('text-primary');
+
+    // Mobile sheet selected row drops yellow wash and border-primary/25 while preserving min-h-[44px]
+    rerender(<ZineViewMenu {...baseMenuProps} isMobile={true} isOpen={true} sortBy="default" />);
+    const selectedSortMobile = screen.getByTestId('zine-sort-option-default');
+    expect(selectedSortMobile.className).toContain('min-h-[44px]');
+    expect(selectedSortMobile.className).toContain('bg-zinc-800/70');
+    expect(selectedSortMobile.className).toContain('text-white');
+    expect(selectedSortMobile.className).not.toContain('bg-primary/10');
+    expect(selectedSortMobile.className).not.toContain('border-primary/25');
+    unmount();
   });
 
   it('renders opaque border-zinc-700 / border-zinc-800 parity on ZineViewMenu, PersonalNoteComposer, AccountModal, and Deep Cuts action buttons', () => {

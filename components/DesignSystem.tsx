@@ -189,7 +189,7 @@ import {
   computeHexContrastRatio,
   resolveMarkerInkToken,
 } from '../shared/markerInkTokens';
-import { ArrowLeft, MoreVertical, Pin, Plus } from 'lucide-react';
+import { ArrowLeft, MoreVertical, Pin, Plus, Trash2 } from 'lucide-react';
 import { GravityDots, SnippetGravityStrip } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { INPUT_LIMITS } from '../shared/inputLimits';
@@ -3107,7 +3107,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 onClick={() => setDemoQaConnectionMenuOpen(prev => !prev)}
                                                 aria-haspopup="listbox"
                                                 aria-expanded={demoQaConnectionMenuOpen}
-                                                className="w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 text-xs text-zinc-300 border border-zinc-700 rounded-full hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary"
+                                                className={`w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 text-xs border rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
+                                                    demoQaConnectionMenuOpen
+                                                        ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+                                                        : `${SurfaceBorderTokens.interactiveChrome} text-zinc-300 hover:text-white`
+                                                }`}
                                             >
                                                 <span className="truncate">What is the connection to...</span>
                                                 <span className={`material-symbols-outlined !text-[14px] shrink-0 text-zinc-400 transition-transform duration-150 ${demoQaConnectionMenuOpen ? 'rotate-180' : ''}`}>expand_more</span>
@@ -5011,12 +5015,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                     <h3 className={`${TypographyTokens.docsSubsectionTitle} text-zinc-200 mt-12 mb-6`}>Sort Dropdown (Your Crates)</h3>
                                     <div className="bg-zinc-950 p-8 rounded-xl border border-zinc-800 flex flex-col items-center gap-4 print-preserve-surface zcene-print-keep">
-                                        <div className="w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 space-y-0.5">
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-white bg-zinc-800/70 rounded-lg flex items-center justify-between gap-2">
+                                        <div className={`w-48 overflow-hidden ${SurfaceBorderTokens.dropdownPanel} p-1.5 space-y-0.5`}>
+                                            <div className={`w-full text-left px-3.5 py-2.5 text-sm font-medium ${SurfaceBorderTokens.dropdownOptionSelected} rounded-lg flex items-center justify-between gap-2`}>
                                                 <span>Most recent</span>
                                                 <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">check</span>
                                             </div>
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center justify-between gap-2">
+                                            <div className={`w-full text-left px-3.5 py-2.5 text-sm font-medium ${SurfaceBorderTokens.dropdownOptionIdle} rounded-lg flex items-center justify-between gap-2`}>
                                                 <span>A-Z</span>
                                             </div>
                                         </div>
@@ -5051,17 +5055,17 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <button className="text-[10px] font-semibold text-zinc-400 hover:text-primary transition-colors uppercase tracking-widest">Clear</button>
                                             </div>
                                             <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5 rounded-b-xl bg-zinc-950">
-                                                <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors hover:bg-zinc-800/80">
+                                                <label className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${SurfaceBorderTokens.dropdownOptionIdle}`}>
                                                     <span className="material-symbols-outlined !text-[18px] flex-shrink-0 transition-colors text-zinc-600">check_box_outline_blank</span>
-                                                    <span className="text-sm select-none truncate text-zinc-300">acoustic</span>
+                                                    <span className="text-sm select-none truncate">acoustic</span>
                                                 </label>
-                                                <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors bg-primary/10">
+                                                <label className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${SurfaceBorderTokens.dropdownOptionSelected}`}>
                                                     <span className="material-symbols-outlined !text-[18px] flex-shrink-0 transition-colors text-primary">check_box</span>
-                                                    <span className="text-sm select-none truncate text-white font-medium">emo</span>
+                                                    <span className="text-sm select-none truncate font-medium">emo</span>
                                                 </label>
-                                                <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors hover:bg-zinc-800/80">
+                                                <label className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${SurfaceBorderTokens.dropdownOptionIdle}`}>
                                                     <span className="material-symbols-outlined !text-[18px] flex-shrink-0 transition-colors text-zinc-600">check_box_outline_blank</span>
-                                                    <span className="text-sm select-none truncate text-zinc-300">punk</span>
+                                                    <span className="text-sm select-none truncate">punk</span>
                                                 </label>
                                             </div>
                                         </div>
@@ -5431,6 +5435,21 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 onSelectTypeFilter={setDemoZineType}
                                                 typeCounts={getDemoTypeCounts(demoZineScope)}
                                                 showTypeFilter={true}
+                                                sortBy={demoZineSort}
+                                                onSelectSort={setDemoZineSort}
+                                                showLineageSort={true}
+                                                showSoundSort={true}
+                                                onReset={() => {
+                                                    setDemoZineScope('all');
+                                                    setDemoZineType('all');
+                                                    setDemoZineSort('default');
+                                                }}
+                                                isMobile={false}
+                                                isOpen={demoZineMenuOpen}
+                                                onOpenChange={setDemoZineMenuOpen}
+                                                inlinePreview={true}
+                                            />
+                                            <ZineViewMenu
                                                 scenes={[demoZineScenes[0]]}
                                                 overlaps={[]}
                                                 totalCount={19}
@@ -5538,8 +5557,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <p className="text-sm text-zinc-400">Signed-out headers across Landing, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/help</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/terms</code>, and shared <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/z/:id</code> previews replace the legacy guest silhouette avatar and dropdown with a direct white <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Sign in</code> button (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Button variant=&quot;primary&quot; size=&quot;toolbar&quot;</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">rounded-xl</code>, zero doorway icon). On shared <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/z/:id</code> boards (which have no footer), a ghost <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">⋮</code> utility menu sits directly to the left of <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sign in</code> exposing <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Help</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Terms &amp; Privacy</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Cookie Settings</code> (plus <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Share</code> above a divider on mobile). All sign-in buttons (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sign in</code> and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sign in to save</code>) omit doorway icons; left-aligned menu rows such as <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sign Out</code> retain icons for list rhythm.</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Multi-Select Filtering</h4>
-                                            <p className="text-sm text-zinc-400">Use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">bg-primary/10</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-primary</code> for checked states to provide clear visual feedback without overwhelming the dark theme.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Selected &amp; Multi-Select Rows</h4>
+                                            <p className="text-sm text-zinc-400">All selectable dropdown menus and sheets (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">ZineViewMenu</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/crates</code> Sort, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter by Genre</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">CountryFilterDropdown</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">DocsSectionSheet</code>) share <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.dropdownOptionSelected</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">{SurfaceBorderTokens.dropdownOptionSelected}</code>) and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.dropdownOptionIdle</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">{SurfaceBorderTokens.dropdownOptionIdle}</code>). Pair selected rows with a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-primary</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">check</code> or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">check_box</code> glyph and opaque neutral count pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">bg-zinc-900 border-zinc-700 text-zinc-200</code>), avoiding translucent yellow row washes. Open triggers with default/idle values stay neutral (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">SurfaceBorderTokens.interactiveChromeOpen</code>) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">focus-visible:ring-1 focus-visible:ring-primary/70</code>, reserving yellow trigger fill strictly when a non-default filter or sort is active.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Stacking Context & Rendering</h4>
@@ -9027,6 +9046,34 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="h-10 rounded-xl border border-zinc-700 bg-zinc-950 px-3 flex items-center text-xs text-zinc-200">
                                     Glassjaw
                                 </div>
+
+                                <div className="pt-2 border-t border-zinc-800 space-y-1.5">
+                                    <span className="block text-[10px] font-mono uppercase tracking-widest text-zinc-500">
+                                        Filled Slot Footer (Edit Mode)
+                                    </span>
+                                    <div className="print-preserve-surface px-3 py-2 rounded-xl bg-zinc-950/85 border border-zinc-800 flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1">
+                                            <span className={`w-7 h-7 rounded-lg ${SurfaceBorderTokens.interactiveChrome} text-zinc-300 flex items-center justify-center text-xs font-mono`}>
+                                                ←
+                                            </span>
+                                            <span className={`w-7 h-7 rounded-lg ${SurfaceBorderTokens.interactiveChrome} text-zinc-300 flex items-center justify-center text-xs font-mono`}>
+                                                →
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <Button type="button" variant="secondary" size="sm" tabIndex={-1} className="pointer-events-none">
+                                                Edit
+                                            </Button>
+                                            <span
+                                                title="Clear photo"
+                                                aria-label="Clear photo"
+                                                className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400"
+                                            >
+                                                <Trash2 className="w-[16px] h-[16px]" strokeWidth={1.9} />
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Spec Cards */}
@@ -9046,7 +9093,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
                                     <h4 className="text-sm font-medium text-white">Adaptive Fallback CTA &amp; Print Safety</h4>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        The Google Images (<code className="text-zinc-300 font-mono">udm=2</code>) button reads <strong>More on Google Images</strong> when Wikimedia thumbnails are present and <strong>Search on Google Images</strong> when the strip is hidden. Entire <code className="text-zinc-300 font-mono">zine-slot-form-*</code> editor containers are suppressed during <code className="text-zinc-300 font-mono">@media print</code>. On shared <code className="text-zinc-300 font-mono">/z/:id</code> views, the Zine toolbar replaces the hidden <strong>Edit</strong> button with a secondary <code className="text-zinc-300 font-mono">edit_square</code> CTA (<strong>Save to edit</strong> for signed-in viewers, <strong>Sign in to edit</strong> for guests) routed through the post-auth auto-clone handoff.
+                                        The Google Images (<code className="text-zinc-300 font-mono">udm=2</code>) button reads <strong>More on Google Images</strong> when Wikimedia thumbnails are present and <strong>Search on Google Images</strong> when the strip is hidden. Entire <code className="text-zinc-300 font-mono">zine-slot-form-*</code> editor containers are suppressed during <code className="text-zinc-300 font-mono">@media print</code>. Clearing a slot across filled footers, broken-image recovery boxes, and Edit Photo forms uses a quiet neutral-until-hover <code className="text-zinc-300 font-mono">Trash2</code> icon button (<code className="text-zinc-300 font-mono">text-zinc-400 hover:text-red-400 hover:bg-zinc-800/80</code>, <code className="text-zinc-300 font-mono">aria-label=&quot;Clear photo&quot;</code>) matching <code className="text-zinc-300 font-mono">PersonalNoteComposer</code>. On shared <code className="text-zinc-300 font-mono">/z/:id</code> views, the Zine toolbar replaces the hidden <strong>Edit</strong> button with a secondary <code className="text-zinc-300 font-mono">edit_square</code> CTA (<strong>Save to edit</strong> for signed-in viewers, <strong>Sign in to edit</strong> for guests) routed through the post-auth auto-clone handoff.
                                     </p>
                                 </div>
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">

@@ -530,7 +530,7 @@ export const MyTasteDialog: React.FC<{
                     if (filteredLabels.length === 0 && !canCreateCustom) return null;
 
                     return (
-                      <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
+                      <div className={`absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5`}>
                         {canCreateCustom && (
                           <button
                             type="button"
@@ -579,7 +579,7 @@ export const MyTasteDialog: React.FC<{
                     className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`} 
                   />
                   {isGenreOpen && (
-                    <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
+                    <div className={`absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5`}>
                       {Object.entries(CANONICAL_GENRE_TAXONOMY).map(([category, genres]) => {
                         const q = (activeProfile.favoriteGenre || '').trim().toLowerCase();
                         const matches = genres.filter(g =>
@@ -634,7 +634,7 @@ export const MyTasteDialog: React.FC<{
                     className={`w-full h-10 appearance-none rounded-xl ${SurfaceBorderTokens.recessedInput} py-2 px-4 text-sm text-white placeholder:text-zinc-500 transition-all duration-200`} 
                   />
                   {isStyleOpen && (
-                    <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
+                    <div className={`absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5`}>
                       {Object.entries(CANONICAL_STYLE_TAXONOMY).map(([category, styles]) => {
                         const q = (activeProfile.style || '').trim().toLowerCase();
                         const matches = styles.filter(s =>
@@ -694,7 +694,7 @@ export const MyTasteDialog: React.FC<{
                       c.toLowerCase().includes(q)
                     );
                     return (
-                      <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5">
+                      <div className={`absolute z-30 mt-1 w-full max-h-56 overflow-y-auto ${SurfaceBorderTokens.recessedWell} rounded-xl shadow-xl py-1.5 space-y-0.5`}>
                         {filtered.length > 0 ? (
                           filtered.map(country => (
                             <button
@@ -2088,9 +2088,9 @@ export const CountryFilterDropdown: React.FC<CountryFilterDropdownProps> = ({ va
                 setIsOpen(false);
               }}
               className={`w-full px-4 py-2.5 text-left text-sm font-medium transition-colors rounded-lg flex items-center justify-between cursor-pointer ${
-                value === "None of these" 
-                  ? 'bg-primary/10 text-primary font-semibold' 
-                  : 'text-zinc-300 hover:text-white hover:bg-zinc-800'
+                value === "None of these"
+                  ? SurfaceBorderTokens.dropdownOptionSelected
+                  : SurfaceBorderTokens.dropdownOptionIdle
               }`}
             >
               <span>None of these</span>
@@ -2110,9 +2110,9 @@ export const CountryFilterDropdown: React.FC<CountryFilterDropdownProps> = ({ va
                       setIsOpen(false);
                     }}
                     className={`w-full px-4 py-2.5 text-left text-sm font-medium transition-colors rounded-lg flex items-center justify-between cursor-pointer ${
-                      isSelected 
-                        ? 'bg-primary/10 text-primary font-semibold' 
-                        : 'text-zinc-300 hover:text-white hover:bg-zinc-800'
+                      isSelected
+                        ? SurfaceBorderTokens.dropdownOptionSelected
+                        : SurfaceBorderTokens.dropdownOptionIdle
                     }`}
                   >
                     <span>{country}</span>

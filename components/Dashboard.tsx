@@ -741,7 +741,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                         role="menu"
                         aria-label="Sort crates"
                         data-testid="crates-sort-menu"
-                        className="absolute left-0 top-full mt-2 w-48 z-[70] overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left animate-fade-in-down antialiased space-y-0.5"
+                        className={`absolute left-0 top-full mt-2 w-48 z-[70] overflow-hidden ${SurfaceBorderTokens.dropdownPanel} p-1.5 pointer-events-auto text-left animate-fade-in-down antialiased space-y-0.5`}
                       >
                         {([
                           { id: 'recent', label: 'Most recent' },
@@ -760,8 +760,8 @@ const Dashboard: React.FC<DashboardProps> = ({
                               }}
                               className={`w-full text-left px-3.5 py-2.5 text-sm font-medium transition-all rounded-lg flex items-center justify-between gap-2 focus:outline-none cursor-pointer ${
                                 isSelected
-                                  ? 'text-white bg-zinc-800/70 focus:bg-zinc-800'
-                                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 focus:bg-zinc-800 focus:text-zinc-200'
+                                  ? SurfaceBorderTokens.dropdownOptionSelected
+                                  : SurfaceBorderTokens.dropdownOptionIdle
                               }`}
                             >
                               <span>{option.label}</span>

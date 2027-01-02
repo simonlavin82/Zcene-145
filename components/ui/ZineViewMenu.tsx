@@ -166,21 +166,21 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
 
   const rowClassName = (isSelected: boolean) =>
     isMobile
-      ? `w-full min-h-[44px] text-left px-3.5 py-2.5 text-sm font-medium rounded-xl flex items-center justify-between gap-2 whitespace-nowrap transition-colors cursor-pointer border ${
+      ? `w-full min-h-[44px] text-left px-3.5 py-2.5 text-sm font-medium rounded-xl flex items-center justify-between gap-2 whitespace-nowrap transition-colors cursor-pointer ${
           isSelected
-            ? 'bg-primary/10 text-primary border-primary/25'
-            : 'text-zinc-300 border-transparent hover:bg-zinc-800/70 hover:text-white'
+            ? SurfaceBorderTokens.dropdownOptionSelected
+            : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
         }`
       : `w-full text-left px-3 py-2 text-sm font-medium rounded-lg flex items-center justify-between gap-2 whitespace-nowrap transition-colors cursor-pointer ${
           isSelected
-            ? 'bg-primary/10 text-primary'
-            : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            ? SurfaceBorderTokens.dropdownOptionSelected
+            : SurfaceBorderTokens.dropdownOptionIdle
         }`;
 
   const countPillClassName = (isSelected: boolean) =>
     `text-[10px] font-mono px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 border ${
       isSelected
-        ? 'bg-primary/15 border-primary/30 text-primary'
+        ? 'bg-zinc-900 border-zinc-700 text-zinc-200'
         : 'bg-zinc-800/80 border-zinc-700/60 text-zinc-400'
     }`;
 
@@ -438,12 +438,14 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         aria-expanded={isOpen}
         title={triggerTitle}
         aria-label={triggerTitle}
-        className={`relative h-9 rounded-xl text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none ${
+        className={`relative h-9 rounded-xl text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
           isMobile ? 'max-w-full min-w-0' : 'max-w-[220px]'
         } ${
           hasAnyActive
             ? 'border border-primary/60 text-primary bg-primary/10 hover:bg-primary/15'
-            : `${SurfaceBorderTokens.recessedWell} text-zinc-300 hover:border-zinc-600 hover:text-white`
+            : isOpen
+              ? `${SurfaceBorderTokens.interactiveChromeOpen} text-white`
+              : `${SurfaceBorderTokens.recessedWell} text-zinc-300 hover:border-zinc-600 hover:text-white`
         }`}
       >
         <span className="flex items-center gap-1.5 min-w-0">

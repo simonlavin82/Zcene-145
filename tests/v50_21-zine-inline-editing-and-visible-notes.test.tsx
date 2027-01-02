@@ -592,7 +592,13 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       const filledFig = screen.getByTestId('zine-image-figure-scene-1-0');
       expect(filledFig.textContent).not.toContain('Block 1');
       expect(within(filledFig).getByTestId('zine-slot-change-scene-1-0')).toBeInTheDocument();
-      expect(within(filledFig).getByTestId('zine-slot-remove-scene-1-0')).toBeInTheDocument();
+      const filledClearBtn = within(filledFig).getByTestId('zine-slot-remove-scene-1-0');
+      expect(filledClearBtn).toBeInTheDocument();
+      expect(filledClearBtn).toHaveAttribute('aria-label', 'Clear photo');
+      expect(filledClearBtn).toHaveAttribute('title', 'Clear photo');
+      expect(filledClearBtn.className).toContain('text-zinc-400');
+      expect(filledClearBtn.className).toContain('hover:text-red-400');
+      expect(filledClearBtn.className).not.toContain('text-red-300');
 
       const emptySlot = screen.getByTestId('zine-slot-add-scene-1-1');
       expect(emptySlot).toHaveTextContent('+ Add Image');
@@ -608,6 +614,9 @@ describe('v50.21 Tactile Colorable Post-it Deep Cut Notes & Zine Inline Editing 
       const editForm = screen.getByTestId('zine-slot-form-scene-1-0');
       expect(editForm).toHaveTextContent('Edit Photo');
       expect(editForm.textContent).not.toContain('Block ');
+      const formClearBtn = within(editForm).getByTestId('zine-slot-remove-scene-1-0');
+      expect(formClearBtn).toHaveAttribute('aria-label', 'Clear photo');
+      expect(formClearBtn.className).not.toContain('text-red-300');
     });
 
     it('supports owner click-to-edit inline anchoring with zero double-toggle race and guest selectable prose', () => {

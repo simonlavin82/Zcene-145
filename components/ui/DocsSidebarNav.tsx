@@ -454,7 +454,7 @@ export const DocsSectionSheet: React.FC<DocsSectionSheetProps> = ({
                     }}
                     className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors text-left cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/70 ${
                       isCurrent
-                        ? 'bg-primary/10 text-primary border-primary/25 font-medium'
+                        ? `${SurfaceBorderTokens.dropdownOptionSelected} border-zinc-700 font-medium`
                         : 'text-zinc-300 border-transparent hover:bg-zinc-800/70 hover:text-white'
                     }`}
                   >
