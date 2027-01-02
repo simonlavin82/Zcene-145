@@ -3795,7 +3795,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             key="side-panel"
             ref={panelScrollRef}
             className={`w-full min-w-[320px] bg-zinc-900 relative break-words ${isStaticMockup ? 'h-auto overflow-hidden' : 'h-full overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-800'} border border-zinc-900`}
-            style={{ overscrollBehaviorY: 'contain', '--scene-accent': localDominantColor } as React.CSSProperties}
+            style={{
+                ...(isStaticMockup ? {} : { overscrollBehaviorY: 'contain' }),
+                '--scene-accent': localDominantColor,
+            } as React.CSSProperties}
             onScroll={isStaticMockup ? undefined : handleSidePanelScroll}
         >
             {panelContent}
@@ -7728,6 +7731,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     }, [collapsedNextNode, syncViewedIndexForNode, onCollapsedStepNode, onNodeClick]);
 
     const isSwipeDisabled =
+        isStaticMockup ||
         isMagazineViewOpen ||
         !isActive ||
         filteredAndSortedNodes.length <= 1 ||
@@ -9994,7 +9998,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 } relative z-10`}
                             style={renderMode === 'panel' ? {
                                 transform: `translateX(-${(isGlobalLoading || filteredAndSortedNodes.length === 0 ? 0 : Math.min(viewedIndex, filteredAndSortedNodes.length - 1)) * 100}%)`,
-                                overscrollBehaviorX: 'none'
+                                ...(isStaticMockup ? {} : { overscrollBehaviorX: 'none' }),
                             } : {}}
                         >
                             {isGlobalLoading && !systemError ? (

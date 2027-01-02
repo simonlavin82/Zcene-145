@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { NodeDetailsCard, DetailsPanel, resolveHeroPreviewTarget, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote, resolveDeepCutSwipeAxis, evaluateDeepCutSwipeCommit } from './DetailsPanel';
+import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import { audioController, stopGlobalAudio, AudioPreviewPlayer, AlbumAudioPreviewButton } from './AudioPreviewPlayer';
 import GraphPage from './GraphPage';
 import Header from './Header';
@@ -10307,6 +10308,50 @@ describe('DetailsPanel', () => {
                 const cardsContainer = screen.getByTestId('deep-cut-cards-container');
                 expect(cardsContainer.className).toContain('touch-pan-y');
                 expect(cardsContainer.style.overscrollBehaviorX).toBe('none');
+            });
+
+            it('omits overscroll traps, disables horizontal touch swipe, and keeps CollectionIntelligenceVisual pointer-events-none in isStaticMockup mode', () => {
+                // Live workspace (isStaticMockup={false}) preserves contain/none
+                const live = renderSwipePanel({ isStaticMockup: false });
+                expect(live.cardScrollEl).toBeTruthy();
+                expect(live.cardScrollEl!.style.overscrollBehaviorY).toBe('contain');
+                expect(screen.getByTestId('deep-cut-cards-container').style.overscrollBehaviorX).toBe('none');
+                live.unmount();
+
+                // Static mockup mode omits overscroll containment and disables touch swipe
+                const staticPanel = renderSwipePanel({ isStaticMockup: true });
+                const staticSidePanel = staticPanel.activeCard.firstElementChild as HTMLElement;
+                expect(staticSidePanel).toBeTruthy();
+                expect(staticSidePanel.className).toContain('h-auto');
+                expect(staticSidePanel.className).toContain('overflow-hidden');
+                expect(staticSidePanel.style.overscrollBehaviorY).toBe('');
+
+                const staticCardsTrack = screen.getByTestId('deep-cut-cards-container');
+                expect(staticCardsTrack.style.overscrollBehaviorX).toBe('');
+
+                fireEvent.touchStart(staticPanel.scrollContainer, { touches: [t(260, 200)] });
+                fireEvent.touchMove(staticPanel.scrollContainer, { touches: [t(160, 200)] });
+                fireEvent.touchEnd(staticPanel.scrollContainer, { changedTouches: [t(150, 200)] });
+                expect(staticPanel.onNodeClick).not.toHaveBeenCalled();
+                staticPanel.unmount();
+
+                // Homepage CollectionIntelligenceVisual inherits pointer-events-none and sets no overscrollBehaviorY contain
+                const { container } = render(<CollectionIntelligenceVisual />);
+                const outerFrame = container.firstElementChild as HTMLElement;
+                expect(outerFrame.className).toContain('pointer-events-none');
+                const innerWrapper = outerFrame.querySelector('.max-w-xl') as HTMLElement;
+                expect(innerWrapper).toBeTruthy();
+                expect(innerWrapper.className).not.toContain('pointer-events-auto');
+
+                const mockupCardsTrack = screen.getByTestId('deep-cut-cards-container');
+                expect(mockupCardsTrack.style.overscrollBehaviorX).toBe('');
+                const mockupSidePanels = Array.from(
+                    container.querySelectorAll('[id^="magazine-card-"] > div')
+                ) as HTMLElement[];
+                expect(mockupSidePanels.length).toBeGreaterThan(0);
+                for (const el of mockupSidePanels) {
+                    expect(el.style.overscrollBehaviorY).toBe('');
+                }
             });
         });
     });

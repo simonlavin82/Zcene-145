@@ -185,7 +185,7 @@ const CollectionIntelligenceVisual: React.FC<{ className?: string }> = ({ classN
              <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent z-0 pointer-events-none"></div>
 
              {/* Static Clean Deep Cuts Snapshot */}
-            <div className="w-full max-w-xl bg-zinc-900 border border-zinc-600/50 rounded-2xl overflow-hidden shadow-2xl relative z-10 flex flex-col pointer-events-auto">
+            <div className="w-full max-w-xl bg-zinc-900 border border-zinc-600/50 rounded-2xl overflow-hidden shadow-2xl relative z-10 flex flex-col">
                 <DetailsPanel 
                     selectedNode={mockSelectedNode}
                     activeNodes={mockActiveNodes}
